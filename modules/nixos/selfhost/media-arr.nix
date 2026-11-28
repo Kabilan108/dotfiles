@@ -292,11 +292,12 @@ in
       '';
       serviceConfig = {
         NetworkNamespacePath = "/var/run/netns/${netnsName}";
-        BindReadOnlyPaths = [ "${netnsResolv}:/etc/resolv.conf" ];
-        InaccessiblePaths = [
-          "-/run/nscd"
-          "-/run/systemd/resolve"
+        TemporaryFileSystem = [ "/run/systemd/resolve:ro" ];
+        BindReadOnlyPaths = [
+          "${netnsResolv}:/run/systemd/resolve/stub-resolv.conf"
+          "${netnsResolv}:/run/systemd/resolve/resolv.conf"
         ];
+        InaccessiblePaths = [ "-/run/nscd" ];
         UMask = "0007";
       };
     };
