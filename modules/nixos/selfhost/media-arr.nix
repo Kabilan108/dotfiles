@@ -207,6 +207,7 @@ let
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_redirect off;
+    proxy_read_timeout 15m;
   '';
 in
 {
