@@ -26,6 +26,13 @@
 - Reject IPv6 in the `executor` nftables chain; do not drop it. workerd tries a name's next address only after a connection fails, so a drop hangs until timeout. The mounted gai config prefers IPv4 for the same reason.
 - Route only the office subnet (10.1.10.0/24) through the Moberg VPN. Pushed routes and DNS are ignored on purpose; the office names resolve on public DNS. The profile is tleilax's own "tony2" credential, encrypted on jacurutu to this host and the YubiKeys.
 
+## Crash forensics (crash-forensics.nix)
+
+- ramoops reserves 2 MiB at 0x0b000000, clear of the CMA pool at 0x37200000 and of u-boot's kernel and initrd load area, which ends near 0x4400000 with the 27 MB initrd of November 2026. Move it if the initrd grows past about 130 MB or the u-boot environment changes.
+- `RuntimeWatchdogSec` is 15s, the BCM2835 watchdog's limit. Without it a hang lasts until someone pulls the power.
+- previous-boot-check fails on purpose when the previous boot logged nothing from `systemd-shutdown`, so fleet-alert reports the unclean end. Don't test for journald's "Journal stopped" instead: journald also logs it when the initrd hands over to the real root.
+- The vitals service runs as root because `vcgencmd` needs `/dev/vchiq`, which only root can open.
+
 ## Alerts (alerts.nix)
 
 - Send only the unit name and its result to Hark, never log lines. The webhook belongs to a service integration that only tleilax can decrypt.
