@@ -26,6 +26,10 @@ let
           exit 0
           ;;
       esac
+      if [[ $unit =~ ^[0-9a-f]{64}-[0-9a-f]+\.service$ ]]; then
+        echo "fleet-alert: not alerting about a container healthcheck, $unit"
+        exit 0
+      fi
       case "$unit" in
         fleet-alert@*)
           echo "fleet-alert: not alerting about a failed alert, $unit"

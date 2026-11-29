@@ -118,6 +118,11 @@ in
       ];
     };
 
+    systemd.services.podman-executor-v2.serviceConfig = {
+      SuccessExitStatus = "1";
+      Restart = lib.mkForce "always";
+    };
+
     networking.nftables.tables.executor-v2 = {
       family = "inet";
       content = ''

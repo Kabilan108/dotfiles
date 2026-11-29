@@ -23,6 +23,7 @@
 
 - To update Executor, bump the image tag, then re-pin the digest. Each beta release is a new tag.
 - Keep `--stop-timeout=30` above Executor's shutdown grace. On SIGTERM the Executor host gives workerd 15 seconds before killing it, and Podman's default of 10 would kill the container first. Raise it if that grace period grows.
+- `SuccessExitStatus=1` is on podman-executor-v2 because Executor exits 1 whenever that grace runs out, which happens on any stop while a client holds a stream open (the nightly backup and deploys hit it about half the time). Without it each such stop alerts. A crash that exits 1 no longer alerts, so the unit forces `Restart=always`: with oci-containers' `on-failure` that crash would also leave Executor down.
 - Reject IPv6 in the `executor` nftables chain; do not drop it. workerd tries a name's next address only after a connection fails, so a drop hangs until timeout. The mounted gai config prefers IPv4 for the same reason.
 - Route only the office subnet (10.1.10.0/24) through the Moberg VPN. Pushed routes and DNS are ignored on purpose; the office names resolve on public DNS. The profile is tleilax's own "tony2" credential, encrypted on jacurutu to this host and the YubiKeys.
 
@@ -36,4 +37,5 @@
 ## Alerts (alerts.nix)
 
 - Send only the unit name and its result to Hark, never log lines. The webhook belongs to a service integration that only tleilax can decrypt.
+- fleet-alert skips Podman's transient healthcheck units (`<64-hex container id>-<hex>.service`). They fail when a check fires while the container stops, and their names change with every container, so `exclude` can't list them.
 - Skip self-alerting units through `dotfiles.alerts.exclude`, not a per-unit drop-in. A systemd drop-in cannot clear `OnFailure=`, because it is a dependency.
