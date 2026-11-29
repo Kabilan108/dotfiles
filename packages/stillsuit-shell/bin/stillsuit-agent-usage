@@ -11,6 +11,7 @@ import math
 import os
 import re
 import select
+import shlex
 import shutil
 import signal
 import subprocess
@@ -46,7 +47,7 @@ ANTIGRAVITY_SIGN_IN_MARKERS = (
 )
 ANTIGRAVITY_KEYRING_MARKER = Path("cache") / "antigravity-keyring-unavailable"
 SECRET_SERVICE_NAME = "org.freedesktop.secrets"
-SECRET_SERVICE_DEFAULT_COLLECTION = "/org/freedesktop/secrets/aliases/default"
+SECRET_SERVICE_PATH = "/org/freedesktop/secrets"
 ACCOUNT_ID_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[-.][a-z0-9]+)*$")
 
 Account = dict[str, Any]
@@ -733,7 +734,8 @@ def _secret_service_ready() -> bool:
     """False only when the session bus says the Secret Service is absent or locked.
 
     agy records a failed keyring lookup in a marker file and then ignores the
-    keyring, so probing before the keyring is up signs the CLI out.
+    keyring, so probing before the keyring is up signs the CLI out. The keyring
+    counts as locked when it holds locked items and no unlocked ones.
     """
     owned = _busctl_user(
         "call",
@@ -748,14 +750,37 @@ def _secret_service_ready() -> bool:
         return True
     if owned != "b true":
         return False
-    locked = _busctl_user(
-        "get-property",
+    items = _busctl_user(
+        "call",
         SECRET_SERVICE_NAME,
-        SECRET_SERVICE_DEFAULT_COLLECTION,
-        "org.freedesktop.Secret.Collection",
-        "Locked",
+        SECRET_SERVICE_PATH,
+        "org.freedesktop.Secret.Service",
+        "SearchItems",
+        "a{ss}",
+        "0",
     )
-    return locked != "b true"
+    counts = _search_items_counts(items)
+    if counts is None:
+        return True
+    unlocked, locked = counts
+    return unlocked > 0 or locked == 0
+
+
+def _search_items_counts(reply: str | None) -> tuple[int, int] | None:
+    """Return (unlocked, locked) item counts from busctl's SearchItems reply."""
+    if reply is None:
+        return None
+    try:
+        fields = shlex.split(reply)
+        if fields[0] != "aoao":
+            return None
+        unlocked = int(fields[1])
+        locked = int(fields[2 + unlocked])
+    except (ValueError, IndexError):
+        return None
+    if len(fields) != 3 + unlocked + locked:
+        return None
+    return unlocked, locked
 
 
 def _agy_version(

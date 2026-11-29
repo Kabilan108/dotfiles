@@ -79,7 +79,7 @@ deduplicated. Explicit IDs use lowercase letters, numbers, dots, and hyphens.
   reach the keyring it writes `cache/antigravity-keyring-unavailable` in its
   config directory and then ignores a valid keyring sign-in, so the collector
   skips agy and reports `Waiting for the keyring` while the session bus shows
-  the Secret Service absent or its default collection locked (as at login,
+  the Secret Service absent or holding only locked items (as at login,
   before gnome-keyring starts). A sign-out with that marker present reports
   `agy is skipping the keyring`; deleting the marker restores the sign-in. The
   collector never deletes it. Each report shows
