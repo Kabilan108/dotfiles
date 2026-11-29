@@ -15,6 +15,7 @@ in
     ../../modules/nixos/deploy
     ./alerts.nix
     ./backup.nix
+    ./crash-forensics.nix
     ./disko.nix
     ./hardware.nix
     ./initrd-unlock.nix

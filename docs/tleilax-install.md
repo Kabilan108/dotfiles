@@ -602,6 +602,29 @@ That hash is the last `nixos` commit with `raspi/`. The image lands under
   signs the tip of `origin/nixos`; `--allow-rollback` only lets that tip be
   older than what the host runs, it doesn't choose a commit.
 
+**After an unexpected reboot**, unlock as usual, then read what the boot
+check recorded:
+
+```sh
+ssh tleilax 'journalctl -b -u previous-boot-check --no-pager'
+ssh tleilax 'journalctl -b -1 -t vitals --no-pager | tail -20'
+```
+
+It gives the previous boot's last journal entry, when this kernel started,
+how long the disk waited for its passphrase, the last vitals lines, and any
+kernel crash record. Read it this way:
+
+- **A pstore record is listed.** The kernel panicked or locked up. Read the
+  `dmesg` file under `/var/lib/systemd/pstore` with sudo.
+- **No record, and the gap is under about a minute.** The power dropped, or
+  the watchdog reset a system that hung without a kernel lockup (a stuck
+  disk, for one; a growing `sda_inflight` count in the last vitals lines
+  points there). In the vitals lines, a `throttled` value with bit
+  16 set (`0x10000`, as in `0x50000`) means the Pi saw under-voltage earlier
+  in that boot.
+- **No record, and the gap is long.** Nothing restarted the Pi until the
+  power came back or someone cycled it.
+
 **Mount the installed system from the installer:**
 
 ```sh
@@ -656,3 +679,8 @@ Ethernet, the SSD and the boot-time SSH come up before the unlock;
 
 - The `ssh -J sietch` jump with sietch's SSH settings and Mullvad (step 8).
 - That Hark creates the "Fleet" project from the first alert (step 10).
+- That the ramoops record survives a panic reboot on this Pi. Test it when
+  you can unlock straight afterwards: `ssh tleilax 'echo c | sudo tee
+  /proc/sysrq-trigger'`, unlock, then check `/var/lib/systemd/pstore`.
+- That `vcgencmd get_throttled` works against the mainline kernel's vchiq
+  driver. If it can't, the vitals lines show `throttled=na`.
