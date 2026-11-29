@@ -17,6 +17,7 @@ let
     if isSietch then ./secrets/moberg/vpn/sietch-key.age else ./secrets/moberg/vpn/key.age;
   opServiceAccountFile =
     if isSietch then ./secrets/op/sietch-agents.age else ./secrets/op/jacurutu-agents.age;
+  ghTokenFile = ./secrets/gh + "/${hostName}-token.age";
   isHarkHost = builtins.elem hostName [
     "sietch"
     "jacurutu"
@@ -107,14 +108,12 @@ in
       group = "users";
     };
 
-    secrets."secrets/gh-token" =
-      lib.mkIf (isSietch && builtins.pathExists ./secrets/gh/sietch-token.age)
-        {
-          file = ./secrets/gh/sietch-token.age;
-          mode = "0400";
-          owner = "kabilan";
-          group = "users";
-        };
+    secrets."secrets/gh-token" = lib.mkIf (builtins.pathExists ghTokenFile) {
+      file = ghTokenFile;
+      mode = "0400";
+      owner = "kabilan";
+      group = "users";
+    };
 
     secrets."secrets/op/agents.age" = {
       file = opServiceAccountFile;

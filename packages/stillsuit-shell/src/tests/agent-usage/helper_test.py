@@ -514,15 +514,28 @@ else:
             version_count.write_text("")
             helper._agy_versions.clear()
             bus_answers: dict[str, str | None] = {}
-            helper._busctl_user = lambda *arguments: bus_answers.get(arguments[0])
+            bus_calls: list[tuple[str, ...]] = []
+
+            def fake_busctl(*arguments: str) -> str | None:
+                bus_calls.append(arguments)
+                return bus_answers.get(arguments[4])
+
+            helper._busctl_user = fake_busctl
+            locked_item = '"/org/freedesktop/secrets/collection/login/1"'
             try:
-                bus_answers.update(call="b false")
+                bus_answers.update(NameHasOwner="b false")
                 agy_no_keyring = collect_agy("success")
-                bus_answers.update(call="b true", **{"get-property": "b true"})
+                bus_answers.update(
+                    NameHasOwner="b true", SearchItems=f"aoao 0 1 {locked_item}"
+                )
                 agy_locked_keyring = collect_agy("success")
                 waiting_version_calls = version_count.read_text()
-                bus_answers.update(**{"get-property": "b false"})
+                bus_answers.update(SearchItems=f"aoao 1 {locked_item} 0")
                 agy_unlocked_keyring = collect_agy("success")
+                bus_answers.update(SearchItems="aoao 0 0")
+                agy_empty_keyring = collect_agy("success")
+                bus_answers.update(SearchItems="unparseable")
+                agy_odd_keyring_reply = collect_agy("success")
                 bus_answers.clear()
                 agy_no_bus = collect_agy("success")
             finally:
@@ -555,6 +568,15 @@ else:
             "agy is not started while the keyring is absent or locked"
         )
         assert agy_unlocked_keyring["status"] == "ready", agy_unlocked_keyring
+        assert agy_empty_keyring["status"] == "ready", (
+            "a keyring with no locked items does not block the probe"
+        )
+        assert agy_odd_keyring_reply["status"] == "ready", (
+            "an unreadable SearchItems reply does not block the probe"
+        )
+        assert all(call[0] == "call" for call in bus_calls), (
+            "the keyring probe reads no D-Bus properties; see bin/AGENTS.md"
+        )
         assert agy_no_bus["status"] == "ready", "an unreachable bus does not block the probe"
         assert agy_error["status"] == "error"
         assert agy_error["statusText"] == "Antigravity usage request failed"
