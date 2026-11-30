@@ -89,7 +89,7 @@ in
     selfhost.tailnetServices.executor-v2.port = port;
 
     virtualisation.oci-containers.containers.executor-v2 = {
-      image = "ghcr.io/usefulsoftwareco/executor-selfhost:2.0.0-beta.74@sha256:054e677a1f694ffa827a82d0cb501dbd087c9e576b64b3473c91ca874f92c44a";
+      image = "ghcr.io/usefulsoftwareco/executor-selfhost:2.0.0-beta.79@sha256:a985a591b8e29997a23b37136bcafa12b36ce3ebee5a012778e7e727864d19eb";
       user = "${id}:${id}";
       volumes = [
         "/var/lib/executor-v2:/app/data"
