@@ -49,7 +49,7 @@
   environment.systemPackages = with pkgs; [
     cudaPackages.cudatoolkit
     cudaPackages.cudnn
-    nvtopPackages.full
+    nvtop
     nvidia-container-toolkit
   ];
 }
