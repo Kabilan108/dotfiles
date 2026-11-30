@@ -186,7 +186,10 @@ let
     name = "deploy-gate";
     runtimeInputs = [ trigger ];
     inheritPath = false;
-    runtimeEnv.DEPLOY_GATE_SESSIONIZER = "/run/current-system/sw/bin/sessionizer";
+    runtimeEnv = {
+      DEPLOY_GATE_SESSIONIZER = "/run/current-system/sw/bin/sessionizer";
+      DEPLOY_GATE_HEALTH_REPORT = "/run/current-system/sw/bin/health-report";
+    };
     text = builtins.readFile ./gate.sh;
   };
 in

@@ -8,7 +8,7 @@
 - Give atlas no tailnet service and no state. Only Executor on this box calls it, so the Jira and Bitbucket tokens never leave the Pi; each request carries its credentials in X-Atlas headers, and its MCP server mode skips the update check and the disk cache.
 - Keep IPv6 off in `network.nix`, so the egress filter has no LAN IPv6 prefix to chase.
 - `gateway` in `network.nix` is 10.0.0.1, the Xfinity router's default address, allowed for DNS and DHCP. Update it if the home LAN subnet changes.
-- Install sessionizer in the home bin directory as well as the system packages; the laptop's picker attaches there. Its config offers only the home directory with `max_depth = 0`: deploy-gate gives the agent key the inventory alone, which carries the picker's previews, and opening a session uses Tony's login connection.
+- Install sessionizer in the home bin directory as well as the system packages; the laptop's picker attaches there. Its config offers only the home directory with `max_depth = 0`: of what deploy-gate lets the agent key run, only the inventory carries the picker's previews, and opening a session uses Tony's login connection.
 
 ## Boot (hardware.nix, disko.nix)
 
@@ -32,6 +32,7 @@
 - ramoops reserves 2 MiB at 0x0b000000, clear of the CMA pool at 0x37200000 and of u-boot's kernel and initrd load area, which ends near 0x4400000 with the 27 MB initrd of November 2026. Move it if the initrd grows past about 130 MB or the u-boot environment changes.
 - `RuntimeWatchdogSec` is 15s, the BCM2835 watchdog's limit. Without it a hang lasts until someone pulls the power.
 - previous-boot-check fails on purpose when the previous boot logged nothing from `systemd-shutdown`, so fleet-alert reports the unclean end. Don't test for journald's "Journal stopped" instead: journald also logs it when the initrd hands over to the real root.
+- `health-report` is what jacurutu's agent key may read here (ADR 0011). Add readings and unit names to it, never another unit's log lines: Executor's logs can carry request details.
 - The vitals service runs as root because `vcgencmd` needs `/dev/vchiq`, which only root can open.
 
 ## Alerts (alerts.nix)

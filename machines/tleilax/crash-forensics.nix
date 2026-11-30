@@ -25,6 +25,18 @@ let
     text = builtins.readFile ./previous-boot-check.sh;
   };
 
+  healthReport = pkgs.writeShellApplication {
+    name = "health-report";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gawk
+      pkgs.procps
+      config.systemd.package
+    ];
+    text = builtins.readFile ./health-report.sh;
+  };
+
   hardening = {
     NoNewPrivileges = true;
     PrivateNetwork = true;
@@ -71,6 +83,8 @@ in
   systemd.settings.Manager.RuntimeWatchdogSec = "15s";
 
   services.journald.settings.Journal.SyncIntervalSec = "10s";
+
+  environment.systemPackages = [ healthReport ];
 
   systemd.services.tleilax-vitals = {
     description = "Log power, thermal, pressure and SSD readings each minute";

@@ -477,10 +477,12 @@ tailscale status --self
 ```
 
 Check the agent key's limits from jacurutu. The first command should print
-the Pi's tmux sessions as JSON. The second should be refused by `deploy-gate`.
+the Pi's tmux sessions as JSON, the second a read-only health report. The
+third should be refused by `deploy-gate`.
 
 ```sh
 ssh tleilax-agent '"$HOME/bin/sessionizer" --inventory'
+ssh tleilax-agent health-report
 ssh tleilax-agent id
 ```
 
@@ -606,8 +608,7 @@ That hash is the last `nixos` commit with `raspi/`. The image lands under
 check recorded:
 
 ```sh
-ssh tleilax 'journalctl -b -u previous-boot-check --no-pager'
-ssh tleilax 'journalctl -b -1 -t vitals --no-pager | tail -20'
+ssh tleilax-agent health-report
 ```
 
 It gives the previous boot's last journal entry, when this kernel started,

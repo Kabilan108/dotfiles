@@ -1247,25 +1247,46 @@ class Trigger(DeployGate):
 
 
 class Gate(DeployGate):
-    def gate(self, command: str | None) -> subprocess.CompletedProcess[str]:
+    def gate(
+        self, command: str | None, with_health_report: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         bin_dir = self.tmp / "gate-bin"
         bin_dir.mkdir(exist_ok=True)
-        for name in ["deploy-trigger", "sessionizer"]:
+        for name in ["deploy-trigger", "sessionizer", "health-report"]:
             stub = bin_dir / name
             stub.write_text(f'#!/usr/bin/env bash\necho "{name} $*"\n')
             stub.chmod(0o755)
         extra = {"PATH": f"{bin_dir}:/usr/bin:/bin:{os.environ['PATH']}"}
         extra["DEPLOY_GATE_SESSIONIZER"] = str(bin_dir / "sessionizer")
+        extra["DEPLOY_GATE_HEALTH_REPORT"] = str(
+            bin_dir / ("health-report" if with_health_report else "missing")
+        )
         if command is not None:
             extra["SSH_ORIGINAL_COMMAND"] = command
         return self.run_cmd(["bash", str(SCRIPTS / "gate.sh")], extra_env=extra)
 
-    def test_allows_only_the_trigger_and_inventory(self) -> None:
+    def test_health_report_runs_only_where_installed(self) -> None:
+        r = self.gate("health-report")
+        self.assertEqual((r.returncode, r.stdout), (0, "health-report \n"))
+        r = self.gate("health-report", with_health_report=False)
+        self.assertEqual((r.returncode, r.stdout), (1, ""))
+        self.assertIn("deploy-gate: not allowed", r.stderr)
+
+    def test_allows_only_the_trigger_inventory_and_health_report(self) -> None:
         r = self.gate("deploy-trigger")
         self.assertEqual((r.returncode, r.stdout), (0, "deploy-trigger \n"))
         r = self.gate('"$HOME/bin/sessionizer" --inventory')
         self.assertEqual((r.returncode, r.stdout), (0, "sessionizer --inventory\n"))
-        for command in [None, "bash", "deploy-trigger; id", "deploy-trigger x", "sessionizer"]:
+        for command in [
+            None,
+            "bash",
+            "deploy-trigger; id",
+            "deploy-trigger x",
+            "sessionizer",
+            "health-report x",
+            "health-report; id",
+            " health-report",
+        ]:
             with self.subTest(command=command):
                 r = self.gate(command)
                 self.assertEqual(r.returncode, 1)
