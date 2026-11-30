@@ -132,10 +132,7 @@ in
     };
 
     systemd.user.services.t3-code = {
-      Unit = {
-        Description = "T3 Code server exposed through Tailscale Serve";
-        After = [ "network-online.target" ];
-      };
+      Unit.Description = "T3 Code server exposed through Tailscale Serve";
       Service = {
         Type = "simple";
         ExecStart = t3CodeStart;

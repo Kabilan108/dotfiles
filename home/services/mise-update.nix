@@ -15,7 +15,6 @@ in
     systemd.user.services.mise-update = {
       Unit = {
         Description = "Update, validate, commit and push the mise lock";
-        After = [ "network-online.target" ];
         Before = [ "install-tools.service" ];
       };
       Service = {

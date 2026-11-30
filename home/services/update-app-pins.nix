@@ -13,11 +13,7 @@ in
 
   config = lib.mkIf cfg.enable {
     systemd.user.services.update-app-pins = {
-      Unit = {
-        Description = "Update, build, commit and push the prebuilt app pins";
-        After = [ "network-online.target" ];
-        Wants = [ "network-online.target" ];
-      };
+      Unit.Description = "Update, build, commit and push the prebuilt app pins";
       Service = {
         Type = "oneshot";
         RestartForceExitStatus = [ 75 ];

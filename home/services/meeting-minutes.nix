@@ -18,11 +18,7 @@ in
   config = lib.mkIf cfg.enable {
     systemd.user.services = {
       meeting-minutes-worker = {
-        Unit = {
-          Description = "Process queued meeting recordings into Coppermind minutes";
-          After = [ "network-online.target" ];
-          Wants = [ "network-online.target" ];
-        };
+        Unit.Description = "Process queued meeting recordings into Coppermind minutes";
         Service = {
           Type = "oneshot";
           EnvironmentFile = "/run/agenix/secrets/dictator-env";
@@ -34,11 +30,7 @@ in
       };
 
       meeting-minutes-artifact-sync = lib.mkIf isJacurutu {
-        Unit = {
-          Description = "Copy meeting transcripts and move recordings to Sietch";
-          After = [ "network-online.target" ];
-          Wants = [ "network-online.target" ];
-        };
+        Unit.Description = "Copy meeting transcripts and move recordings to Sietch";
         Service = {
           Type = "oneshot";
           Environment = [

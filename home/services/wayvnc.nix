@@ -32,10 +32,7 @@ in
     systemd.user.services.wayvnc = {
       Unit = {
         Description = "WayVNC server bound to Tailscale";
-        After = [
-          "graphical-session.target"
-          "network-online.target"
-        ];
+        After = [ "graphical-session.target" ];
         PartOf = [ "graphical-session.target" ];
       };
 

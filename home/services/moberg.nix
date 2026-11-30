@@ -97,7 +97,6 @@ in
       systemd.user.services.moberg-eboost-reviewer-report = {
         Unit = {
           Description = "Prepare EBOOST weekly reviewer report preview";
-          After = [ "network-online.target" ];
           ConditionPathExists = eboostReviewerReportScript;
         };
 

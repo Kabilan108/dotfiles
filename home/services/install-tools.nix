@@ -48,10 +48,7 @@ in
 
   config = lib.mkIf cfg.enable {
     systemd.user.services.install-tools = {
-      Unit = {
-        Description = "Install/Update third-party tools";
-        After = "network-online.target";
-      };
+      Unit.Description = "Install/Update third-party tools";
       Service = {
         Type = "oneshot";
         Environment = [

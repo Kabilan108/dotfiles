@@ -34,11 +34,7 @@ in
 
   config = lib.mkIf cfg.enable {
     systemd.user.services.jetkvm-update-check = {
-      Unit = {
-        Description = "Check for JetKVM firmware updates and notify via Hark";
-        After = [ "network-online.target" ];
-        Wants = [ "network-online.target" ];
-      };
+      Unit.Description = "Check for JetKVM firmware updates and notify via Hark";
       Service = {
         Type = "oneshot";
         TimeoutStartSec = "2m";
