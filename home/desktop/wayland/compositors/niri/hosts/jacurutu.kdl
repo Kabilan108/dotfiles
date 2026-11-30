@@ -26,5 +26,17 @@ output "DP-3" {
   position x=-1920 y=0
 }
 
+output "Dell Inc. DELL S2721HN 8FHS7H3" {
+  mode "1920x1080@60.000"
+  scale 1
+  position x=0 y=0
+}
+
+output "Dell Inc. DELL S2721H 7B6XB23" {
+  mode "1920x1080@60.000"
+  scale 1
+  position x=1920 y=0
+}
+
 spawn-sh-at-startup "swaybg -i $HOME/dotfiles/wallpapers/shoggoth-001.png -m fill"
 spawn-at-startup "1password" "--silent"

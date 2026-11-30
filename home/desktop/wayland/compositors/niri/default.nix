@@ -47,6 +47,13 @@ in
 
   programs.niri.config = null;
 
+  services.kanshi = lib.mkIf (osConfig.networking.hostName == "jacurutu") {
+    enable = true;
+    settings = [
+      { include = "${niriConfigDir}/hosts/jacurutu-kanshi.conf"; }
+    ];
+  };
+
   xdg.configFile."niri/config.kdl".source =
     config.lib.file.mkOutOfStoreSymlink "${niriConfigDir}/config.kdl";
 
