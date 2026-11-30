@@ -20,11 +20,7 @@ in
 
   config = lib.mkIf cfg.enable {
     systemd.user.services.flake-update = {
-      Unit = {
-        Description = "Update flake inputs, build the hosts, and open a PR";
-        After = [ "network-online.target" ];
-        Wants = [ "network-online.target" ];
-      };
+      Unit.Description = "Update flake inputs, build the hosts, and open a PR";
       Service = {
         Type = "oneshot";
         TimeoutStartSec = "10h";
