@@ -100,9 +100,3 @@ headless compositors, watchers, background builds). Before removing a worktree,
 check it has no uncommitted changes and its commits are merged or unwanted.
 Leave anything you didn't create or that I may still want to review, and list
 what you removed in your final report.
-
-## Temporary: Git submodule RCE (CVE-2026-111760), until git >= 2.56.1
-The system git (2.56.0) has a bug where a malicious repo can run code through its submodules. Until this note is removed:
-- Never use `git clone --recurse-submodules` / `--recursive`, `git submodule update` / `init` / `sync`, or `git pull` / `fetch` / `checkout` with `--recurse-submodules` on any repo Tony doesn't own.
-- Clone untrusted repos with a plain `git clone` (no submodules). If submodules are truly needed, stop and ask Tony first.
-- Don't set `submodule.recurse=true` or change git config to enable it.
