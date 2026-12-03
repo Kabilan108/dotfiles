@@ -27,11 +27,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795733106,
-        "narHash": "sha256-20wRS9eo9y8DTI+aU9aDP6zF6phhm4O6xgB9Zk2p4Ws=",
+        "lastModified": 1796331900,
+        "narHash": "sha256-5mJp01UHBAy1sYvXc7rOtUIh5XTnWYITHf0DBS+o9Hw=",
         "owner": "kabilan108",
         "repo": "atlas",
-        "rev": "565589f1b81a4bcbcb394bc453dbf399e400573e",
+        "rev": "eec1741e95ae300c257137a9951b0bf69aec471c",
         "type": "github"
       },
       "original": {
