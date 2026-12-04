@@ -12,6 +12,7 @@ ShellRoot {
     property int clockServiceInstances: 0
     property int workspaceConstructionCount: 0
     property int clockConstructionCount: 0
+    property var focusedWorkspaceIds: []
     property var markersBuilt: ({
                                     a: 0,
                                     b: 0,
@@ -74,6 +75,18 @@ ShellRoot {
                                                                                     Quickshell.screens[1].name) :
                                                                                 ""
 
+    function activateSecondary(workspaceId) {
+        var next = Object.assign({}, context.compositor)
+        next.workspaces = context.compositor.workspaces.map(function (workspace) {
+            return workspace.output === fixture.secondaryOutputId ? Object.assign({}, workspace, {
+                                                                                      is_active:
+                                                                                      workspace.id
+                                                                                      === workspaceId
+                                                                                  }) : workspace
+        })
+        context.compositor = next
+    }
+
     function recordWorkspace(outputId, count) {
         var next = Object.assign({}, productionWorkspaceCounts)
         next[String(outputId)] = count
@@ -104,7 +117,13 @@ ShellRoot {
         id: context
 
         property var settings: settings
-        property var actions: ({})
+        property var actions: ({
+                                   workspaceFocus: function (workspaceId) {
+                                       fixture.focusedWorkspaceIds
+                                               = fixture.focusedWorkspaceIds.concat([workspaceId])
+                                       return "ok"
+                                   }
+                               })
         property var logger: ({
                                   debug: function (message) {},
                                   info: function (message) {},
@@ -469,6 +488,36 @@ ShellRoot {
                                   })
         }
 
+        function wheel(): string {
+            var original = context.compositor
+            fixture.focusedWorkspaceIds = []
+            var results = [secondaryWorkspaces.scrollWorkspaces(-60),
+                           secondaryWorkspaces.scrollWorkspaces(-60),
+                           secondaryWorkspaces.scrollWorkspaces(-120),
+                           secondaryWorkspaces.scrollWorkspaces(120),
+                           secondaryWorkspaces.scrollWorkspaces(120),
+                           primaryWorkspaces.scrollWorkspaces(-120)]
+            var report = {
+                results: results,
+                displayedAfterScroll: secondaryWorkspaces.displayedWorkspace.id,
+                requestedAfterScroll: secondaryWorkspaces.requestedWorkspaceIds
+            }
+            fixture.activateSecondary(3)
+            report.displayedAtIntermediate = secondaryWorkspaces.displayedWorkspace.id
+            report.requestedAtIntermediate = secondaryWorkspaces.requestedWorkspaceIds
+            fixture.activateSecondary(2)
+            report.displayedAtTarget = secondaryWorkspaces.displayedWorkspace.id
+            report.requestedAtTarget = secondaryWorkspaces.requestedWorkspaceIds
+            secondaryWorkspaces.requestWorkspace(secondaryWorkspaces.workspaces[1])
+            report.displayedOnRequest = secondaryWorkspaces.displayedWorkspace.id
+            fixture.activateSecondary(2)
+            report.displayedAfterOtherSwitch = secondaryWorkspaces.displayedWorkspace.id
+            report.requestedAfterOtherSwitch = secondaryWorkspaces.requestedWorkspaceIds
+            report.focused = fixture.focusedWorkspaceIds
+            context.compositor = original
+            return JSON.stringify(report)
+        }
+
         function resync(): string {
             productionBar.widgetRegistrations = [fixture.workspaceRegistration,
                                                  fixture.clockRegistration]
@@ -523,7 +572,6 @@ ShellRoot {
                                    reducedMotion: true
                                })
             return JSON.stringify({
-                                      workspaceDuration: primaryWorkspaces.motionDuration,
                                       osdDuration: audioBar.motionDuration
                                   })
         }

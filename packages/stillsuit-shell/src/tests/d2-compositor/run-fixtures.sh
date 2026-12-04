@@ -279,14 +279,14 @@ wait_for_argv_count 'msg action focus-workspace 2' 1
 [[ $(ipc focusWorkspace abc) == invalid-workspace ]]
 [[ $(ipc focusWorkspace 0) == invalid-workspace ]]
 sleep 0.3
-[[ $(argv_count 'msg action focus-workspace 1') -eq 0 ]]
+wait_for_argv_count 'msg action focus-workspace 1' 1
 [[ $(argv_count 'msg action focus-workspace 2') -eq 1 ]]
 ipc inject '{"WorkspacesChanged":{"workspaces":[{"id":4,"idx":1,"output":"HDMI-A-1","is_active":true,"is_focused":true,"active_window_id":41,"is_urgent":false},{"id":6,"idx":2,"output":"HDMI-A-1","is_active":false,"is_focused":false,"is_urgent":false},{"id":7,"idx":1,"output":"DP-9","is_active":false,"is_focused":false,"is_urgent":false}]}}' >/dev/null
 [[ $(ipc focusWorkspace 7) == ok ]]
 wait_for_argv_count 'msg action focus-monitor DP-9' 1
-wait_for_argv_count 'msg action focus-workspace 1' 1
+wait_for_argv_count 'msg action focus-workspace 1' 2
 monitor_line=$(grep -nxF -- 'msg action focus-monitor DP-9' "$STILLSUIT_D2_FIXTURE_STATE/argv.log" | cut -d: -f1)
-workspace_line=$(grep -nxF -- 'msg action focus-workspace 1' "$STILLSUIT_D2_FIXTURE_STATE/argv.log" | cut -d: -f1)
+workspace_line=$(grep -nxF -- 'msg action focus-workspace 1' "$STILLSUIT_D2_FIXTURE_STATE/argv.log" | cut -d: -f1 | tail -n 1)
 (( monitor_line < workspace_line ))
 [[ $(argv_count 'msg action focus-window --id 0') -eq 0 ]]
 

@@ -109,6 +109,17 @@ jq -e '
     and .accessible
 ' >/dev/null <<<"$contracts"
 
+wheel=$(ipc wheel)
+jq -e '
+    .results == ["pending", "ok", "edge", "ok", "edge", "edge"]
+    and .focused == [3, 2, 3]
+    and .displayedAfterScroll == 2 and .requestedAfterScroll == [3, 2]
+    and .displayedAtIntermediate == 2 and .requestedAtIntermediate == [2]
+    and .displayedAtTarget == 2 and .requestedAtTarget == []
+    and .displayedOnRequest == 3
+    and .displayedAfterOtherSwitch == 2 and .requestedAfterOtherSwitch == []
+' >/dev/null <<<"$wheel"
+
 wait_for_constructions() {
     local expression=$1
     for _ in {1..40}; do
@@ -133,7 +144,7 @@ wait_for_constructions '.workspaces == 2 and .clocks == 4
     and .markersLive == {"a": 0, "b": 0, "c": 0}'
 
 reduced=$(ipc reducedMotion)
-jq -e '.workspaceDuration == 0 and .osdDuration == 0' \
+jq -e '.osdDuration == 0' \
     >/dev/null <<<"$reduced"
 
 if rg -n 'ERROR qml| ERROR:|Type .* unavailable|is not a type' "$tmp_dir/quickshell.log"; then

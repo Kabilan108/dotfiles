@@ -698,10 +698,7 @@ Scope {
         var commands = []
         if (output !== "" && output !== compositorAdapter.focusedOutputId)
             commands.push(["niri", "msg", "action", "focus-monitor", output])
-        if (workspace.is_active !== true)
-            commands.push(["niri", "msg", "action", "focus-workspace", String(workspace.idx)])
-        if (commands.length === 0)
-            return "ok"
+        commands.push(["niri", "msg", "action", "focus-workspace", String(workspace.idx)])
         if (workspaceProcess.running) {
             _replacementWorkspaceCommands = commands
             return "ok"

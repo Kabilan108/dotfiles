@@ -44,7 +44,9 @@ const workspaces = sources["plugins/builtin/workspaces/WorkspaceWidget.qml"];
 assert.match(workspaces, /id: contentRow[\s\S]*id: workspaceStrip[\s\S]*id: separator[\s\S]*id: columnStrip/);
 assert.match(workspaces, /component\.bar\.workspaceActive/);
 assert.match(workspaces, /component\.bar\.workspaceIdle/);
-assert.match(workspaces, /reducedMotion \? 0 : context\.theme\.motion\.fast/);
+assert.match(workspaces, /objectName: "workspace-scroll"[\s\S]*width: workspaceStrip\.width[\s\S]*acceptedButtons: Qt\.NoButton[\s\S]*onWheel[\s\S]*root\.scrollWorkspaces\(wheel\.angleDelta\.y\)/);
+assert.doesNotMatch(workspaces, /WheelHandler/);
+assert.doesNotMatch(workspaces, /Behavior on|NumberAnimation/);
 
 const clock = sources["plugins/builtin/clock/ClockWidget.qml"];
 assert.match(clock, /Ui\.ShellText/);

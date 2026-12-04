@@ -12,16 +12,20 @@ Item {
                                                           outputId)
     readonly property var workspaceKeys: workspaceKeysFor(workspaces)
     readonly property var activeWorkspace: activeWorkspaceForOutput(workspaces)
+    property var requestedWorkspaceIds: []
+    readonly property var displayedWorkspace: displayedWorkspaceFor(workspaces, activeWorkspace,
+                                                                    requestedWorkspaceIds)
     readonly property var columnState: columnStateForWorkspace(context.compositor.windows || [],
-                                                               activeWorkspace)
+                                                               displayedWorkspace)
     readonly property int columns: columnState.count
     readonly property int focusedColumn: columnState.focused
-    readonly property bool reducedMotion: context.settings && context.settings.values
-                                          && context.settings.values.reducedMotion === true
-    readonly property int motionDuration: reducedMotion ? 0 : context.theme.motion.fast
     readonly property string accessibleName: "Workspaces and Niri columns on " + outputId
     readonly property bool inlineLayout: workspaceStrip.parent === contentRow && separator.parent
                                          === contentRow && columnStrip.parent === contentRow
+    readonly property int wheelStepDelta: 120
+    property int wheelRemainder: 0
+
+    onActiveWorkspaceChanged: settleRequests()
 
     implicitWidth: contentRow.implicitWidth
     implicitHeight: context.theme.metrics.barHeight
@@ -45,7 +49,9 @@ Item {
                 Item {
                     required property var modelData
                     readonly property var workspace: root.workspaceKeys.rows[modelData] || null
-                    readonly property bool active: !!workspace && workspace.is_active === true
+                    readonly property bool active: !!workspace && !!root.displayedWorkspace
+                                                   && String(workspace.id) === String(
+                                                       root.displayedWorkspace.id)
                     readonly property bool urgent: !!workspace && workspace.is_urgent === true
                     readonly property int workspaceNumber: Number(workspace && workspace.idx || 0)
 
@@ -54,7 +60,7 @@ Item {
 
                     function activate() {
                         if (!active)
-                            root.focusWorkspace(workspace)
+                            root.requestWorkspace(workspace)
                     }
 
                     MouseArea {
@@ -68,13 +74,6 @@ Item {
                         radius: root.context.theme.metrics.radiusSmall
                         color: root.context.theme.component.bar.workspaceActive
                         opacity: parent.active ? 0.30 : 0
-
-                        Behavior on opacity {
-                            NumberAnimation {
-                                duration: root.motionDuration
-                                easing.type: Easing.OutCubic
-                            }
-                        }
                     }
 
                     Text {
@@ -127,11 +126,84 @@ Item {
         }
     }
 
+    MouseArea {
+        objectName: "workspace-scroll"
+        x: contentRow.x + workspaceStrip.x
+        y: contentRow.y + workspaceStrip.y
+        width: workspaceStrip.width
+        height: workspaceStrip.height
+        acceptedButtons: Qt.NoButton
+        onWheel: function (wheel) {
+            if (wheel.angleDelta.y === 0) {
+                wheel.accepted = false
+                return
+            }
+            root.scrollWorkspaces(wheel.angleDelta.y)
+            wheel.accepted = true
+        }
+    }
+
     function focusWorkspace(workspace) {
         if (!workspace || workspace.id === undefined || !context.actions || typeof context.actions.workspaceFocus
                 !== "function")
             return "unavailable"
         return context.actions.workspaceFocus(workspace.id)
+    }
+
+    function requestWorkspace(workspace) {
+        var result = focusWorkspace(workspace)
+        if (result === "ok")
+            requestedWorkspaceIds = requestedWorkspaceIds.concat([workspace.id])
+        return result
+    }
+
+    function settleRequests() {
+        if (requestedWorkspaceIds.length === 0)
+            return
+        var position = -1
+        for (var index = 0; activeWorkspace && index < requestedWorkspaceIds.length; index++) {
+            if (String(requestedWorkspaceIds[index]) === String(activeWorkspace.id))
+                position = index
+        }
+        requestedWorkspaceIds = position < 0 ? [] : requestedWorkspaceIds.slice(position + 1)
+    }
+
+    function displayedWorkspaceFor(rows, active, requested) {
+        for (var index = requested.length - 1; index >= 0; index--) {
+            for (var row = 0; row < rows.length; row++) {
+                if (String(rows[row].id) === String(requested[index]))
+                    return rows[row]
+            }
+        }
+        return active
+    }
+
+    function workspaceIndexById(workspaceId) {
+        if (workspaceId === null || workspaceId === undefined)
+            return -1
+        for (var index = 0; index < workspaces.length; index++) {
+            if (String(workspaces[index].id) === String(workspaceId))
+                return index
+        }
+        return -1
+    }
+
+    function scrollWorkspaces(angleDeltaY) {
+        var total = wheelRemainder + Number(angleDeltaY || 0)
+        var steps = total > 0 ? Math.floor(total / wheelStepDelta) : Math.ceil(total
+                                                                               / wheelStepDelta)
+        wheelRemainder = total - steps * wheelStepDelta
+        if (steps === 0)
+            return "pending"
+        var origin = workspaceIndexById(displayedWorkspace ? displayedWorkspace.id : null)
+        if (origin < 0)
+            return "unavailable"
+        var target = Math.max(0, Math.min(workspaces.length - 1, origin - steps))
+        if (target === origin) {
+            wheelRemainder = 0
+            return "edge"
+        }
+        return requestWorkspace(workspaces[target])
     }
 
     function workspacesForOutput(rows, requestedOutputId) {
