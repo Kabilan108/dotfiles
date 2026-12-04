@@ -155,6 +155,12 @@ in
           IdentityFile = "~/.ssh/moberg-bitbucket";
           AddressFamily = "inet";
         };
+      }
+      // lib.optionalAttrs (osConfig.dotfiles.mobergTailscale.enable or false) {
+        "mcp-laptop-* mcp-optimice-*" = {
+          User = "moberg";
+          ProxyCommand = "moberg-tailnet %h %p";
+        };
       };
   };
 
