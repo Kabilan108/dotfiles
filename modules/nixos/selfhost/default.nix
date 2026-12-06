@@ -10,6 +10,7 @@
     ./sera.nix
     ./cliproxyapi.nix
     ./cpa-usage-front.nix
+    ./fleet-files.nix
     ./hark.nix
     ./jellyfin.nix
     ./library.nix

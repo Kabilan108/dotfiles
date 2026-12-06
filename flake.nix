@@ -15,6 +15,7 @@
           chatgpt-desktop = import ./packages/chatgpt-desktop.nix { pkgs = final; };
           grok-bot = import ./packages/grok-bot.nix { pkgs = final; };
           helium = import ./packages/helium.nix { pkgs = final; };
+          modretro-chromatic-plugin = import ./packages/modretro-chromatic-plugin.nix { pkgs = final; };
           opencode-browse = import ./packages/opencode-browse.nix { pkgs = final; };
         })
         (import ./packages/security-overrides.nix)
@@ -64,6 +65,7 @@
             ./modules/nixos/teamviewer.nix
             ./modules/nixos/syncthing.nix
             ./modules/nixos/helium.nix
+            ./modules/nixos/modretro-chromatic.nix
             ./modules/nixos/desktop-wayland.nix
             inputs."niri-flake".nixosModules.niri
             ./modules/nixos/wayland/niri.nix

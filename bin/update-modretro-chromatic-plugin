@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+pin_file="$repo_root/packages/modretro-chromatic-plugin-version.json"
+serving_host=sietch
+serving_dir=/vault/userdata/fleet-files/modretro-chromatic
+
+if [[ $# -ne 1 || ! -f "$1/.codex-plugin/plugin.json" ]]; then
+  echo 'Usage: update-modretro-chromatic-plugin <plugin-dir>' >&2
+  echo 'plugin-dir: a Codex plugin cache entry, such as ~/.codex/plugins/cache/openai-curated-remote/modretro-chromatic/<version>' >&2
+  exit 2
+fi
+
+src="$(readlink -f -- "$1")"
+version="$(jq -er 'select(.name == "modretro-chromatic") | .version' "$src/.codex-plugin/plugin.json")" || {
+  echo "$src is not the modretro-chromatic plugin." >&2
+  exit 1
+}
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 --hard-dereference --mode=go-w \
+  -C "$src" -cf - . | gzip -n -9 > "$work/plugin.tar.gz"
+file="modretro-chromatic-plugin-${version%%+*}-$(sha256sum "$work/plugin.tar.gz" | cut -c1-8).tar.gz"
+mv -- "$work/plugin.tar.gz" "$work/$file"
+hash="$(nix hash file "$work/$file")"
+
+nix-store --add-fixed sha256 "$work/$file" > /dev/null
+if [[ "$(uname -n)" == "$serving_host" ]]; then
+  install -D -m 0644 -- "$work/$file" "$serving_dir/$file"
+else
+  ssh "$serving_host" mkdir -p "$serving_dir"
+  scp -q -- "$work/$file" "$serving_host:$serving_dir/$file"
+fi
+
+candidate="$(mktemp "$pin_file.candidate.XXXXXX")"
+trap 'rm -rf "$work" "$candidate"' EXIT
+jq -n --arg version "$version" --arg file "$file" --arg hash "$hash" \
+  '{version: $version, file: $file, hash: $hash}' > "$candidate"
+chmod 0644 "$candidate"
+mv -- "$candidate" "$pin_file"
+echo "Pinned $version as $file. Review the diff, build, and rebuild both hosts."

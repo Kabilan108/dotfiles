@@ -23,6 +23,10 @@ The permission model for these services is in `docs/security-hardening.md` ("Sel
 - preStart prepends the `thread_not_found` rule so it runs before any operator rule. A 404 "No thread state was found" from a Claude request is a fault in that request, not a reason to cool down the account, and a broader rule earlier in the list could match it first.
 - preStart drops `fallbacks` from `claude-*` requests that carry `thread` because Anthropic rejects a request with both. Unthreaded calls keep their fallbacks.
 
+## Fleet files (`fleet-files.nix`)
+
+- `fleet-files` serves `/vault/userdata/fleet-files` so fleet hosts can fetch private files by hash-pinned URL; Nix on each host downloads the ModRetro Chromatic plugin from it. Everything in it is readable by every tailnet member the policy grants, so put only files meant for the whole fleet there.
+
 ## Hark (`hark.nix`)
 
 - Keep server state (`/vault/userdata/hark-server`, user `hark`) apart from Android release material (`/vault/userdata/hark`, kabilan). The release keystore and signing properties are agenix secrets owned by kabilan because the hark repo's Android release script (scripts/android-build-release) runs as kabilan, and the split means a compromised server can't read the keystore. `downloadsDir` is 0755 kabilan for the same script: it writes the APKs, the service only reads them.
