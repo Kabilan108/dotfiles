@@ -12,7 +12,7 @@ let
   fleetSshSettings = lib.mapAttrs (name: host: {
     HostName = host.tailscaleIp;
     User = host.user;
-    RequestTTY = "yes";
+    RequestTTY = "auto";
     IdentityFile = [
       "~/.ssh/yk-nfc"
       "~/.ssh/yk-nano"

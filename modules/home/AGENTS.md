@@ -2,6 +2,7 @@
 
 ## fleet.nix
 
+- Keep normal host aliases on `RequestTTY = "auto"`. Interactive logins need a terminal for tmux, but scp completion runs remote commands whose output must not acquire terminal carriage returns.
 - Keep `IdentitiesOnly` on the human host aliases. Without it ssh also offers every key the desktop ssh-agent holds, including the passwordless agent key for the host, which bypasses the hardware-key requirement for human logins.
 - Keep the agent aliases on their own `ControlPath` (cm-agent-…), separate from the login connection's (cm-…). On a shared socket, agent-key commands would ride a hardware-key login. Sharing one agent connection costs nothing: anything that can use the socket can already read the key.
 - Treat the JSON in `fleetJson` as a contract for scripts: add fields freely, bump `version` on a breaking change, and never add keys to it.
