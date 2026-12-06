@@ -22,7 +22,7 @@ of scope creep and don't be scared to push back.
 - Stop early if a round returns only nits. Declined nits and comment,
   doc, or format-only fixes need no new round.
 - One reviewer by default. For high-risk behaviour or API/design changes,
-  round 1 may add GPT-6 Astra (`gpt-6-astra`) at high, focused on design and
+  round 1 may add Fable 5.2 (`claude-fable-5.2`) at high, focused on design and
   operations. Later rounds use one reviewer. Reviewers must not start
   subagents or reviewers.
 - Keep a ledger: id, severity, outcome, usage if returned. Never guess it.
