@@ -20,6 +20,11 @@
 - Keep `OPENCODE_BROWSER_AUTO_UPDATE=off` forced in the wrapper. browse otherwise downloads and installs releases hourly, unpinned; its updates come through `update-app-pins` instead.
 - Keep the relay port pinned on every host. `browse-relay-tunnel` forwards one fixed port, and an unpinned relay moves to 19990-19997 when 19988 is busy, which would leave a forwarded host on a dead port.
 
+## agent-browser (`agent-browser.nix`)
+
+- Keep the `AGENT_BROWSER_MISE_LAUNCHED` guard in the launcher. When mise installs a version but can't find the binary the registry names, `mise exec` falls back to PATH, finds the launcher again, and loops.
+- agent-browser 0.43.0 moved its prebuilt binaries out of the `agent-browser` npm package into per-platform `@agent-browser/cli-*` packages, so `config/mise/registry.yaml` picks the package by version.
+
 ## Other modules
 
 - Give gh to user services through `config.dotfiles.gh.package` (`gh.nix`), not `pkgs.gh`. Plain gh reads its token from GNOME Keyring, and while the keyring is locked a timer-started gh hangs on the keyring prompt; the wrapper exports `GH_TOKEN` from the agenix file instead.

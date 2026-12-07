@@ -5,8 +5,8 @@ version = "0.43.0"
 backend = "aqua:vercel-labs/agent-browser"
 
 [tools.agent-browser."platforms.linux-x64"]
-checksum = "sha1:942c0660ecb3353b4718cf8351a91e72ffba9577"
-url = "https://registry.npmjs.org/agent-browser/-/agent-browser-0.43.0.tgz"
+checksum = "sha1:a63d7c31a7f6790c8a0de7b6fd19e439846a5f29"
+url = "https://registry.npmjs.org/@agent-browser/cli-linux-x64-musl/-/cli-linux-x64-musl-0.43.0.tgz"
 
 [[tools.gog]]
 version = "0.48.1"

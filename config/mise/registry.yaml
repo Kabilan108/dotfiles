@@ -3,18 +3,32 @@ packages:
     type: http
     repo_owner: vercel-labs
     repo_name: agent-browser
-    url: 'https://registry.npmjs.org/agent-browser/-/agent-browser-{{trimV .Version}}.tgz'
+    url: 'https://registry.npmjs.org/@agent-browser/cli-linux-x64-musl/-/cli-linux-x64-musl-{{trimV .Version}}.tgz'
     format: tar.gz
     files:
       - name: agent-browser
-        src: 'package/bin/agent-browser-linux-musl-x64'
+        src: 'package/bin/agent-browser'
     checksum:
       type: http
-      url: 'https://registry.npmjs.org/agent-browser/{{trimV .Version}}'
+      url: 'https://registry.npmjs.org/@agent-browser/cli-linux-x64-musl/{{trimV .Version}}'
       file_format: regexp
       algorithm: sha1
       pattern:
         checksum: '"shasum":"([a-f0-9]+)"'
+    version_constraint: 'semver(">= 0.43.0")'
+    version_overrides:
+      - version_constraint: 'true'
+        url: 'https://registry.npmjs.org/agent-browser/-/agent-browser-{{trimV .Version}}.tgz'
+        files:
+          - name: agent-browser
+            src: 'package/bin/agent-browser-linux-musl-x64'
+        checksum:
+          type: http
+          url: 'https://registry.npmjs.org/agent-browser/{{trimV .Version}}'
+          file_format: regexp
+          algorithm: sha1
+          pattern:
+            checksum: '"shasum":"([a-f0-9]+)"'
   - name: openclaw/gogcli
     type: github_release
     repo_owner: openclaw
