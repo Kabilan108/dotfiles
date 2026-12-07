@@ -399,6 +399,9 @@ trust_level = "trusted"
 [projects."/home/kabilan/.t3/projects/modretro-games"]
 trust_level = "trusted"
 
+[projects."/home/kabilan/repos/pagebin"]
+trust_level = "trusted"
+
 [tui]
 screen_reader_detection_done = true
 
