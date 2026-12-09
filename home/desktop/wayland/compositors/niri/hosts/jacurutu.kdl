@@ -1,3 +1,7 @@
+input {
+    disable-power-key-handling
+}
+
 output "eDP-1" {
     mode "2256x1504@59.999"
 
