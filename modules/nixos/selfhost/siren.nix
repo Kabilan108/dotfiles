@@ -52,6 +52,7 @@
     SIREN_PARAKEET_BOOST_DEPTH_SCALING = "40.0";
     SIREN_PARAKEET_BOOST_ALPHA = "1.0";
     SIREN_SPEAKER_SMOOTHING = "true";
+    SIREN_JOB_ASR_URL = "http://127.0.0.1:8301";
     TRITON_LIBCUDA_PATH = "/run/opengl-driver/lib";
     SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
     REQUESTS_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";

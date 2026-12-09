@@ -24,7 +24,7 @@ import httpx
 import typer
 
 DEFAULT_URL = "https://siren.sole-pierce.ts.net"
-DEFAULT_MODEL = "nvidia/parakeet-tdt-0.6b-v2"
+DEFAULT_MODEL = "CohereLabs/cohere-transcribe-2.0"
 DEFAULT_ENV_FILE = Path("/run/agenix/secrets/dictator-env")
 DEFAULT_STATE_DIR = Path("~/.local/state/siren-transcribe")
 JOB_ID_PATTERN = re.compile(r"^job_[0-9a-f]{32}$")
