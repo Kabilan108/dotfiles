@@ -760,11 +760,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795582077,
-        "narHash": "sha256-LHuBJ+IESnZ6kUOcTMGIEfuMcJoQ7+QikxByUbXVaCk=",
+        "lastModified": 1796800796,
+        "narHash": "sha256-G3UgVk7Ywbpw8ZoWdPEH4zFgt6AWTUb9o+sZJGg3XLQ=",
         "owner": "Kabilan108",
         "repo": "omasnap",
-        "rev": "7bee9f60a489ba52538e9ea4e2081fa20f4e4757",
+        "rev": "eca6375c82217998aa37ca6dcebcd063c3c3378d",
         "type": "github"
       },
       "original": {
