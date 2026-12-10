@@ -22,7 +22,10 @@ in
         Service = {
           Type = "oneshot";
           EnvironmentFile = "/run/agenix/secrets/dictator-env";
-          Environment = "MEETING_MINUTES_HARKCTL=${config.home.profileDirectory}/bin/harkctl";
+          Environment = [
+            "MEETING_MINUTES_HARKCTL=${config.home.profileDirectory}/bin/harkctl"
+            "MEETING_MINUTES_SIREN_VOCABULARY=${config.xdg.dataHome}/dictator/glossary.json"
+          ];
           ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${stateDir}/jobs";
           ExecStart = "${homeDir}/bin/meeting-minutes work";
         };
