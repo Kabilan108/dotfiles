@@ -47,8 +47,8 @@ in
             siren = {
               endpoint = "https://siren.sole-pierce.ts.net/v1/audio/transcriptions";
               key = "\${env:SIREN_API_KEY}";
-              model = "nvidia/parakeet-tdt-0.6b-v2";
-              send_vocabulary = true;
+              model = "CohereLabs/cohere-transcribe-2.0";
+              send_vocabulary = false;
             };
           };
         };

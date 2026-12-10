@@ -64,7 +64,7 @@ SIREN_URL = os.environ.get(
 ).rstrip("/")
 SIREN_MODEL = os.environ.get(
     "MEETING_MINUTES_SIREN_MODEL",
-    "nvidia/parakeet-tdt-0.6b-v2",
+    "CohereLabs/cohere-transcribe-2.0",
 )
 SIREN_POLL_SECONDS = float(os.environ.get("MEETING_MINUTES_SIREN_POLL_SECONDS", "5"))
 SIREN_JOB_TIMEOUT_SECONDS = float(
