@@ -87,6 +87,48 @@ NAS account and job, then deploy. Initialize the repository once, deliberately,
 with `sudo restic-files init`. Run the service and verify a restore, failure
 alerts, and remote status delivery before calling setup complete.
 
+## sietch: PageBin R2 bucket
+
+sietch's `pagebin` job copies the whole `pagebin-artifacts` R2 bucket, `_auth/`
+included, to `/vault/userdata/pagebin-r2` (root only) with `rclone sync`, then
+snapshots that directory. Object metadata (content type and the thumbnail
+`version` and `duration` fields) is kept as `user.*` extended attributes, which
+Restic stores and restores. A failed copy fails the run, so a stale copy is
+never snapshotted under a new date. The copy is not a point-in-time view: an
+artifact written during the sync can land with its content but not its metadata.
+
+`secrets/backup/sietch-pagebin-r2.age` holds a read-only R2 API token scoped to
+that bucket, as three lines:
+
+```sh
+R2_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+R2_ACCESS_KEY_ID=...
+R2_SECRET_ACCESS_KEY=...
+```
+
+Edit it on jacurutu with
+`agenix -e secrets/backup/sietch-pagebin-r2.age -i ~/.config/age/yk-nfc.txt`.
+Until it is filled in, the job fails with "still the placeholder".
+
+To restore, restore the snapshot on sietch, then upload it with a token that can
+write, keeping the metadata. Restore into a scratch bucket and test it with a
+preview or local Worker before touching `pagebin-artifacts`:
+
+```sh
+sudo restic-files restore latest --tag pagebin --target /vault/tmp/pagebin-restore
+printf '%s\n' '#!/bin/sh' \
+  "exec $(command -v jq) -c '{Metadata: (.Metadata | del(.atime, .btime, .mtime, .mode, .uid, .gid, .tier))}'" \
+  > /vault/tmp/strip-file-attrs && chmod +x /vault/tmp/strip-file-attrs
+sudo -E rclone copy --metadata --metadata-mapper /vault/tmp/strip-file-attrs \
+  /vault/tmp/pagebin-restore/vault/userdata/pagebin-r2 :s3:<bucket>
+```
+
+with `RCLONE_S3_PROVIDER=Cloudflare` and the write token's `RCLONE_S3_ENDPOINT`,
+`RCLONE_S3_ACCESS_KEY_ID` and `RCLONE_S3_SECRET_ACCESS_KEY` exported first. The
+mapper drops the file attributes rclone reads from the local copy, so only the
+content type and the original custom metadata go back, plus the `mtime` key
+rclone adds to every S3 upload, which the Worker ignores.
+
 ## tleilax: Executor v2
 
 tleilax backs up `/var/lib/executor-v2` (the container's `/app/data`, owned by

@@ -8,6 +8,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ../../modules/nixos/pagebin-r2
     ../../modules/nixos/selfhost
   ];
 

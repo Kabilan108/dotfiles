@@ -22,6 +22,7 @@ in
 // {
   "secrets/backup/sietch-smb.age".publicKeys = backupSietch;
   "secrets/backup/sietch-restic.age".publicKeys = backupSietch;
+  "secrets/backup/sietch-pagebin-r2.age".publicKeys = backupSietch;
   "secrets/backup/jacurutu-smb.age".publicKeys = backupJacurutu;
   "secrets/backup/jacurutu-restic.age".publicKeys = backupJacurutu;
   "secrets/library/sietch-ro-smb.age".publicKeys = backupSietch;

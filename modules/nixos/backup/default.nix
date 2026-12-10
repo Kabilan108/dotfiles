@@ -56,6 +56,12 @@ let
         example = [ "podman-executor-v2.service" ];
         description = "Units stopped while the job takes its snapshot, for data that has no live backup. They start again when the job ends, whether or not the snapshot succeeded.";
       };
+      prepare = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = lib.literalExpression "lib.getExe pkgs.mirror-remote-bucket";
+        description = "Command that fills this job's paths before the source check, such as a local copy of remote storage. Its failure fails the run.";
+      };
     };
   };
 
@@ -194,6 +200,12 @@ let
     backupPrepareCommand = ''
       ${guard}
       ${repositoryCheck}
+      ${lib.optionalString (job.prepare != null) ''
+        if ! ${job.prepare}; then
+          echo "backup: preparing ${name} failed" >&2
+          exit 1
+        fi
+      ''}
       for path in ${lib.escapeShellArgs job.paths}; do
         if [ ! -e "$path" ]; then
           echo "backup: source $path does not exist" >&2

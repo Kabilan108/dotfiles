@@ -50,6 +50,19 @@ pkgs.testers.runNixOSTest {
             "/data/files"
             "/data/does-not-exist"
           ];
+          prepared = {
+            paths = [ "/data/prepared" ];
+            prepare = toString (
+              pkgs.writeShellScript "prepare-mirror" ''
+                if [ -e /var/lib/prepare-fails ]; then
+                  echo "prepare-mirror: remote unreachable" >&2
+                  exit 1
+                fi
+                mkdir -p /data/prepared
+                date +%s%N > /data/prepared/stamp
+              ''
+            );
+          };
           services = {
             paths = [
               "/srv/svc"
@@ -182,6 +195,25 @@ pkgs.testers.runNixOSTest {
         machine.succeed("journalctl -u restic-backups-missing.service | grep > /dev/null 'source /data/does-not-exist does not exist'")
         assert alert_count("The missing backup job failed") == 1, alerts()
         assert len(snapshots("missing")) == 0
+        machine.succeed("systemctl reset-failed")
+
+    def prepared_stamp():
+        return machine.succeed("restic-files dump latest --tag prepared /data/prepared/stamp").strip()
+
+    with subtest("a prepare command refreshes the source before each snapshot"):
+        machine.succeed("systemctl start restic-backups-prepared.service")
+        first = prepared_stamp()
+        machine.succeed("systemctl start restic-backups-prepared.service")
+        assert prepared_stamp() != first
+
+    with subtest("a failed prepare fails the run instead of snapshotting the old copy"):
+        before = len(snapshots("prepared"))
+        machine.succeed("touch /var/lib/prepare-fails")
+        run_to_failure("prepared")
+        machine.succeed("journalctl -u restic-backups-prepared.service | grep > /dev/null 'backup: preparing prepared failed'")
+        assert len(snapshots("prepared")) == before
+        assert alert_count("The prepared backup job failed") == 1, alerts()
+        machine.succeed("rm /var/lib/prepare-fails")
         machine.succeed("systemctl reset-failed")
 
     with subtest("an unreachable repository fails fast"):
