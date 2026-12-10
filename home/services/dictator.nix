@@ -49,6 +49,7 @@ in
               key = "\${env:SIREN_API_KEY}";
               model = "CohereLabs/cohere-transcribe-2.0";
               send_vocabulary = false;
+              live_preview = true;
             };
           };
         };

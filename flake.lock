@@ -190,11 +190,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795206698,
-        "narHash": "sha256-Ek4TO5LAOCX7fk5pNRXKv4M1scK4c3oW/QwHzisJysg=",
+        "lastModified": 1796870984,
+        "narHash": "sha256-VxXzham5a62kTOKgHjK/eSfxeZwZCdILZASlPaxWuxM=",
         "owner": "kabilan108",
         "repo": "dictator",
-        "rev": "419725a1bbe534f097b19d02c1da93aff1c0a985",
+        "rev": "01d374a6c9a8ae5f5caa3a877fb1cd88f2ecde04",
         "type": "github"
       },
       "original": {
@@ -884,11 +884,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796863732,
-        "narHash": "sha256-mPRB3lyvhD/6VUd1Nn6EgDEL6Mu2EsFRqKxffAzfs/g=",
+        "lastModified": 1796870982,
+        "narHash": "sha256-u3HlA/g7pSe6XVyDced1GF6bqOoYVwRPw/Xp6gxCBvs=",
         "owner": "kabilan108",
         "repo": "siren",
-        "rev": "ca909119a52655045d6617d7606eacfd8a3f6567",
+        "rev": "cba79520066d1a88ba601e3446aba7e0f8ce7b9f",
         "type": "github"
       },
       "original": {
