@@ -83,7 +83,7 @@ code can't show live in two places:
 
 - Give every systemd timer an explicit `RandomizedDelaySec` appropriate to its latency
   requirements to avoid thundering-herd workload spikes.
-- Never launch Zen (or another Firefox-based browser) with `--remote-debugging-port` or
+- Never launch a Firefox-based browser with `--remote-debugging-port` or
   `--marionette` against a real profile. Automation mode can leave test prefs in
   `prefs.js` that disable Safe Browsing and revocation updates. Use a copy of the
   profile or a fresh one.

@@ -44,8 +44,7 @@ nix flake update
 │   │   ├── fonts.nix        # Font configuration
 │   │   ├── ghostty.nix      # Terminal emulator
 │   │   ├── gtk.nix          # GTK theme configuration
-│   │   ├── pwas.nix         # Progressive web apps
-│   │   └── zen/             # Zen browser configuration
+│   │   └── pwas.nix         # Progressive web apps
 │   └── nixos/               # NixOS modules
 │       ├── desktop-wayland.nix # Wayland desktop services
 │       ├── nvidia.nix       # NVIDIA/CUDA setup

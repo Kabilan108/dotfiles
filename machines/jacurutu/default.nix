@@ -15,7 +15,6 @@ let
   ];
   browserBackupRoots = [
     "${homeDir}/.config/net.imput.helium"
-    "${homeDir}/.config/zen"
   ];
   projectBackupExcludes = [
     "node_modules"
@@ -74,9 +73,6 @@ in
   environment.etc."1password/custom_allowed_browsers" = {
     text = ''
       helium
-      zen
-      zen-beta
-      .zen-beta-wrapped
     '';
     mode = "0755";
   };

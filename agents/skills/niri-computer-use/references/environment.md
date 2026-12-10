@@ -45,7 +45,6 @@ Everything below was probed live on this machine; re-verify with `acu doctor` at
 ## App landscape
 
 - **helium** (Chromium): the agents instance (`HeliumAgentsDevTools` profile, own no-focus window rule) listens on CDP 127.0.0.1:9222 while running — usually up, but not guaranteed; start it with `helium-agents-devtools` if `/json/version` is unreachable. The user's main helium profile is NOT CDP-exposed. Drive with `agent-browser` (see the helium-browser-use skill).
-- **zen-beta** (Firefox): no CDP; GUI loop or keyboard-driven.
 - **Electron**: Discord, Slack, obsidian, t3code — CDP only if relaunched with `--remote-debugging-port=<port>`; that also exposes the app to any local process (loopback), so treat as opt-in.
 - **ghostty**: supports `--class=<app-id>` (marker app-ids for window rules) and `--title=...`; user works in tmux inside it — prefer tmux for terminal content.
 - Spotify: `playerctl`. Stillsuit Next: `qs ipc -c stillsuit-next call ...`; manage the shell with `stillsuit-shell.service` and plugins with `stillsuit-plugins`.
@@ -58,7 +57,7 @@ Everything below was probed live on this machine; re-verify with `acu doctor` at
 ## AT-SPI semantic channel (verified 2026-07-07)
 
 - The a11y bus runs; niri registers org.freedesktop.a11y.Manager. Slack, Discord,
-  helium, Chromium, Zen, t3code all REGISTER on the bus, but Chromium/Electron
+  helium, Chromium, t3code all REGISTER on the bus, but Chromium/Electron
   trees stay dormant (3 nodes) unless accessibility was enabled at launch.
 - Enabler for Chromium/Electron: the PER-LAUNCH flag `--force-renderer-accessibility`.
   Verified positive: fresh helium instance -> 178 named nodes; Slack relaunched with the
