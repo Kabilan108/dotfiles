@@ -247,3 +247,93 @@ def test_regenerate_records_candidates_but_writes_no_proposal(
     result = json.loads((out / f"{note.stem}.minutes.json").read_text())
     assert result["glossary_candidates"][0]["verified"] is True
     assert not (vault / "04-projects/_pipeline/proposals").exists()
+
+
+def test_load_siren_vocabulary_reads_and_sanitizes_dictator_glossary(
+    tmp_path: Path, executor: FakeExecutor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env, _, _, _ = pipeline_env(tmp_path, executor)
+    glossary_file = tmp_path / "dictator/glossary.json"
+    glossary_file.parent.mkdir(parents=True)
+    glossary_file.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "terms": [
+                    "  Claude Code  ",
+                    "claude code",
+                    "",
+                    "   ",
+                    "bad\nctrl",
+                    "x" * 65,
+                    123,
+                    "Stillsuit",
+                ],
+            }
+        )
+    )
+    env["MEETING_MINUTES_SIREN_VOCABULARY"] = str(glossary_file)
+    namespace = load_script(env, monkeypatch)
+
+    assert namespace["load_siren_vocabulary"]() == ["Claude Code", "Stillsuit"]
+
+
+def test_load_siren_vocabulary_handles_missing_empty_and_malformed_files(
+    tmp_path: Path, executor: FakeExecutor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env, _, _, _ = pipeline_env(tmp_path, executor)
+    missing = tmp_path / "missing-glossary.json"
+    env["MEETING_MINUTES_SIREN_VOCABULARY"] = str(missing)
+    namespace = load_script(env, monkeypatch)
+    load_vocab = namespace["load_siren_vocabulary"]
+
+    assert load_vocab() is None
+
+    empty = tmp_path / "empty.json"
+    empty.write_text(json.dumps({"version": 1, "terms": []}))
+    assert load_vocab(empty) == []
+
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not valid json")
+    assert load_vocab(broken) is None
+
+    wrong_shape = tmp_path / "wrong.json"
+    wrong_shape.write_text(json.dumps({"version": 1, "terms": "Claude"}))
+    assert load_vocab(wrong_shape) is None
+
+
+def test_submit_transcript_job_sends_dictator_vocabulary_when_present(
+    tmp_path: Path, executor: FakeExecutor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env, _, _, _ = pipeline_env(tmp_path, executor)
+    glossary_file = tmp_path / "glossary.json"
+    glossary_file.write_text(json.dumps({"version": 1, "terms": ["Stillsuit", "E-BOOST"]}))
+    env["MEETING_MINUTES_SIREN_VOCABULARY"] = str(glossary_file)
+    namespace = load_script(env, monkeypatch)
+
+    captured: list[tuple[str, tuple[str, ...]]] = []
+
+    def fake_siren_request(
+        job: dict[str, Any], label: str, script: str, *arguments: str
+    ) -> dict[str, Any]:
+        del job
+        assert label == "submit"
+        captured.append((script, arguments))
+        return {"id": "job_123"}
+
+    globals_ = namespace["submit_transcript_job"].__globals__
+    monkeypatch.setitem(globals_, "siren_request", fake_siren_request)
+    monkeypatch.setitem(globals_, "save_job", lambda job: None)
+
+    audio = tmp_path / "meeting.flac"
+    audio.write_bytes(b"flac")
+
+    job_with_vocab: dict[str, Any] = {"job_id": "a" * 32}
+    assert namespace["submit_transcript_job"](job_with_vocab, audio) == "job_123"
+    assert '--form-string "vocabulary=$4"' in captured[0][0]
+    assert captured[0][1][2] == '["Stillsuit", "E-BOOST"]'
+
+    glossary_file.unlink()
+    job_without_vocab: dict[str, Any] = {"job_id": "b" * 32}
+    assert namespace["submit_transcript_job"](job_without_vocab, audio) == "job_123"
+    assert "vocabulary" not in captured[1][0]

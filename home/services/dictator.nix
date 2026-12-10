@@ -48,7 +48,7 @@ in
               endpoint = "https://siren.sole-pierce.ts.net/v1/audio/transcriptions";
               key = "\${env:SIREN_API_KEY}";
               model = "CohereLabs/cohere-transcribe-2.0";
-              send_vocabulary = false;
+              send_vocabulary = true;
               live_preview = true;
             };
           };

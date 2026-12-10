@@ -14,40 +14,6 @@
   };
 
   systemd.services.siren.environment = {
-    SIREN_PARAKEET_BOOST_TERMS = builtins.toJSON [
-      "Claude"
-      "Claude Code"
-      "Codex"
-      "OpenCode"
-      "CodeRabbit"
-      "T3 Code"
-      "Niri"
-      "Hyprland"
-      "Omarchy"
-      "Ghostty"
-      "Tailscale"
-      "agenix"
-      "Stillsuit"
-      "PageBin"
-      "Hark"
-      "Jacurutu"
-      "Jupyter"
-      "Vaultwarden"
-      "Bitbucket"
-      "Moberg"
-      "qEEG"
-      "CNSUtils"
-      "E-BOOST"
-      "PRECICECAP"
-      "TrackTBI"
-      "IntelliVue"
-      "Masimo"
-      "Zujun"
-      "Ribal"
-      "Arpit"
-      "Hruday"
-      "Sai"
-    ];
     SIREN_PARAKEET_BOOST_CONTEXT_SCORE = "0.05";
     SIREN_PARAKEET_BOOST_DEPTH_SCALING = "40.0";
     SIREN_PARAKEET_BOOST_ALPHA = "1.0";

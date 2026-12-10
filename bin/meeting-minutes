@@ -84,6 +84,17 @@ PEOPLE_REGISTRY_PATH = Path(
 GLOSSARY_PATH = Path(
     os.environ.get("MEETING_MINUTES_GLOSSARY", VAULT_ROOT / "04-projects/glossary.toml")
 ).expanduser()
+XDG_DATA_HOME = Path(
+    os.environ.get("XDG_DATA_HOME", HOME / ".local/share")
+).expanduser()
+SIREN_VOCABULARY_PATH = Path(
+    os.environ.get(
+        "MEETING_MINUTES_SIREN_VOCABULARY",
+        XDG_DATA_HOME / "dictator/glossary.json",
+    )
+).expanduser()
+SIREN_VOCABULARY_MAX_TERMS = 200
+SIREN_VOCABULARY_MAX_TERM_CHARS = 64
 CALENDAR_SOURCES = tuple(
     source.strip()
     for source in os.environ.get(
@@ -993,25 +1004,89 @@ def clear_siren_job(job: dict[str, Any]) -> None:
         save_job(job)
 
 
+def load_siren_vocabulary(path: Path | None = None) -> list[str] | None:
+    """Read Dictator's glossary.json and sanitize terms to Siren's vocabulary limits.
+
+    Returns None when the file is missing, unreadable, or malformed so transcription
+    fails open without blocking a meeting job. Returns [] when the file explicitly
+    lists no terms.
+    """
+    source = SIREN_VOCABULARY_PATH if path is None else path
+    try:
+        raw = json.loads(source.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        print(
+            f"warning: ignoring unreadable Siren vocabulary {source}: {error}",
+            file=sys.stderr,
+        )
+        return None
+
+    if not isinstance(raw, dict) or not isinstance(raw.get("terms"), list):
+        print(
+            f"warning: ignoring malformed Siren vocabulary {source}: expected object with 'terms' list",
+            file=sys.stderr,
+        )
+        return None
+
+    seen: set[str] = set()
+    terms: list[str] = []
+    for item in raw["terms"]:
+        if not isinstance(item, str):
+            continue
+        trimmed = item.strip()
+        if not 1 <= len(trimmed) <= SIREN_VOCABULARY_MAX_TERM_CHARS:
+            continue
+        if any(not ch.isprintable() for ch in trimmed):
+            continue
+        folded = trimmed.casefold()
+        if folded in seen:
+            continue
+        seen.add(folded)
+        terms.append(trimmed)
+        if len(terms) >= SIREN_VOCABULARY_MAX_TERMS:
+            break
+    return terms
+
+
 def submit_transcript_job(job: dict[str, Any], audio: Path) -> str:
     existing = str(job.get("siren_job_id") or "")
     if existing:
         return existing
 
-    script = (
-        "curl --silent --show-error --max-time 3600 "
-        '--write-out "%{http_code}" --output "$1" '
-        '-H "Authorization: Bearer ${SIREN_API_KEY}" '
-        '-F "file=@$2" -F "model=$3" "$4"'
-    )
-    payload = siren_request(
-        job,
-        "submit",
-        script,
-        str(audio),
-        SIREN_MODEL,
-        siren_job_endpoint(),
-    )
+    vocabulary = load_siren_vocabulary()
+    if vocabulary is not None:
+        script = (
+            "curl --silent --show-error --max-time 3600 "
+            '--write-out "%{http_code}" --output "$1" '
+            '-H "Authorization: Bearer ${SIREN_API_KEY}" '
+            '-F "file=@$2" -F "model=$3" --form-string "vocabulary=$4" "$5"'
+        )
+        payload = siren_request(
+            job,
+            "submit",
+            script,
+            str(audio),
+            SIREN_MODEL,
+            json.dumps(vocabulary),
+            siren_job_endpoint(),
+        )
+    else:
+        script = (
+            "curl --silent --show-error --max-time 3600 "
+            '--write-out "%{http_code}" --output "$1" '
+            '-H "Authorization: Bearer ${SIREN_API_KEY}" '
+            '-F "file=@$2" -F "model=$3" "$4"'
+        )
+        payload = siren_request(
+            job,
+            "submit",
+            script,
+            str(audio),
+            SIREN_MODEL,
+            siren_job_endpoint(),
+        )
 
     siren_job_id = str(payload.get("id") or "")
     if not siren_job_id:
