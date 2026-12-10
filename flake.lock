@@ -151,6 +151,23 @@
         "type": "github"
       }
     },
+    "cohere-asr-c": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796754329,
+        "narHash": "sha256-ZCY3gV3jT/2g+FQfA2NwjiJNEusH2FJIG82T608ikBQ=",
+        "owner": "antirez",
+        "repo": "cohere-asr.c",
+        "rev": "eb75eec1a5e0db63ae44717fa20a5b3c98fab1b3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "antirez",
+        "repo": "cohere-asr.c",
+        "rev": "eb75eec1a5e0db63ae44717fa20a5b3c98fab1b3",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1790899423,
@@ -861,16 +878,17 @@
     },
     "siren": {
       "inputs": {
+        "cohere-asr-c": "cohere-asr-c",
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1793601184,
-        "narHash": "sha256-K/OAAFAGiEXBbdcryTpAqjmAh1ceZlfmyJ0Tqd5Rxn4=",
+        "lastModified": 1796863732,
+        "narHash": "sha256-mPRB3lyvhD/6VUd1Nn6EgDEL6Mu2EsFRqKxffAzfs/g=",
         "owner": "kabilan108",
         "repo": "siren",
-        "rev": "2bbc6c2f811d5a1c9c2e3c50d4f6802ee27b57e8",
+        "rev": "ca909119a52655045d6617d7606eacfd8a3f6567",
         "type": "github"
       },
       "original": {
