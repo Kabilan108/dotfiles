@@ -241,5 +241,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     atuin.url = "github:atuinsh/atuin/v18.25.1";
+    mr-boxington = {
+      url = "github:jdx/mr-boxington";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 }

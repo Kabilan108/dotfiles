@@ -14,6 +14,9 @@ ghostty # wait
 dictator-gui # wait
 dictator # wait
 disktree # wait
+dictator-gui-deps
+dictator-deps
+mbx
 pagebin
 cliproxyapi
 harkctl
