@@ -13,6 +13,10 @@ pkgs.testers.runNixOSTest {
         group = "svc";
       };
       users.groups.svc = { };
+      systemd.services.svc-daemon = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      };
       environment.systemPackages = [ pkgs.sqlite ];
       systemd.tmpfiles.rules = [
         "d /srv/svc 0700 svc svc -"
@@ -72,6 +76,7 @@ pkgs.testers.runNixOSTest {
               "/srv/svc/live.sqlite*"
               "/srv/num/data.db*"
             ];
+            stopUnits = [ "svc-daemon.service" ];
             sqlite = {
               svc = {
                 database = "/srv/svc/live.sqlite";
@@ -168,6 +173,7 @@ pkgs.testers.runNixOSTest {
         assert "-wal" not in listing and "-shm" not in listing, listing
         assert "/srv/svc/live.sqlite\n" not in listing and "/srv/num/data.db\n" not in listing, listing
         machine.succeed("test ! -e /var/lib/backup-staging/services")
+        machine.succeed("systemctl is-active -q svc-daemon.service")
         machine.succeed("restic-files restore latest --tag services --target /restore")
         machine.succeed("test \"$(sqlite3 /restore/var/lib/backup-staging/services/svc/live.sqlite 'PRAGMA integrity_check; SELECT v FROM t;' | tr '\\n' ' ')\" = 'ok 42 '")
         machine.succeed("test \"$(sqlite3 /restore/var/lib/backup-staging/services/num/data.db 'SELECT v FROM n;')\" = 7")
@@ -179,6 +185,7 @@ pkgs.testers.runNixOSTest {
         run_to_failure("services")
         assert len(snapshots("services")) == before
         machine.succeed("test ! -e /var/lib/backup-staging/services/svc/live.sqlite")
+        machine.succeed("systemctl is-active -q svc-daemon.service")
         assert alert_count("The services backup job failed") == 1, alerts()
         machine.succeed("mv /srv/svc/moved.sqlite /srv/svc/live.sqlite")
         machine.succeed("systemctl reset-failed")

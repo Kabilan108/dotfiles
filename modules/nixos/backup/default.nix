@@ -213,13 +213,15 @@ let
         fi
       done
       ${lib.optionalString (job.sqlite != { }) ''
-        ${lib.getExe capture} ${stagingDir}/${name} ${
+        if ! ${lib.getExe capture} ${stagingDir}/${name} ${
           pkgs.writeText "backup-sqlite-${name}" (
             lib.concatStrings (
               lib.mapAttrsToList (dbName: db: "${dbName}\t${db.user}\t${db.database}\n") job.sqlite
             )
           )
-        }
+        }; then
+          exit 1
+        fi
       ''}
       ${lib.optionalString (
         job.stopUnits != [ ]
