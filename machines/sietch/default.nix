@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -66,9 +67,22 @@
     "d /vault/userdata/tracer-ingest/jacurutu 0755 kabilan users -"
     "z /var/lib/vaultwarden 0700 root root -"
     "d /vault/userdata/vms 0755 kabilan users -"
+    "d /vault/cache 0755 kabilan users -"
+    "d /vault/cache/mbx 0755 kabilan users -"
   ];
 
   home-manager.users.kabilan = {
+    home.packages = [
+      inputs.mr-boxington.packages.${pkgs.stdenv.hostPlatform.system}.mbx
+    ];
+
+    xdg.configFile."mbx/config.toml".text = ''
+      cache_dir = "/vault/cache/mbx"
+
+      [gc]
+      max_total_size = "50GiB"
+    '';
+
     dotfiles.opencodeBrowse.relay = "forwarded";
 
     systemd.user.slices.vms = {
