@@ -232,7 +232,7 @@
       url = "github:kabilan108/tracer";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    atuin.url = "github:atuinsh/atuin/v18.25.1";
+    atuin.url = "github:atuinsh/atuin/v18.27.0";
     mr-boxington = {
       url = "github:jdx/mr-boxington";
       inputs.nixpkgs.follows = "nixpkgs";
