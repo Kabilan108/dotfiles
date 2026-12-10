@@ -921,11 +921,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796917225,
-        "narHash": "sha256-0tbXcLKnx3NtdfM1y0upibrrwX437O8GGv//XisIzaI=",
+        "lastModified": 1796918059,
+        "narHash": "sha256-4IzWr+z2gt2qUsJ3Ppmni+GZ+R59PtFwSvkUbWHgeck=",
         "owner": "kabilan108",
         "repo": "siren",
-        "rev": "2e8a981d589dae0dacd483d00728c1741c34d6df",
+        "rev": "519319d455dc8839b3f9f399eee315fb9cfdebc0",
         "type": "github"
       },
       "original": {
