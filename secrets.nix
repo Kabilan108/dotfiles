@@ -36,9 +36,11 @@ in
     sietch
     jacurutu
   ];
-  "secrets/pagebin/env.age".publicKeys = [
-    sietch
+  "secrets/pagebin/jacurutu-env.age".publicKeys = [
     jacurutu
+  ];
+  "secrets/pagebin/sietch-env.age".publicKeys = [
+    sietch
   ];
   "secrets/rclone.conf".publicKeys = [
     sietch

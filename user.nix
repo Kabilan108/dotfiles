@@ -18,6 +18,7 @@ let
   opServiceAccountFile =
     if isSietch then ./secrets/op/sietch-agents.age else ./secrets/op/jacurutu-agents.age;
   ghTokenFile = ./secrets/gh + "/${hostName}-token.age";
+  pagebinEnvFile = ./secrets/pagebin + "/${hostName}-env.age";
   isHarkHost = builtins.elem hostName [
     "sietch"
     "jacurutu"
@@ -59,8 +60,8 @@ in
       owner = "kabilan";
       group = "users";
     };
-    secrets."secrets/pagebin/env.age" = {
-      file = ./secrets/pagebin/env.age;
+    secrets."secrets/pagebin-env" = {
+      file = pagebinEnvFile;
       path = "${home}/.config/pagebin/env";
       mode = "0600";
       owner = "kabilan";
