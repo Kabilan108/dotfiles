@@ -70,8 +70,8 @@ fresh_config_checks() {
 
 same_config_values() {
   local actual=$1 expected=$2
-  "$yq" -o=json -I=0 'sort_keys(..)' "$actual" >"$out/config-actual.json" &&
-    "$yq" -o=json -I=0 'sort_keys(..)' "$expected" >"$out/config-expected.json" &&
+  "$yq" -o=json -I=0 'del(.models) | sort_keys(..)' "$actual" >"$out/config-actual.json" &&
+    "$yq" -o=json -I=0 'del(.models) | sort_keys(..)' "$expected" >"$out/config-expected.json" &&
     cmp -s "$out/config-actual.json" "$out/config-expected.json"
 }
 
@@ -361,6 +361,28 @@ websockets_flag_checks() {
   check "auth file on disk has websockets=true" yq_is true -p=json -o=yaml '.websockets' "$state/auth/$name"
 }
 
+patched_catalog() {
+  [[ $1 == /nix/store/*-cliproxyapi-catalogs/$2 ]] && test -s "$1"
+}
+
+front_lists_model() {
+  local try
+  for try in {1..10}; do
+    curl -s --max-time 10 -o "$out/body" -H "Authorization: Bearer $ikey" "http://127.0.0.1:$test_front_port/v1/models"
+    body_has "\"id\":\"$1\"" && return 0
+    sleep 1
+  done
+  return 1
+}
+
+catalog_checks() {
+  local config=$state/config.yaml
+  section "model catalog override"
+  check "preStart points models.catalog at the patched catalog" patched_catalog "$("$yq" '.models.catalog' "$config")" models.json
+  check "preStart points models.codex-catalog at the patched catalog" patched_catalog "$("$yq" '.models."codex-catalog"' "$config")" codex_client_models.json
+  check "models front lists gpt-6.3-astra for the Codex credential" front_lists_model gpt-6.3-astra
+}
+
 logging_checks() {
   section "logging"
   check "CPA log lines go to stdout (websocket client line)" grep -q "responses websocket: client connected" "$out/cpa-main.log"
@@ -377,5 +399,6 @@ fronts_checks() {
   models_front_checks
   admin_front_checks
   websockets_flag_checks
+  catalog_checks
   logging_checks
 }

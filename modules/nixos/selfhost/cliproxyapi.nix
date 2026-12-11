@@ -7,6 +7,7 @@
 let
   cliproxyapi = pkgs.callPackage ../../../packages/cliproxyapi.nix { };
   migrateConfig = pkgs.callPackage ../../../packages/cliproxyapi-migrate.nix { inherit cliproxyapi; };
+  catalogs = pkgs.callPackage ../../../packages/cliproxyapi-catalogs.nix { };
   configPath = "/var/lib/cliproxyapi/config.yaml";
   apiPort = 8317;
   inferencePort = 8320;
@@ -181,6 +182,11 @@ in
       yq -i '
         .management."disable-auto-update-panel" = true |
         .management."allow-remote" = false
+      ' "$CLIPROXY_CONFIG"
+
+      yq -i '
+        .models.catalog = "${catalogs}/models.json" |
+        .models."codex-catalog" = "${catalogs}/codex_client_models.json"
       ' "$CLIPROXY_CONFIG"
 
       export CLIPROXY_THREAD_RULE='{"status":404,"match":["thread_not_found","No thread state was found"],"action":"stop"}'
