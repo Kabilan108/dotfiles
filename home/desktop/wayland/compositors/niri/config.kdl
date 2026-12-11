@@ -259,6 +259,10 @@ binds {
 
     Mod+T { spawn "dictator" "toggle"; }
     F3 { spawn "dictator" "cancel"; }
+    Control_R {
+        press { spawn "dictator" "start"; }
+        release { spawn "dictator" "stop"; }
+    }
 
     XF86AudioPlay  allow-when-locked=true { spawn "playerctl" "play-pause"; }
     XF86AudioPause allow-when-locked=true { spawn "playerctl" "play-pause"; }

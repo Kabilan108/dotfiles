@@ -76,6 +76,7 @@
           settings.main = {
             capslock = "esc";
             rightalt = "backspace";
+            rightcontrol = "rightcontrol";
           };
         };
       };
