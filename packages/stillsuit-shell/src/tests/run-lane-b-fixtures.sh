@@ -36,7 +36,7 @@ ln -s "$source_root" "$host_config_dir"
 
 catalog_path="$fixture_tmp/catalog.json"
 theme_path="$fixture_tmp/theme.v2.json"
-nix eval --json --file "$source_root/../themes/catppuccin-mocha.nix" > "$theme_path"
+nix eval --json --file "$source_root/../themes/duet.nix" > "$theme_path"
 
 jq -n --arg valid "$fixture_root/valid" \
     --arg multi "$fixture_root/multi" \

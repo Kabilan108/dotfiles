@@ -5,7 +5,7 @@ import ./compile.nix {
     id = "stillsuit.catppuccin-mocha";
     name = "Catppuccin Mocha";
     mode = "dark";
-    description = "The canonical Catppuccin Mocha theme for the Stillsuit production shell.";
+    description = "Catppuccin Mocha base theme for the desktop and Base16 adapter.";
   };
 
   palette = {

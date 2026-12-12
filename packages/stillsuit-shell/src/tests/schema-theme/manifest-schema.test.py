@@ -11,7 +11,7 @@ PACKAGE_ROOT = TEST_DIR.parents[2]
 MANIFEST_SCHEMA_PATH = PACKAGE_ROOT / "schemas" / "manifest.v1.json"
 THEME_SCHEMA_PATH = PACKAGE_ROOT / "schemas" / "theme.v2.json"
 BUILTIN_ROOT = PACKAGE_ROOT / "src" / "plugins" / "builtin"
-CANONICAL_THEME_PATH = PACKAGE_ROOT / "themes" / "catppuccin-mocha.nix"
+CANONICAL_THEME_PATH = PACKAGE_ROOT / "themes" / "duet.nix"
 DESIGN_LAB_THEME_ROOT = PACKAGE_ROOT / "design-lab" / "themes"
 
 CONTRIBUTIONS = {
@@ -166,17 +166,17 @@ def _check_theme_schema() -> None:
     }
     expected_locked_values = {
         "schemaVersion": 2,
-        "bodyFamily": "Noto Sans",
+        "bodyFamily": "Inter",
         "monoFamily": "JetBrainsMono Nerd Font",
         "iconFamily": "Material Symbols Rounded",
-        "barHeight": 28,
+        "barHeight": 36,
         "barOuterGap": 0,
-        "radiusMedium": 7,
-        "surfaceOpacity": 0.95,
-        "accent": "#89b4fa",
-        "panel": "#181825",
-        "raised": "#313244",
-        "primaryText": "#cdd6f4",
+        "radiusMedium": 9,
+        "surfaceOpacity": 0.98,
+        "accent": "#dcd7ff",
+        "panel": "#15161b",
+        "raised": "#24252a",
+        "primaryText": "#f5f5f9",
         "motionFast": 66,
         "motionNormal": 99,
         "motionSlow": 143,
