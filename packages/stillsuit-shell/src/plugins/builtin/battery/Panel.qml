@@ -1,24 +1,41 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Layouts
-import Quickshell
 import "../../../ui" as Ui
+import "Power.js" as Power
 
 Item {
     id: root
-    readonly property bool hostedPanel: true
-    implicitWidth: root.context.theme.metrics.panelWidth
-    implicitHeight: content.implicitHeight + root.panelVerticalPadding * 2
-    visible: false
 
+    readonly property bool hostedPanel: true
     required property var context
     required property var screen
     required property var service
     required property string outputId
+    readonly property var theme: context.theme
     readonly property var power: context.services.get("stillsuit.power")
-    readonly property string displayIconName: _iconName()
-    readonly property int panelVerticalPadding: Math.max(0, context.theme.metrics.panelPadding
-                                                         - context.theme.metrics.spaceUnit)
+    readonly property bool batteryReady: Boolean(service && service.available)
+    readonly property bool powerReady: Boolean(power && power.available)
+    readonly property var profiles: power && power.profiles ? power.profiles : []
+    readonly property int percentage: batteryReady ? Power.clampPercent(service.percentage) : 0
+    readonly property string tone: Power.tone(service)
+    readonly property color ink: Power.inkColor(theme, tone)
+    readonly property string displayIconName: Power.statusIcon(service)
+    readonly property string statusText: Power.statusText(service)
+    readonly property string estimateText: Power.estimateText(service)
+    readonly property real plateGap: theme.metrics.spaceUnit * 2 + 2
+    readonly property real energyInset: theme.metrics.spaceUnit * 5
+    readonly property real modesInset: theme.metrics.spaceUnit + 1
+    readonly property bool reducedMotion: Boolean(context.settings && context.settings.values
+                                                  && context.settings.values.reducedMotion === true)
+    readonly property alias sky: sky
+    readonly property alias meter: meter
+    readonly property alias modes: modeRepeater
     property bool opened: false
+
+    implicitWidth: theme.metrics.panelWidth
+    implicitHeight: plates.implicitHeight
+    visible: false
 
     function open(payloadJson) {
         opened = true
@@ -30,273 +47,263 @@ Item {
         opened = false
     }
 
-    Ui.ShellSurface {
+    function focusProfile(index) {
+        var item = modeRepeater.itemAt(index) as ProfileButton
+        if (item && item.canActivate)
+            item.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    MouseArea {
         anchors.fill: parent
-
-        theme: root.context.theme
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: function (mouse) {
-                mouse.accepted = true
-            }
+        onClicked: function (mouse) {
+            mouse.accepted = true
         }
+    }
 
-        ColumnLayout {
-            id: content
+    Column {
+        id: plates
 
-            anchors {
-                fill: parent
-                leftMargin: root.context.theme.metrics.panelPadding
-                rightMargin: root.context.theme.metrics.panelPadding
-                topMargin: root.panelVerticalPadding
-                bottomMargin: root.panelVerticalPadding
-            }
-            spacing: root.context.theme.metrics.spaceUnit
+        width: parent.width
+        spacing: root.plateGap
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: root.context.theme.metrics.spaceUnit * 3
+        Ui.ShellPlate {
+            id: energyPlate
 
-                Rectangle {
-                    objectName: "battery-charge-track"
-                    visible: root.service && root.service.available
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 28
-                    radius: root.context.theme.metrics.radiusSmall
-                    color: root.context.theme.component.osd.track
-                    clip: true
+            objectName: "battery-energy-plate"
+            theme: root.theme
+            width: plates.width
+            height: root.batteryReady ? energy.height : emptyState.implicitHeight
 
-                    Rectangle {
-                        id: batteryFill
+            Item {
+                id: energy
 
-                        anchors {
-                            top: parent.top
-                            bottom: parent.bottom
-                            left: parent.left
-                        }
-                        width: parent.width * Math.max(0, Math.min(1, root.service
-                                                                   ? root.service.percentage / 100 :
-                                                                     0))
-                        radius: parent.radius
-                        color: root._batteryColor()
-                        opacity: 0.70
-                        clip: true
+                visible: root.batteryReady
+                width: parent.width
+                height: root.energyInset * 2 + topArea.height + meter.anchors.topMargin
+                        + meter.height
 
-                        Repeater {
-                            model: Math.ceil(batteryFill.width / 9) + 2
+                Item {
+                    id: topArea
 
-                            Rectangle {
-                                required property int index
-
-                                x: index * 9 - 5
-                                y: -batteryFill.height / 2
-                                width: 1
-                                height: batteryFill.height * 2
-                                rotation: 28
-                                color: root.context.theme.semantic.accent.onAccent
-                                opacity: 0.22
-                            }
-                        }
-                    }
+                    x: root.energyInset + 1
+                    y: root.energyInset
+                    width: parent.width - x * 2
+                    height: Math.max(95, readout.implicitHeight)
                 }
 
-                ColumnLayout {
-                    Layout.preferredWidth: 112
-                    Layout.minimumWidth: 112
-                    Layout.maximumWidth: 112
-                    spacing: 1
+                BatterySky {
+                    id: sky
 
-                    RowLayout {
-                        Layout.alignment: Qt.AlignRight
-                        spacing: root.context.theme.metrics.spaceUnit + 2
+                    objectName: "battery-sky"
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: topArea.verticalCenter
+                    width: Math.min(parent.width * 0.54, 195)
+                    height: implicitHeight
+                    theme: root.theme
+                    percentage: root.percentage
+                    tone: root.tone
+                    animated: root.opened && root.tone === "charging" && !root.reducedMotion
+                }
+
+                Column {
+                    id: readout
+
+                    anchors.left: topArea.left
+                    anchors.verticalCenter: topArea.verticalCenter
+                    width: topArea.width
+
+                    Row {
+                        spacing: root.theme.metrics.spaceUnit * 2
 
                         Ui.ShellIcon {
-                            theme: root.context.theme
+                            anchors.verticalCenter: parent.verticalCenter
+                            theme: root.theme
                             name: root.displayIconName
-                            pixelSize: root.context.theme.metrics.iconMedium * 2
-                            role: root._batteryRole()
+                            pixelSize: 15
+                            color: root.ink
                         }
 
                         Ui.ShellText {
-                            objectName: "battery-percentage"
-                            theme: root.context.theme
-                            text: root.service && root.service.available ? root.service.percentage
-                                                                           + "%" : "Battery unavailable"
-                            sizeRole: "heading"
-                            monospace: root.service && root.service.available
-                            role: root._batteryRole()
+                            objectName: "battery-status"
+                            anchors.verticalCenter: parent.verticalCenter
+                            theme: root.theme
+                            text: root.statusText
+                            color: root.ink
+                            font.pixelSize: root.theme.typography.captionSize
+                            font.weight: root.theme.typography.weightMedium
                         }
+                    }
+
+                    Item {
+                        width: 1
+                        height: 9
+                    }
+
+                    Row {
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: root.percentage + " percent"
+
+                        Ui.ShellText {
+                            id: figure
+
+                            objectName: "battery-percentage"
+                            theme: root.theme
+                            text: String(root.percentage)
+                            color: root.ink
+                            font.pixelSize: 41
+                            font.letterSpacing: -2.25
+                            font.weight: Math.round((root.theme.typography.weightRegular
+                                                     + root.theme.typography.weightMedium) / 2)
+                            font.features: ({
+                                                "tnum": 1
+                                            })
+                            lineHeight: 1.05
+                        }
+
+                        Ui.ShellText {
+                            anchors.baseline: figure.baseline
+                            leftPadding: 2
+                            theme: root.theme
+                            text: "%"
+                            color: root.ink
+                            font.pixelSize: 25
+                            font.letterSpacing: -1.2
+                            font.weight: root.theme.typography.weightRegular - 10
+                        }
+                    }
+
+                    Item {
+                        width: 1
+                        height: 5
                     }
 
                     Ui.ShellText {
-                        objectName: "battery-state-summary"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        theme: root.context.theme
-                        text: root._stateSummary()
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
+                        objectName: "battery-estimate"
+                        visible: text !== ""
+                        width: Math.min(implicitWidth, topArea.width * 0.58)
+                        theme: root.theme
+                        text: root.estimateText
                         elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignRight
-                        sizeRole: "body"
-                        role: "muted"
+                        role: "secondary"
+                        font.pixelSize: root.theme.typography.captionSize
+                        font.features: ({
+                                            "tnum": 1
+                                        })
                     }
                 }
-            }
 
-            Ui.ShellSectionLabel {
-                Layout.fillWidth: true
-                theme: root.context.theme
-                text: "Power profile"
-            }
+                CellMeter {
+                    id: meter
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: root.context.theme.metrics.spaceUnit * 2
-
-                Repeater {
-                    model: root.power ? root.power.profiles : []
-
-                    Ui.ShellButton {
-                        id: profileButton
-
-                        required property string modelData
-
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        theme: root.context.theme
-                        label: ""
-                        iconName: ""
-                        active: root.power && root.power.displayProfile === modelData
-                        busy: root.power && root.power.busy && root.power.pendingProfile
-                              === modelData
-                        enabled: root.power && root.power.available
-                        interactive: enabled && !root.power.busy
-                        compact: true
-                        accessibleName: "Use " + root._profileLabel(modelData) + " power profile"
-                        onClicked: root.power.setProfile(modelData)
-
-                        RowLayout {
-                            anchors.centerIn: parent
-                            spacing: 6
-                            visible: !profileButton.busy
-
-                            Ui.ShellIcon {
-                                Layout.topMargin: 1
-                                theme: root.context.theme
-                                name: root._profileIcon(profileButton.modelData)
-                                sizeRole: "small"
-                                color: profileButton.active
-                                       ? root.context.theme.component.control.onActive :
-                                         profileButton.enabled
-                                         ? root.context.theme.component.control.text :
-                                           root.context.theme.component.control.textDisabled
-                            }
-
-                            Ui.ShellText {
-                                theme: root.context.theme
-                                text: root._profileLabel(profileButton.modelData)
-                                sizeRole: "label"
-                                color: profileButton.active
-                                       ? root.context.theme.component.control.onActive :
-                                         profileButton.enabled
-                                         ? root.context.theme.component.control.text :
-                                           root.context.theme.component.control.textDisabled
-                            }
-                        }
-                    }
+                    objectName: "battery-cells"
+                    anchors.top: topArea.bottom
+                    anchors.topMargin: 12
+                    anchors.left: topArea.left
+                    width: topArea.width
+                    height: implicitHeight
+                    theme: root.theme
+                    percentage: root.percentage
+                    litColor: root.tone === "calm" ? root.theme.semantic.status.warning : root.ink
                 }
-            }
-
-            Ui.ShellStatus {
-                visible: root.power && root.power.errorMessage !== ""
-                Layout.fillWidth: true
-                theme: root.context.theme
-                status: "danger"
-                label: root.power ? root.power.errorMessage : ""
-                accessibleName: label
             }
 
             Ui.ShellStateView {
-                visible: !root.service || !root.service.available
-                Layout.fillWidth: true
-                Layout.preferredHeight: 112
-                theme: root.context.theme
+                id: emptyState
+
+                objectName: "battery-empty"
+                visible: !root.batteryReady
+                width: parent.width
+                height: implicitHeight
+                theme: root.theme
                 mode: "empty"
                 iconName: "battery"
                 title: "No battery found"
                 message: "UPower did not report a present battery."
             }
         }
-    }
 
-    function _batteryRole() {
-        if (!service || !service.available)
-            return "muted"
-        if (service.low)
-            return "danger"
-        if (service.charging)
-            return "charging"
-        return "accent"
-    }
+        Ui.ShellPlate {
+            id: modesPlate
 
-    function _batteryColor() {
-        if (service && service.low)
-            return context.theme.semantic.status.danger
-        if (service && service.charging)
-            return context.theme.semantic.signal.charging
-        return context.theme.semantic.accent.primary
-    }
+            objectName: "battery-modes-plate"
+            theme: root.theme
+            companion: true
+            width: plates.width
+            height: modesColumn.implicitHeight + root.modesInset * 2
 
-    function _iconName() {
-        if (!service || !service.available)
-            return "battery-question"
-        if (service.charging)
-            return "battery-charging"
-        if (service.low && service.percentage <= 8)
-            return "battery-alert"
-        if (service.percentage >= 95)
-            return "battery-level-full"
-        if (service.percentage >= 80)
-            return "battery-level-6"
-        if (service.percentage >= 62)
-            return "battery-level-5"
-        if (service.percentage >= 45)
-            return "battery-level-4"
-        if (service.percentage >= 30)
-            return "battery-level-3"
-        if (service.percentage >= 18)
-            return "battery-level-2"
-        if (service.percentage >= 8)
-            return "battery-level-1"
-        return "battery-level-0"
-    }
+            Column {
+                id: modesColumn
 
-    function _stateSummary() {
-        if (!service || !service.available)
-            return "UPower has no battery data"
-        if (service.pending)
-            return "Plugged in, not charging"
-        if (service.timeText === "")
-            return service.stateLabel
-        return service.stateLabel + ", " + service.timeText + (service.discharging ? " remaining" :
-                                                                                     " to full")
-    }
+                x: root.modesInset
+                y: root.modesInset
+                width: parent.width - root.modesInset * 2
+                spacing: root.modesInset
 
-    function _profileLabel(profile) {
-        if (profile === "power-saver")
-            return "Saver"
-        if (profile === "performance")
-            return "Performance"
-        return "Balanced"
-    }
+                Row {
+                    id: modeRow
 
-    function _profileIcon(profile) {
-        if (profile === "power-saver")
-            return "battery"
-        if (profile === "performance")
-            return "power"
-        return "settings"
+                    objectName: "battery-modes"
+                    visible: root.profiles.length > 0
+                    width: parent.width
+                    spacing: 3
+                    Accessible.role: Accessible.Grouping
+                    Accessible.name: "Power profile"
+
+                    Repeater {
+                        id: modeRepeater
+
+                        model: root.profiles
+
+                        ProfileButton {
+                            required property string modelData
+                            required property int index
+
+                            width: (modeRow.width - modeRow.spacing * (root.profiles.length - 1))
+                                   / Math.max(1, root.profiles.length)
+                            theme: root.theme
+                            profile: modelData
+                            cornerRadius: Math.max(root.theme.metrics.radiusSmall,
+                                                   root.theme.metrics.radiusLarge - root.modesInset)
+                            active: root.power && root.power.displayProfile === modelData
+                            busy: Boolean(root.power && root.power.busy
+                                          && root.power.pendingProfile === modelData)
+                            enabled: root.powerReady
+                            interactive: root.powerReady && !root.power.busy
+                            onActivated: root.power.setProfile(modelData)
+                            onMoveRequested: function (step) {
+                                root.focusProfile(Power.neighbourProfile(root.profiles, modelData,
+                                                                         step))
+                            }
+                        }
+                    }
+                }
+
+                Ui.ShellText {
+                    objectName: "battery-modes-unavailable"
+                    visible: root.profiles.length === 0
+                    width: parent.width
+                    leftPadding: root.theme.metrics.spaceUnit * 3
+                    rightPadding: leftPadding
+                    topPadding: root.theme.metrics.spaceUnit * 2
+                    bottomPadding: topPadding
+                    theme: root.theme
+                    text: "Power profiles unavailable"
+                    sizeRole: "caption"
+                    role: "muted"
+                    elide: Text.ElideRight
+                }
+
+                Ui.ShellStatus {
+                    objectName: "battery-profile-error"
+                    visible: root.power && root.power.errorMessage !== ""
+                    width: parent.width
+                    theme: root.theme
+                    status: "danger"
+                    label: root.power ? root.power.errorMessage : ""
+                    accessibleName: label
+                }
+            }
+        }
     }
 }

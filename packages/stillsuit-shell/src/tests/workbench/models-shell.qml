@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import "services" as Services
+import "plugins/builtin/resources" as Resources
 import "workbench" as Workbench
 
 ShellRoot {
@@ -35,6 +36,16 @@ ShellRoot {
     }
 
     Component.onCompleted: library.reload()
+
+    Component {
+        id: powerComponent
+        Services.PowerService {}
+    }
+
+    Component {
+        id: resourcesComponent
+        Resources.ResourceService {}
+    }
 
     Component {
         id: audioComponent
@@ -150,6 +161,7 @@ ShellRoot {
                 checkShape(id)
             }
             checkDefault()
+            checkResources()
             checkNetworkStates()
             checkAudioDevices()
             checkMedia()
@@ -160,8 +172,48 @@ ShellRoot {
         }
     }
 
+    function checkResources() {
+        use("resources-hot")
+        var resources = resourcesComponent.createObject(root, {
+                                                            context: fakeContext,
+                                                            model: models.modelFor(
+                                                                       "stillsuit.resources")
+                                                        })
+        resources.setPanelOpen("fixture", true)
+        resources.hoverRefresh()
+        expect(resources.localSnapshot.cpuPercent === 93
+               && resources.remoteSnapshot.gpus[0].percent === 72
+               && resources.localHistory.cpu.length === 29 && !resources.remoteLeads(),
+               "resources-hot: missing host samples")
+        expect(!resources.refreshTimer.running && !resources.detailTimer.running &&
+               !resources.localCollector.running && !resources.remoteCollector.running,
+               "resources-hot: fixtures must not sample the host")
+        resources.setPanelOpen("fixture", false)
+        resources.destroy()
+    }
+
     function checkDefault() {
         use("default")
+        var power = powerComponent.createObject(root, {
+                                                    context: fakeContext,
+                                                    model: models.modelFor("stillsuit.power")
+                                                })
+        expect(power.available && power.profiles.join(",") === "power-saver,balanced,performance"
+               && power.displayProfile === "balanced", "default: missing power profiles")
+        expect(power.setProfile("power-saver") === "ok" && power.displayProfile === "power-saver",
+               "default: profile selection failed")
+        power.destroy()
+        var bluetooth = models.modelFor("stillsuit.bluetooth")
+        var speaker = bluetooth.devices[2]
+        expect(bluetooth.devices[1].icon === "input-mouse" && !speaker.paired
+               && bluetooth.connectDevice(speaker) === "ok" && speaker.connected && speaker.paired,
+               "default: missing device kind or pairing did not move the speaker to connected")
+        expect(bluetooth.disconnectDevice(speaker) === "ok" && speaker.paired && !speaker.connected,
+               "default: disconnect forgot the newly paired speaker")
+        var accounts = models.modelFor("stillsuit.agent-usage").accounts
+        expect(accounts.length === 3 && accounts[0].windows.length === 1
+               && accounts[1].windows.length === 2 && accounts[2].windows.length === 2,
+               "default: expected five usage windows across three accounts")
         expect(network.tailscaleState === "connected" && network.tailnetName
                === "sole-pierce.ts.net",
                "default: Tailscale is not connected on sole-pierce.ts.net")

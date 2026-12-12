@@ -1,5 +1,7 @@
 import QtQuick
 import Quickshell
+import "plugins/builtin/battery" as BatteryPlugin
+import "plugins/builtin/battery/Power.js" as Power
 import "plugins/builtin/resources" as Resources
 import "services" as Services
 import "tests/FixtureTheme.js" as FixtureTheme
@@ -18,6 +20,36 @@ ShellRoot {
         property var actions: QtObject {
             function surfaceToggle(pluginId, payloadJson) {
                 return "ok"
+            }
+        }
+    }
+
+    FloatingWindow {
+        id: batteryPanelWindow
+
+        visible: true
+        implicitWidth: 420
+        implicitHeight: 640
+        color: "transparent"
+    }
+
+    property var batteryPanelContext: QtObject {
+        property var theme: root.fakeContext.theme
+        property var settings: QtObject {
+            property var values: ({})
+        }
+        property var services: QtObject {
+            function get(pluginId) {
+                return pluginId === "stillsuit.power" ? power : null
+            }
+        }
+    }
+
+    property var unavailablePowerContext: QtObject {
+        property var theme: root.fakeContext.theme
+        property var services: QtObject {
+            function get(pluginId) {
+                return pluginId === "stillsuit.power" ? livePower : null
             }
         }
     }
@@ -175,9 +207,220 @@ ShellRoot {
         return null
     }
 
+    function runBatteryPanel() {
+        fakeBatteryModel.state = "discharging"
+        fakeBatteryDevice.percentage = 0.56
+        fakeBatteryDevice.timeToEmpty = 7200
+        fakeBatteryDevice.timeToFull = 0
+        fakePowerModel.actionResult = "ok"
+        fakePowerModel.activeProfile = "balanced"
+        fakePowerModel.revision++
+        verify(power.activeProfile === "balanced" && !power.busy, "power fixture reset")
+
+        var panelComponent = Qt.createComponent("plugins/builtin/battery/Panel.qml",
+                                                Component.PreferSynchronous)
+        var panel = panelComponent.createObject(batteryPanelWindow.contentItem, {
+                                                    context: batteryPanelContext,
+                                                    screen: null,
+                                                    service: battery,
+                                                    outputId: "fixture"
+                                                })
+        verify(panel !== null, "battery panel construction: " + panelComponent.errorString())
+        panel.visible = true
+        panel.open("{}")
+        var energyPlate = findItem(panel, "battery-energy-plate")
+        var modesPlate = findItem(panel, "battery-modes-plate")
+        verify(energyPlate && modesPlate && modesPlate.companion,
+               "battery panel has an energy plate and a companion modes plate")
+        verify(panel.implicitWidth === batteryPanelContext.theme.metrics.panelWidth
+               && energyPlate.width === panel.implicitWidth,
+               "battery plates span the theme panel width")
+        verify(modesPlate.y - energyPlate.height === panel.plateGap && panel.plateGap === 10,
+               "battery plates keep the Duet 10 px gap")
+        verify(panel.implicitHeight === energyPlate.height + panel.plateGap + modesPlate.height,
+               "battery panel height follows its plates")
+
+        verify(findItem(panel, "battery-percentage").text === "56" && panel.statusText
+               === "On battery" && findItem(panel, "battery-estimate").text === "2h 00m left",
+               "discharging readout shows charge, state and time left from UPower")
+        verify(panel.tone === "calm" && Qt.colorEqual(panel.ink,
+                                                      batteryPanelContext.theme.semantic.content.primary)
+               && Qt.colorEqual(panel.meter.litColor,
+                                batteryPanelContext.theme.semantic.status.warning),
+               "calm discharge uses primary ink with warm lit cells")
+        verify(panel.meter.litCount === 56 && panel.meter.Accessible.name
+               === "56 lit cells out of 100", "one lit cell per percent")
+        verify(panel.sky.percentage === 56 && panel.sky.Accessible.name === "Battery sun at 56%",
+               "sun follows the reported charge")
+
+        verify(!panel.sky.animated && !panel.sky.shimmer.running,
+               "reflection is still while discharging")
+        verify(panel.sky.x + panel.sky.width === energyPlate.width - 4 && panel.sky.width
+               === Math.min(energyPlate.width * 0.54, 195),
+               "sun sits at the plate's right edge at the Duet width")
+        verify(panel.meter.y > panel.sky.y + panel.sky.height - 1 - 12,
+               "cell meter sits below the sky")
+
+        var dots = Power.sunDots(56)
+        verify(dots.length > 0 && dots.every(function (dot) {
+            return dot.y <= 68.5 && dot.y >= 0
+        }), "sun dots stay above the horizon")
+        verify(Power.sunCenterY(100) < Power.sunCenterY(56) && Power.sunCenterY(56)
+               < Power.sunCenterY(8), "sun sets as the charge falls")
+        verify(Power.sunDots(100).length > Power.sunDots(8).length && Power.sunDots(0).length > 0,
+               "a draining sun sinks below the horizon but never vanishes")
+        verify(Power.stars(56).every(function (star) {
+            var dx = star.x - 81
+            var dy = star.y - Power.sunCenterY(56)
+            return Math.sqrt(dx * dx + dy * dy) >= 34
+        }), "stars keep clear of the sun")
+        verify(Power.ripples().length === 25 && Power.ripples().every(function (ripple) {
+            return ripple.y > Power.horizonY && ripple.opacity > 0
+        }), "reflection lies under the horizon")
+        var cells = Power.cells()
+        verify(cells.length === 100 && cells[0].y === 34 && cells[4].y === 2 && cells[5].x
+               > cells[4].x && cells[10].x - cells[9].x > cells[5].x - cells[4].x,
+               "cells fill bottom-up in columns of five with a gap every ten")
+        verify(Power.clampPercent(140) === 100 && Power.clampPercent(-3) === 0 && Power.clampPercent(
+                   NaN) === 0, "meter clamps unusable charge values")
+
+        fakeBatteryDevice.timeToEmpty = 0
+        verify(findItem(panel, "battery-estimate").text === "Estimating time left…",
+               "missing time-to-empty reads as an estimate in progress, not a number")
+        fakeBatteryDevice.timeToEmpty = 7200
+
+        fakeBatteryModel.state = "charging"
+        verify(panel.statusText === "Charging" && panel.tone === "charging" && Qt.colorEqual(panel.ink,
+                                                                                             batteryPanelContext.theme.semantic.signal.charging)
+               && Qt.colorEqual(panel.meter.litColor,
+                                batteryPanelContext.theme.semantic.signal.charging),
+               "charging uses the charging signal role")
+        verify(findItem(panel, "battery-estimate").text === "Estimating time to full…",
+               "charging without time-to-full shows no invented number")
+        fakeBatteryDevice.timeToFull = 3120
+        verify(findItem(panel, "battery-estimate").text === "52m until full",
+               "charging shows time until full")
+        verify(panel.sky.animated, "reflection shimmers while charging and open")
+        batteryPanelContext.settings.values = ({
+                                                   reducedMotion: true
+                                               })
+        verify(!panel.sky.animated, "reduced motion stills the reflection")
+        batteryPanelContext.settings.values = ({})
+        panel.close()
+        verify(!panel.sky.animated, "closed panel stops the shimmer")
+        panel.open("{}")
+        fakeBatteryDevice.timeToFull = 0
+
+        fakeBatteryModel.state = "discharging"
+        fakeBatteryDevice.percentage = 0.05
+        verify(panel.statusText === "Low battery" && panel.tone === "low" && Qt.colorEqual(panel.ink,
+                                                                                           batteryPanelContext.theme.semantic.status.danger)
+               && panel.meter.litCount === 5 && panel.sky.percentage === 5,
+               "low battery turns the panel to danger and drops the sun")
+
+        fakeBatteryDevice.percentage = 1
+        fakeBatteryModel.state = "fully-charged"
+        verify(panel.statusText === "Fully charged" && panel.estimateText === "Plugged in"
+               && Qt.colorEqual(panel.ink, batteryPanelContext.theme.semantic.status.success)
+               && panel.meter.litCount === 100, "full battery reads plugged in")
+
+        fakeBatteryDevice.percentage = 0.8
+        fakeBatteryModel.state = "pending-charge"
+        verify(panel.statusText === "Waiting to charge" && panel.estimateText
+               === "Plugged in, not charging" && panel.tone === "calm",
+               "pending charge keeps its UPower label")
+        fakeBatteryModel.state = "unknown"
+        verify(panel.statusText === "State unavailable" && panel.estimateText === "",
+               "unknown state shows no estimate")
+        fakeBatteryModel.state = "discharging"
+        fakeBatteryDevice.percentage = 0.56
+
+        verify(Power.profileIcon("power-saver") === "leaf" && Power.profileIcon("performance")
+               === "bolt" && Power.profileIcon("balanced") === "cpu",
+               "distinct power profile glyphs")
+        verify(panel.modes.count === 3 && panel.modes.itemAt(0).profile === "power-saver"
+               && panel.modes.itemAt(1).profile === "balanced" && panel.modes.itemAt(2).profile
+               === "performance", "power modes sit in one row in daemon order")
+        var modeRow = findItem(panel, "battery-modes")
+        verify(panel.modes.itemAt(0).y === panel.modes.itemAt(2).y && Math.abs(panel.modes.itemAt(
+                                                                                   2).x + panel.modes.itemAt(
+                                                                                   2).width
+                                                                               - modeRow.width)
+               < 0.5, "modes share one row across the plate")
+        verify(panel.modes.itemAt(1).active && !panel.modes.itemAt(0).active && panel.modes.itemAt(
+                   1).Accessible.checked, "active profile is marked for sight and assistive tech")
+        verify(panel.modes.itemAt(0).activeFocusOnTab && panel.modes.itemAt(0).canActivate,
+               "modes take keyboard focus")
+
+        verify(panel.modes.itemAt(0).handleKey(Qt.Key_Space, 0, false) && power.activeProfile
+               === "power-saver" && panel.modes.itemAt(0).active,
+               "space on a mode changes the profile")
+        panel.focusProfile(1)
+        panel.modes.itemAt(1).moveRequested(1)
+        verify(panel.modes.itemAt(2).activeFocus && panel.modes.itemAt(2).focusVisible,
+               "right arrow moves keyboard focus to the next mode with a visible ring")
+
+        panel.modes.itemAt(2).moveRequested(1)
+        verify(panel.modes.itemAt(2).activeFocus, "right arrow stops at the last mode")
+        verify(Power.neighbourProfile(power.profiles, "balanced", 1) === 2 && Power.neighbourProfile(
+                   power.profiles, "power-saver", -1) === 0 && Power.neighbourProfile(power.profiles,
+                                                                                      "performance",
+                                                                                      1) === 2, "arrow keys move between modes and stop at the ends")
+
+        fakePowerModel.actionResult = "pending"
+        panel.modes.itemAt(2).trigger()
+        verify(power.busy && panel.modes.itemAt(2).busy && panel.modes.itemAt(2).active &&
+               !panel.modes.itemAt(1).busy, "pending profile shows busy on its own mode")
+        verify(!panel.modes.itemAt(0).canActivate && !panel.modes.itemAt(1).canActivate,
+               "modes wait while a profile change is pending")
+
+        fakePowerModel.activeProfile = "performance"
+        fakePowerModel.revision++
+        verify(!power.busy && panel.modes.itemAt(2).active && panel.modes.itemAt(0).canActivate,
+               "confirmed profile releases the modes")
+
+        fakePowerModel.actionResult = "error"
+        panel.modes.itemAt(1).trigger()
+        verify(findItem(panel, "battery-profile-error").visible && panel.modes.itemAt(2).active,
+               "rejected profile shows the error and rolls back")
+        fakePowerModel.actionResult = "ok"
+        panel.modes.itemAt(1).trigger()
+        verify(!findItem(panel, "battery-profile-error").visible,
+               "successful change clears the error")
+
+        battery.forceUnavailable = true
+        verify(findItem(panel, "battery-empty").visible && energyPlate.height === findItem(panel,
+                                                                                           "battery-empty").implicitHeight
+               && panel.statusText === "No battery" && panel.percentage === 0 && !panel.sky.animated,
+               "missing battery shows the empty state")
+        verify(Power.profileIcon("power-saver") === "leaf" && Power.profileIcon("performance")
+               === "bolt" && Power.profileIcon("balanced") === "cpu",
+               "distinct power profile glyphs")
+        verify(panel.modes.count === 3, "power modes stay usable without a battery")
+        battery.forceUnavailable = false
+        verify(!findItem(panel, "battery-empty").visible, "battery return restores the readout")
+        panel.destroy()
+
+        var bare = panelComponent.createObject(batteryPanelWindow.contentItem, {
+                                                   context: unavailablePowerContext,
+                                                   screen: null,
+                                                   service: battery,
+                                                   outputId: "fixture"
+                                               })
+        verify(bare !== null, "panel without settings or power daemon constructs")
+        bare.visible = true
+        bare.open("{}")
+        verify(!bare.powerReady && bare.modes.count === 0 && findItem(bare,
+                                                                      "battery-modes-unavailable").visible
+               && !findItem(bare, "battery-modes").visible,
+               "missing power-profiles-daemon says so instead of showing dead modes")
+        bare.destroy()
+    }
+
     function run() {
         try {
             var components = ["plugins/builtin/battery/Widget.qml",
+                              "plugins/builtin/battery/Panel.qml",
                               "plugins/builtin/resources/ResourceWidget.qml"]
             for (var componentIndex = 0; componentIndex < components.length; componentIndex++) {
                 var component = Qt.createComponent(components[componentIndex],
@@ -344,6 +587,7 @@ ShellRoot {
                    "malformed probe output is unavailable")
             livePower._finishProbe(1, "")
             verify(!livePower.available, "daemon loss reports unavailable")
+            runBatteryPanel()
 
             resources.updateCpu("cpu 100 0 100 800 0 0 0 0\n")
             resources.updateCpu("cpu 150 0 150 900 0 0 0 0\n")
@@ -509,7 +753,7 @@ ShellRoot {
                    "PC constructs CPU, memory, compute and VRAM meters")
             verify(computeMeter.percent === 70 && vramMeter.percent === 25,
                    "compute uses utilization and VRAM uses occupied capacity")
-            verify(cpuMeter.detail === "50°C" && memoryMeter.detail === "16.0 / 32.0 GiB",
+            verify(cpuMeter.detail === "50 °C" && memoryMeter.detail === "16 / 32 GiB",
                    "temperature and memory details are attached to their meters")
             verify(pcCard.vramPercent({
                                           usedBytes: null,
@@ -533,11 +777,10 @@ ShellRoot {
             verify(pcCard.pressureRole("cpu") === "warning" && pcCard.pressureRole("memory")
                    === "muted", "high pressure warns and missing pressure stays muted")
             var meters = [cpuMeter, memoryMeter, computeMeter, vramMeter]
-            verify(pcCard.labelWidth > 0 && pcCard.detailWidth > 0 && pcCard.percentWidth > 0,
-                   "meter columns are measured")
+            verify(pcCard.labelWidth > 0 && pcCard.percentWidth > 0, "meter columns are measured")
             verify(meters.every(function (meter) {
-                return meter.labelWidth === pcCard.labelWidth && meter.detailWidth
-                        === pcCard.detailWidth && meter.percentWidth === pcCard.percentWidth
+                return meter.labelWidth === pcCard.labelWidth && meter.percentWidth
+                        === pcCard.percentWidth
             }), "every meter row shares the host's column widths so the bars align")
             pcCard.destroy()
 

@@ -169,6 +169,7 @@
         {
           "address": "AA:00:00:00:00:01",
           "name": "WH-1000XM5",
+          "icon": "audio-headphones",
           "connected": true,
           "paired": true,
           "bonded": true,
@@ -180,6 +181,7 @@
         {
           "address": "AA:00:00:00:00:02",
           "name": "MX Master 3S",
+          "icon": "input-mouse",
           "connected": false,
           "paired": true,
           "bonded": true,
@@ -191,6 +193,7 @@
         {
           "address": "AA:00:00:00:00:03",
           "name": "Unknown speaker",
+          "icon": "audio-card",
           "connected": false,
           "paired": false,
           "bonded": false,
@@ -202,6 +205,7 @@
         {
           "address": "AA:00:00:00:00:04",
           "name": "Device 4",
+          "icon": "input-keyboard",
           "connected": false,
           "paired": false,
           "bonded": false,
@@ -213,6 +217,7 @@
         {
           "address": "AA:00:00:00:00:05",
           "name": "Device 5",
+          "icon": "input-gaming",
           "connected": false,
           "paired": false,
           "bonded": false,
@@ -224,6 +229,7 @@
         {
           "address": "AA:00:00:00:00:06",
           "name": "Device 6",
+          "icon": "computer",
           "connected": false,
           "paired": true,
           "bonded": true,
@@ -235,6 +241,7 @@
         {
           "address": "AA:00:00:00:00:07",
           "name": "Device 7",
+          "icon": "phone",
           "connected": false,
           "paired": false,
           "bonded": false,

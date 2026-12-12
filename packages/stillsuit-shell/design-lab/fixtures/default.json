@@ -38,9 +38,9 @@
     "stillsuit.bluetooth": {
       "revision": 1, "enabled": true, "scanning": false,
       "devices": [
-        { "address": "AA:00:00:00:00:01", "name": "WH-1000XM5", "connected": true, "paired": true, "bonded": true, "trusted": true, "batteryAvailable": true, "battery": 0.63, "state": "connected" },
-        { "address": "AA:00:00:00:00:02", "name": "MX Master 3S", "connected": false, "paired": true, "bonded": true, "trusted": true, "batteryAvailable": false, "battery": 0, "state": "disconnected" },
-        { "address": "AA:00:00:00:00:03", "name": "Unknown speaker", "connected": false, "paired": false, "bonded": false, "trusted": false, "batteryAvailable": false, "battery": 0, "state": "disconnected" }
+        { "address": "AA:00:00:00:00:01", "name": "WH-1000XM5", "icon": "audio-headphones", "connected": true, "paired": true, "bonded": true, "trusted": true, "batteryAvailable": true, "battery": 0.63, "state": "connected" },
+        { "address": "AA:00:00:00:00:02", "name": "MX Master 3S", "icon": "input-mouse", "connected": false, "paired": true, "bonded": true, "trusted": true, "batteryAvailable": false, "battery": 0, "state": "disconnected" },
+        { "address": "AA:00:00:00:00:03", "name": "Unknown speaker", "icon": "audio-card", "connected": false, "paired": false, "bonded": false, "trusted": false, "batteryAvailable": false, "battery": 0, "state": "disconnected" }
       ]
     },
     "stillsuit.audio": {
@@ -70,11 +70,13 @@
       "revision": 1, "updatedAt": "2026-09-06T12:00:00Z",
       "accounts": [
         { "id": "codex-default", "provider": "codex", "source": "default", "label": "Default", "plan": "Pro", "identity": "you@example.com", "status": "ready", "statusText": "",
-          "windows": [ { "id": "primary", "label": "5 hour", "used": 0.23, "resetsAt": "2030-01-01T05:00:00+00:00" }, { "id": "secondary", "label": "Weekly", "used": 0.58, "resetsAt": "2030-01-08T00:00:00+00:00" } ] },
+          "windows": [ { "id": "secondary", "label": "Weekly", "used": 0.58, "resetsAt": "2030-01-08T00:00:00+00:00" } ] },
         { "id": "claude-default", "provider": "claude", "source": "default", "label": "Default", "plan": "Max", "identity": "", "status": "ready", "statusText": "",
-          "windows": [ { "id": "primary", "label": "5 hour", "used": 0.72, "resetsAt": "2030-01-01T05:00:00+00:00" } ] }
+          "windows": [ { "id": "session", "label": "Session", "used": 0.72, "resetsAt": "2030-01-01T05:00:00+00:00" }, { "id": "weekly", "label": "Weekly", "used": 0.19, "resetsAt": "2030-01-04T10:00:00+00:00" } ] },
+        { "id": "antigravity-default", "provider": "antigravity", "source": "default", "label": "Default", "plan": "", "identity": "", "status": "ready", "statusText": "",
+          "windows": [ { "id": "antigravity-gemini-5h", "label": "Gemini 5 hour", "used": 0.33, "resetsAt": "2030-01-01T05:00:00+00:00" }, { "id": "antigravity-gemini-weekly", "label": "Gemini Weekly", "used": 0.51, "resetsAt": "2030-01-05T20:00:00+00:00" } ] }
       ],
-      "summary": { "accountCount": 2, "readyCount": 2, "maxUsed": 0.72 }
+      "summary": { "accountCount": 3, "readyCount": 3, "maxUsed": 0.72 }
     },
     "stillsuit.tray": {
       "items": [

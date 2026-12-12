@@ -1,4 +1,4 @@
-var meta = { id: "profiles", label: "Profiles", icon: "shell:settings", snapshot: "profiles" }
+var meta = { id: "profiles", label: "Profiles", icon: "shell:layers", snapshot: "profiles" }
 
 function safeString(value) {
     if (value === undefined || value === null) return ""

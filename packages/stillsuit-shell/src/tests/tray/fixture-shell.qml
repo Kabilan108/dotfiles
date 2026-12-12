@@ -17,6 +17,13 @@ ShellRoot {
         console.log("TRAY_FIXTURE_FAIL " + label)
     }
 
+    function layout(item) {
+        for (var child of item.children)
+            layout(child)
+        if (typeof item.forceLayout === "function")
+            item.forceLayout()
+    }
+
     function trayDelegates() {
         var result = []
         for (var rowIndex = 0; rowIndex < widget.children.length; rowIndex++) {
@@ -203,6 +210,13 @@ ShellRoot {
             root.check(panel.activeWindows.length === 2, "panel lists the item's windows")
             root.check(panel.workspaceLabel(panel.activeWindows[1]) === "chat", "named workspace label")
             root.check(panel.workspaceLabel(panel.activeWindows[0]) === "2", "unnamed workspace falls back to index")
+            root.check(panel.showingWindows && !panel.windowPage, "windows are directly available without a native menu")
+            root.check(panel.implicitWidth >= panel.minimumWidth && panel.implicitWidth <= panel.maximumWidth,
+                "menu respects compact width limits")
+            panel.visible = true
+            root.layout(panel)
+            root.check(panel.implicitHeight === panel.rowHeight * 2 + panel.padding * 2,
+                "a windows-only menu fits both rows and no empty state: " + panel.implicitHeight)
             panel.raise(panel.activeWindows[0])
             root.check(root.focusRequests[root.focusRequests.length - 1] === 41 && root.panelCloses >= 1,
                 "raising a window focuses it and closes the panel")
@@ -220,12 +234,13 @@ ShellRoot {
             panel.trigger(plain)
             root.check(root.events.indexOf("triggered:prefs") >= 0 && root.panelCloses === closesBefore + 1,
                 "trigger fires the entry and closes the panel")
-            panel.settle()
+            panel.showWindows(true)
+            root.check(panel.windowPage && panel.showingWindows, "window list opens inside the menu")
             root.check(panel.clickAllowed() === false, "clicks are refused right after a level change")
             panel.settleUntil = Date.now() - 1
             root.check(panel.clickAllowed() === true, "clicks resume once the settle window passes")
             panel.resetMenu()
-            root.check(panel.clickAllowed() === true && panel.submenuDepth === 0, "reset clears the settle window")
+            root.check(panel.clickAllowed() === true && panel.submenuDepth === 0 && !panel.windowPage, "reset clears the settle window")
 
             panel.open("not json")
             root.check(panel.activeItem === null, "malformed payload leaves no active item")

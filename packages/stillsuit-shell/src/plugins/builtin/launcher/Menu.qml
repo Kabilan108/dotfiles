@@ -1,4 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as Controls
 import Quickshell
 import "../../../ui" as Ui
 
@@ -10,18 +14,24 @@ FocusScope {
     required property var service
 
     readonly property var theme: context.theme
+    readonly property bool reducedMotion: Boolean(context.settings && context.settings.values
+                                                  && context.settings.values.reducedMotion)
     readonly property real unit: theme.metrics.spaceUnit
-    readonly property real padding: unit * 3
-    readonly property real rowHeight: theme.metrics.rowHeight + unit
+    readonly property real rowHeight: theme.metrics.rowHeight
+    readonly property real rowInset: unit * 3 - 1
+    readonly property real plateInset: unit * 2
+    readonly property real searchInset: unit * 4 + 2
+    readonly property real searchHeight: rowHeight + unit * 2
+    readonly property real hintHeight: unit * 7 + 1
     readonly property real maxVisibleRows: 8.5
+    readonly property real clipboardVisibleRows: 5.5
+    readonly property real previewHeight: rowHeight * 3.5
     readonly property bool clipboardView: service.clipboardActive
     readonly property bool compactView: viewName === "power" || viewName === "profiles"
     readonly property real standardWidth: unit * 140
     readonly property real connectionsWidth: unit * 120
     readonly property real compactWidth: unit * 64
-    readonly property real clipboardListWidth: unit * 105
-    readonly property real clipboardWidth: padding * 2 + clipboardListWidth + unit * 2
-                                           + theme.metrics.panelWidth
+    readonly property real clipboardWidth: unit * 160
     readonly property bool clipboardProblem: clipboardView && (service.clipboardStatus === "error"
                                                                || (service.clipboardStatus
                                                                    === "degraded"
@@ -33,7 +43,7 @@ FocusScope {
         var rows = service.rows
         var keys = []
         var byKey = {}
-        for (var index = 0; index < rows.length; index++) {
+        for (let index = 0; index < rows.length; index++) {
             keys.push(String(rows[index].key))
             byKey[rows[index].key] = rows[index]
         }
@@ -52,13 +62,20 @@ FocusScope {
     readonly property var previewData: clipboardView && selectedRow && selectedRow.preview
                                        ? selectedRow.preview : null
     readonly property bool imagesOnly: clipboardView && service.clipboardImagesOnly
+    readonly property bool previewShown: clipboardView && service.rows.length > 0
+    readonly property real listHeight: previewShown ? rowHeight * clipboardVisibleRows :
+                                                      service.rows.length === 0 ? rowHeight * 2 :
+                                                                                  Math.min(service.rows.length,
+                                                                                           maxVisibleRows)
+                                                                                  * rowHeight
+    readonly property var emptyState: emptyStateFor()
     readonly property var modeIcons: ({
                                           combi: "apps",
                                           windows: "window",
                                           power: "power",
                                           profiles: "layers",
                                           clipboard: "clipboard",
-                                          remmina: "window",
+                                          remmina: "monitor",
                                           files: "folder"
                                       })
     readonly property var placeholders: ({
@@ -72,13 +89,12 @@ FocusScope {
                                          })
     readonly property string viewName: service.prefixProvider !== "" ? service.prefixProvider :
                                                                        service.mode
-    readonly property bool mixedProviders: service.providerIds.length > 1
 
     implicitWidth: clipboardView ? clipboardWidth : viewName === "remmina" ? connectionsWidth :
                                                                              compactView
                                                                              ? compactWidth :
                                                                                standardWidth
-    implicitHeight: frame.implicitHeight
+    implicitHeight: plates.implicitHeight
     visible: false
 
     function open(payloadJson) {
@@ -147,14 +163,14 @@ FocusScope {
         if (!positions || positions.length === 0)
             return escaped(value)
         var marked = {}
-        for (var p = 0; p < positions.length; p++)
+        for (let p = 0; p < positions.length; p++)
             marked[positions[p]] = true
         var open = "<font color=\"" + String(theme.semantic.accent.primary) + "\"><b>"
         var result = ""
         var run = ""
         var inRun = false
-        for (var index = 0; index < value.length; index++) {
-            var hit = marked[index] === true
+        for (let index = 0; index < value.length; index++) {
+            const hit = marked[index] === true
             if (hit !== inRun) {
                 result += inRun ? open + escaped(run) + "</b></font>" : escaped(run)
                 run = ""
@@ -182,18 +198,41 @@ FocusScope {
         return icon.indexOf("shell:") === 0 ? icon.slice(6) : ""
     }
 
-    function emptyText() {
+    function rowDetail(row) {
+        if (!row)
+            return ""
+        var detail = String(row.subtext || "")
+        if (row.current !== true || detail.indexOf("Current") === 0)
+            return detail
+        return detail !== "" ? "Current · " + detail : "Current"
+    }
+
+    function emptyStateFor() {
         if (service.busy)
-            return service.connectionsBusy ? "Loading connections…" : service.filesBusy
-                                             ? "Searching files…" : "Calculating…"
+            return service.connectionsBusy ? emptyEntry("window", "Loading connections…", "") :
+                                             service.filesBusy ? emptyEntry("folder",
+                                                                            "Searching files…", "") :
+                                                                 emptyEntry("calculator",
+                                                                            "Calculating…", "")
         if (service.prefixProvider === "files" && service.query.slice(1).trim() === "")
-            return "Search file names under " + service.searchRoot
-                    + ", or a folder: downloads/*.pdf"
+            return emptyEntry("folder", "Search files", "File names under " + service.searchRoot
+                              + ", or a folder: downloads/*.pdf")
         if (clipboardView && service.query.replace(/^:/, "").trim() === "")
-            return imagesOnly ? "No images in clipboard history" : "Clipboard history is empty"
+            return imagesOnly ? emptyEntry("image", "No images in clipboard history",
+                                           "Ctrl+I shows every entry.") : emptyEntry("clipboard",
+                                                                                     "Clipboard history is empty",
+                                                                                     "")
         if (viewName === "remmina" && service.query.replace(/^>/, "").trim() === "")
-            return "No saved Remmina connections"
-        return "No results"
+            return emptyEntry("window", "No saved Remmina connections", "")
+        return emptyEntry("search", "No matches", "Try a shorter search.")
+    }
+
+    function emptyEntry(icon, title, detail) {
+        return {
+            icon: icon,
+            title: title,
+            detail: detail
+        }
     }
 
     Connections {
@@ -216,34 +255,33 @@ FocusScope {
         referenceItem: root
     }
 
-    Ui.ShellSurface {
-        id: frame
-        anchors.fill: parent
-        theme: root.theme
-        kind: "panel"
-        implicitHeight: content.implicitHeight + root.padding * 2
+    ColumnLayout {
+        id: plates
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        spacing: root.unit * 2 + 2
 
-        Column {
-            id: content
-            x: root.padding
-            y: root.padding
-            width: parent.width - root.padding * 2
-            spacing: root.unit * 2
+        Ui.ShellPlate {
+            id: searchPlate
+            objectName: "launcher-search-plate"
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.searchHeight
+            theme: root.theme
 
-            Item {
-                width: parent.width
-                height: field.implicitHeight
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: root.searchInset
+                anchors.rightMargin: root.searchInset
+                spacing: root.unit * 3
 
-                Ui.ShellTextField {
+                SearchField {
                     id: field
                     objectName: "launcher-field"
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.fillWidth: true
                     focus: true
                     theme: root.theme
                     iconName: root.imagesOnly ? "image" : root.modeIcons[root.viewName] || "search"
-                    iconRole: "accent"
                     placeholderText: root.imagesOnly ? "Search clipboard images" :
                                                        root.placeholders[root.viewName] || "Search"
                     accessibleName: "Launcher search"
@@ -251,79 +289,94 @@ FocusScope {
                     onKeyPressed: event => root.handleKey(event)
                 }
 
+                Ui.ShellText {
+                    objectName: "launcher-filter"
+                    visible: root.imagesOnly
+                    theme: root.theme
+                    text: "Images"
+                    sizeRole: "caption"
+                    role: "accent"
+                    font.weight: root.theme.typography.weightMedium
+                }
+
                 Ui.ShellBusyIndicator {
-                    anchors.right: field.right
-                    anchors.rightMargin: root.unit * 2
-                    anchors.verticalCenter: field.verticalCenter
                     visible: root.service.busy
                     theme: root.theme
+                    reducedMotion: root.reducedMotion
                     sizeRole: "small"
                 }
             }
+        }
 
-            Item {
-                id: statusRow
-                objectName: "launcher-status-row"
-                visible: root.bannerText !== ""
-                width: parent.width
-                height: visible ? root.rowHeight : 0
+        Ui.ShellPlate {
+            id: resultsPlate
+            objectName: "launcher-results-plate"
+            Layout.fillWidth: true
+            Layout.preferredHeight: results.implicitHeight + root.plateInset * 2
+            theme: root.theme
+            companion: true
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: root.theme.metrics.radiusMedium
-                    color: root.bannerDanger ? root.theme.semantic.surface.danger :
-                                               root.theme.component.panel.section
-                    border.width: 1
-                    border.color: root.bannerDanger ? root.theme.semantic.status.danger :
-                                                      root.theme.semantic.status.warning
-                }
-
-                Ui.ShellIcon {
-                    id: statusIcon
-                    anchors.left: parent.left
-                    anchors.leftMargin: root.unit * 3
-                    anchors.verticalCenter: parent.verticalCenter
-                    theme: root.theme
-                    name: root.bannerDanger ? "danger" : "warning"
-                    role: root.bannerDanger ? "danger" : "warning"
-                    sizeRole: "small"
-                }
-
-                Ui.ShellText {
-                    objectName: "launcher-status-text"
-                    anchors.left: statusIcon.right
-                    anchors.leftMargin: root.unit * 2
-                    anchors.right: parent.right
-                    anchors.rightMargin: root.unit * 3
-                    anchors.verticalCenter: parent.verticalCenter
-                    theme: root.theme
-                    elide: Text.ElideMiddle
-                    textFormat: Text.PlainText
-                    text: root.bannerText
-                    role: root.bannerDanger ? "danger" : "warning"
-                }
-            }
-
-            Row {
-                id: body
-                width: parent.width
-                spacing: root.unit * 2
-                readonly property real fullHeight: root.rowHeight * root.maxVisibleRows
-                readonly property real listHeight: root.service.rows.length === 0 ? root.rowHeight
-                                                                                    * 2 : Math.min(
-                                                                                        root.service.rows.length,
-                                                                                        root.maxVisibleRows)
-                                                                                    * root.rowHeight
-                height: root.clipboardView ? fullHeight : listHeight
+            ColumnLayout {
+                id: results
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: root.plateInset
+                spacing: 0
 
                 Item {
-                    width: root.clipboardView ? root.clipboardListWidth : body.width
-                    height: body.height
+                    id: statusRow
+                    objectName: "launcher-status-row"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.rowHeight
+                    Layout.bottomMargin: root.unit
+                    visible: root.bannerText !== ""
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: root.theme.metrics.radiusMedium
+                        color: root.bannerDanger ? root.theme.semantic.surface.danger :
+                                                   "transparent"
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: root.rowInset
+                        anchors.rightMargin: root.rowInset
+                        spacing: root.unit * 3
+
+                        Ui.ShellIcon {
+                            theme: root.theme
+                            name: root.bannerDanger ? "danger" : "warning"
+                            role: root.bannerDanger ? "danger" : "warning"
+                            sizeRole: "small"
+                        }
+
+                        Ui.ShellText {
+                            objectName: "launcher-status-text"
+                            Layout.fillWidth: true
+                            theme: root.theme
+                            elide: Text.ElideMiddle
+                            textFormat: Text.PlainText
+                            text: root.bannerText
+                            sizeRole: "caption"
+                            role: root.bannerDanger ? "danger" : "warning"
+                        }
+                    }
+                }
+
+                Item {
+                    id: listArea
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.listHeight
 
                     ListView {
                         id: list
                         objectName: "launcher-results"
-                        anchors.fill: parent
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: root.listHeight
                         clip: true
                         reuseItems: true
                         boundsBehavior: Flickable.StopAtBounds
@@ -332,41 +385,80 @@ FocusScope {
                             values: root.keyedRows.keys
                         }
                         delegate: resultRow
+
+                        Controls.ScrollBar.vertical: Ui.ShellScrollBar {
+                            objectName: "launcher-scrollbar"
+                            theme: root.theme
+                        }
                     }
 
-                    Item {
-                        anchors.fill: parent
+                    RowLayout {
+                        objectName: "launcher-empty-state"
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: root.rowInset
+                        anchors.rightMargin: root.rowInset
+                        anchors.topMargin: root.unit * 3
                         visible: root.service.rows.length === 0
+                        spacing: root.unit * 3
 
-                        Ui.ShellText {
-                            objectName: "launcher-empty"
-                            anchors.centerIn: parent
-                            width: Math.min(implicitWidth, parent.width - root.unit * 4)
-                            elide: Text.ElideMiddle
+                        Ui.ShellIcon {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 1
                             theme: root.theme
-                            text: root.emptyText()
-                            role: "muted"
+                            name: root.emptyState.icon
+                            role: "secondary"
+                            sizeRole: "small"
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+
+                            Ui.ShellText {
+                                objectName: "launcher-empty"
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: root.emptyState.title
+                                sizeRole: "label"
+                            }
+
+                            Ui.ShellText {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                theme: root.theme
+                                elide: Text.ElideMiddle
+                                textFormat: Text.PlainText
+                                text: root.emptyState.detail
+                                sizeRole: "caption"
+                                role: "secondary"
+                            }
                         }
                     }
                 }
 
-                Rectangle {
+                Rule {
+                    visible: root.previewShown
+                }
+
+                Item {
                     id: preview
                     objectName: "launcher-preview"
-                    visible: root.clipboardView
-                    width: root.clipboardView ? body.width - root.clipboardListWidth - body.spacing :
-                                                0
-                    height: body.height
-                    radius: root.theme.metrics.radiusMedium
-                    color: root.theme.component.panel.section
-                    border.width: 1
-                    border.color: root.theme.component.panel.border
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.previewHeight
+                    visible: root.previewShown
                     clip: true
 
                     Ui.ShellScrollArea {
                         id: textPreview
                         anchors.fill: parent
-                        anchors.margins: root.unit * 3
+                        anchors.leftMargin: root.rowInset
+                        anchors.rightMargin: root.unit
+                        anchors.topMargin: root.unit * 2
+                        anchors.bottomMargin: root.unit * 2
                         theme: root.theme
                         maximumHeight: height
                         visible: !!root.previewData && root.previewData.kind === "text"
@@ -374,12 +466,11 @@ FocusScope {
 
                         Ui.ShellText {
                             id: previewText
-                            width: textPreview.width
+                            objectName: "launcher-text-preview"
+                            width: textPreview.width - root.unit * 3
                             theme: root.theme
-                            monospace: true
-                            sizeRole: "caption"
                             role: "secondary"
-                            wrapMode: Text.WrapAnywhere
+                            wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                             text: textPreview.visible ? String(root.previewData.text || "") : ""
                         }
@@ -389,17 +480,23 @@ FocusScope {
                         id: imagePreview
                         objectName: "launcher-image-preview"
                         anchors.fill: parent
-                        anchors.margins: root.unit * 3
+                        anchors.leftMargin: root.rowInset
+                        anchors.rightMargin: root.rowInset
+                        anchors.topMargin: root.unit * 2
+                        anchors.bottomMargin: root.unit * 2
                         visible: !!root.previewData && root.previewData.kind === "image"
                         source: visible ? root.fileUrl(root.previewData.path) : ""
                         asynchronous: true
                         fillMode: Image.PreserveAspectFit
+                        horizontalAlignment: Image.AlignLeft
                         sourceSize.width: Math.ceil(width)
                         sourceSize.height: Math.ceil(height)
                     }
 
                     Ui.ShellText {
-                        anchors.centerIn: parent
+                        anchors.left: parent.left
+                        anchors.leftMargin: root.rowInset
+                        anchors.verticalCenter: parent.verticalCenter
                         visible: !root.previewData || (imagePreview.visible && imagePreview.status
                                                        === Image.Error)
                         theme: root.theme
@@ -408,91 +505,89 @@ FocusScope {
                         sizeRole: "caption"
                     }
                 }
-            }
 
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: root.theme.semantic.outline.subtle
-            }
+                Rule {}
 
-            Row {
-                id: hints
-                objectName: "launcher-hints"
-                width: parent.width
-                spacing: root.unit * 3
-                readonly property var actions: root.selectedRow && root.selectedRow.actions
-                                               ? root.selectedRow.actions : []
-                readonly property int armed: root.service.actionIndex
-                readonly property var nextAction: actions.length > 1 ? actions[(armed + 1)
-                                                                               % actions.length] :
-                                                                       null
-                readonly property bool removable: !!root.selectedRow && root.selectedRow.provider
-                                                  === "clipboard"
+                RowLayout {
+                    id: hints
+                    objectName: "launcher-hints"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.hintHeight
+                    Layout.leftMargin: root.rowInset
+                    Layout.rightMargin: root.rowInset
+                    spacing: root.unit * 4
+                    readonly property var actions: root.selectedRow && root.selectedRow.actions
+                                                   ? root.selectedRow.actions : []
+                    readonly property int armed: root.service.actionIndex
+                    readonly property var nextAction: actions.length > 1 ? actions[(armed + 1)
+                                                                                   % actions.length] :
+                                                                           null
+                    readonly property bool removable: !!root.selectedRow
+                                                      && root.selectedRow.provider === "clipboard"
 
-                Hint {
-                    visible: hints.actions.length > 0
-                    keys: "↵"
-                    label: root.service.selectedAction ? root.service.selectedAction.label : ""
-                    armed: true
-                }
-                Hint {
-                    visible: hints.nextAction !== null && !(hints.removable && (hints.nextAction.id
-                                                                                === "remove"
-                                                                                || hints.nextAction.id
-                                                                                === "clear"))
-                    keys: "Tab"
-                    label: hints.nextAction ? hints.nextAction.label : ""
-                }
-                Hint {
-                    visible: hints.removable
-                    keys: "Ctrl+D"
-                    label: "Delete"
-                }
-                Hint {
-                    visible: hints.removable
-                    keys: "Ctrl+Shift+D"
-                    label: "Clear history"
-                }
-                Hint {
-                    visible: root.clipboardView
-                    keys: "Ctrl+I"
-                    label: root.imagesOnly ? "All items" : "Images only"
-                }
-                Hint {
-                    keys: "Esc"
-                    label: "Close"
+                    Hint {
+                        visible: hints.actions.length > 0
+                        keys: "↵"
+                        label: root.service.selectedAction ? root.service.selectedAction.label : ""
+                    }
+                    Hint {
+                        visible: hints.nextAction !== null && !(hints.removable && (
+                                                                    hints.nextAction.id
+                                                                    === "remove"
+                                                                    || hints.nextAction.id
+                                                                    === "clear"))
+                        keys: "Tab"
+                        label: hints.nextAction ? hints.nextAction.label : ""
+                    }
+                    Hint {
+                        visible: hints.removable
+                        keys: "Ctrl+D"
+                        label: "Delete"
+                    }
+                    Hint {
+                        visible: hints.removable
+                        keys: "Ctrl+Shift+D"
+                        label: "Clear history"
+                    }
+                    Hint {
+                        visible: root.clipboardView
+                        keys: "Ctrl+I"
+                        label: root.imagesOnly ? "All items" : "Images only"
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    Hint {
+                        keys: "Esc"
+                        label: "Close"
+                    }
                 }
             }
         }
+    }
+
+    component Rule: Rectangle {
+        Layout.fillWidth: true
+        Layout.leftMargin: root.rowInset
+        Layout.rightMargin: root.rowInset
+        Layout.topMargin: root.unit
+        Layout.bottomMargin: root.unit
+        implicitHeight: 1
+        color: root.theme.semantic.outline.subtle
     }
 
     component Hint: Row {
         id: hint
         property string keys: ""
         property string label: ""
-        property bool armed: false
-        spacing: root.unit
+        spacing: root.unit + 2
 
-        Rectangle {
+        Ui.ShellText {
             anchors.verticalCenter: parent.verticalCenter
-            width: keyText.implicitWidth + root.unit * 2
-            height: keyText.implicitHeight + 2
-            radius: root.theme.metrics.radiusSmall
-            color: "transparent"
-            border.width: 1
-            border.color: hint.armed ? root.theme.semantic.accent.primary :
-                                       root.theme.semantic.outline.default
-
-            Ui.ShellText {
-                id: keyText
-                anchors.centerIn: parent
-                theme: root.theme
-                text: hint.keys
-                monospace: true
-                sizeRole: "caption"
-                role: hint.armed ? "accent" : "primary"
-            }
+            theme: root.theme
+            text: hint.keys
+            sizeRole: "caption"
+            font.weight: root.theme.typography.weightMedium
         }
 
         Ui.ShellText {
@@ -500,7 +595,7 @@ FocusScope {
             theme: root.theme
             text: hint.label
             sizeRole: "caption"
-            role: hint.armed ? "primary" : "muted"
+            role: "secondary"
         }
     }
 
@@ -514,29 +609,35 @@ FocusScope {
             required property string modelData
             readonly property var row: root.keyedRows.rows[modelData] || null
             readonly property bool selected: modelData === root.selectedKey
-            readonly property bool current: !!row && row.current === true
             readonly property string shellIcon: root.shellIconName(row)
+            readonly property string detail: root.rowDetail(row)
+            readonly property real textStart: icon.x + icon.width + root.unit * 3
+            readonly property real detailRoom: Math.max(width * 0.42, width - textStart - root.rowInset
+                                                        - label.implicitWidth - root.unit * 4)
             width: ListView.view ? ListView.view.width : 0
             height: root.rowHeight
 
             Rectangle {
+                objectName: "launcher-row-highlight"
                 anchors.fill: parent
+                anchors.topMargin: 1
+                anchors.bottomMargin: 1
                 radius: root.theme.metrics.radiusMedium
-                color: rowItem.selected ? root.theme.component.panel.rowSelected : "transparent"
+                color: root.theme.component.panel.rowSelected
+                visible: rowItem.selected
             }
 
             Item {
                 id: icon
-                anchors.left: parent.left
-                anchors.leftMargin: root.unit * 2
+                x: root.rowInset
                 anchors.verticalCenter: parent.verticalCenter
-                width: appIcon.implicitWidth
-                height: appIcon.implicitHeight
+                width: root.theme.metrics.iconLarge
+                height: root.theme.metrics.iconLarge
 
                 Ui.ShellAppIcon {
                     id: appIcon
                     objectName: "launcher-row-app-icon"
-                    anchors.fill: parent
+                    anchors.centerIn: parent
                     visible: rowItem.shellIcon === ""
                     theme: root.theme
                     icon: visible ? root.rowIcon(rowItem.row) : ""
@@ -551,61 +652,49 @@ FocusScope {
                     visible: rowItem.shellIcon !== ""
                     theme: root.theme
                     name: visible ? rowItem.shellIcon : "circle"
-                    role: rowItem.current ? "accent" : "secondary"
-                }
-            }
-
-            Column {
-                anchors.left: icon.right
-                anchors.leftMargin: root.unit * 3
-                anchors.right: trailing.left
-                anchors.rightMargin: root.unit * 2
-                anchors.verticalCenter: parent.verticalCenter
-
-                Ui.ShellText {
-                    width: parent.width
-                    theme: root.theme
-                    textFormat: Text.StyledText
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                    text: rowItem.row ? root.highlighted(rowItem.row.text, rowItem.row.positions) :
-                                        ""
-
-                    role: rowItem.current ? "accent" : "primary"
-                    sizeRole: "label"
-                }
-
-                Ui.ShellText {
-                    width: parent.width
-                    visible: text !== ""
-                    theme: root.theme
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                    textFormat: Text.PlainText
-                    text: rowItem.row ? String(rowItem.row.subtext || "") : ""
-                    role: "muted"
-                    sizeRole: "caption"
+                    role: "secondary"
+                    sizeRole: "small"
                 }
             }
 
             Ui.ShellText {
-                id: trailing
-                anchors.right: parent.right
-                anchors.rightMargin: root.unit * 3
+                id: label
+                objectName: "launcher-row-label"
+                x: rowItem.textStart
+                width: Math.max(0, (detailText.visible ? detailText.x - root.unit * 4 :
+                                                         rowItem.width - root.rowInset) - x)
                 anchors.verticalCenter: parent.verticalCenter
                 theme: root.theme
-                monospace: true
+                textFormat: Text.StyledText
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                text: rowItem.row ? root.highlighted(rowItem.row.text, rowItem.row.positions) : ""
+                sizeRole: "label"
+            }
+
+            Ui.ShellText {
+                id: detailText
+                objectName: "launcher-row-detail"
+                anchors.right: parent.right
+                anchors.rightMargin: root.rowInset
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, rowItem.detailRoom)
+                visible: rowItem.detail !== ""
+                theme: root.theme
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                textFormat: Text.PlainText
+                text: rowItem.detail
                 sizeRole: "caption"
-                text: !rowItem.row ? "" : rowItem.current ? "current" : root.mixedProviders ? String(
-                                                                                                  rowItem.row.provider
-                                                                                                  || "") : ""
-                role: rowItem.current ? "accent" : "muted"
+                role: "secondary"
             }
 
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.PointingHandCursor
                 onPositionChanged: mouse => {
                     if (pointerGate.moved(rowItem, mouse))
                         root.service.select(rowItem.index)

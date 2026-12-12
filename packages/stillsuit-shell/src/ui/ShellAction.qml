@@ -25,7 +25,7 @@ Item {
 
     signal activated
 
-    activeFocusOnTab: canActivate
+    activeFocusOnTab: activeFocus || canActivate
 
     onActiveFocusChanged: {
         if (!activeFocus)

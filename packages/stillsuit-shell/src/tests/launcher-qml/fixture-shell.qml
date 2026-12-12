@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import QtTest
 import Quickshell
 import Quickshell.Io
@@ -182,6 +183,83 @@ ShellRoot {
         return result
     }
 
+    function findAll(item, predicate, result) {
+        var found = result || []
+        if (predicate(item))
+            found.push(item)
+        for (var index = 0; index < item.children.length; index++)
+            findAll(item.children[index], predicate, found)
+        return found
+    }
+
+    function insideRow(item) {
+        for (var node = item; node && node !== menu; node = node.parent)
+            if (node.objectName === "launcher-row")
+                return true
+        return false
+    }
+
+    function visibleTicks() {
+        return findAll(menu, function (item) {
+            var name = item.name === undefined ? "" : String(item.name)
+            return item.visible && (name === "check" || name === "success")
+        }).length
+    }
+
+    function pointerTargetsOutsideRows() {
+        return findAll(menu, function (item) {
+            return item.containsMouse !== undefined && !root.insideRow(item)
+        }).length
+    }
+
+    function rowParts(index) {
+        var list = resultList()
+        list.forceLayout()
+        var item = list.itemAtIndex(index)
+        if (!item)
+            return null
+        var label = menu.findNamed(item, "launcher-row-label")
+        var detail = menu.findNamed(item, "launcher-row-detail")
+        return {
+            highlighted: menu.findNamed(item, "launcher-row-highlight").visible,
+            still: JSON.stringify([label.x, label.width, label.text, String(label.color),
+                                   detail.visible, detail.text, detail.x, detail.width, String(
+                                       detail.color)])
+        }
+    }
+
+    function highlightedRows() {
+        var list = resultList()
+        list.forceLayout()
+        var count = 0
+        for (var index = 0; index < service.rows.length; index++) {
+            var item = list.itemAtIndex(index)
+            if (item && menu.findNamed(item, "launcher-row-highlight").visible)
+                count++
+        }
+        return count
+    }
+
+    function rowDetail(index) {
+        var list = resultList()
+        list.forceLayout()
+        var item = list.itemAtIndex(index)
+        var detail = item ? menu.findNamed(item, "launcher-row-detail") : null
+        return detail && detail.visible ? detail.text : ""
+    }
+
+    function previewBelowList() {
+        var list = resultList()
+        var preview = menu.findNamed(menu, "launcher-preview")
+        return preview.visible && preview.mapToItem(menu, 0, 0).y >= list.mapToItem(menu, 0,
+                                                                                    list.height).y
+    }
+
+    function scrollPolicy() {
+        var bar = menu.findNamed(menu, "launcher-scrollbar")
+        return bar ? bar.policy : -1
+    }
+
     function noteItems() {
         var items = []
         for (var index = 0; index < 100; index++)
@@ -276,39 +354,43 @@ ShellRoot {
         property string error: ""
     }
 
+    function sampleClips() {
+        return [
+                    {
+                        id: "c1",
+                        kind: "text",
+                        mime: "text/plain",
+                        bytes: 11,
+                        preview: "hello world",
+                        created: 3000,
+                        lastUsed: 3000,
+                        path: ""
+                    },
+                    {
+                        id: "c2",
+                        kind: "text",
+                        mime: "text/plain",
+                        bytes: 9,
+                        preview: "second clip\nline two",
+                        created: 2000,
+                        lastUsed: 2000,
+                        path: ""
+                    },
+                    {
+                        id: "c3",
+                        kind: "image",
+                        mime: "image/png",
+                        bytes: 120,
+                        preview: "",
+                        created: 1000,
+                        lastUsed: 1000,
+                        path: Quickshell.env("LAUNCHER_FIXTURE_IMAGE")
+                    }
+                ]
+    }
+
     property QtObject fakeClipboard: QtObject {
-        property var items: [
-            {
-                id: "c1",
-                kind: "text",
-                mime: "text/plain",
-                bytes: 11,
-                preview: "hello world",
-                created: 3000,
-                lastUsed: 3000,
-                path: ""
-            },
-            {
-                id: "c2",
-                kind: "text",
-                mime: "text/plain",
-                bytes: 9,
-                preview: "second clip\nline two",
-                created: 2000,
-                lastUsed: 2000,
-                path: ""
-            },
-            {
-                id: "c3",
-                kind: "image",
-                mime: "image/png",
-                bytes: 120,
-                preview: "",
-                created: 1000,
-                lastUsed: 1000,
-                path: Quickshell.env("LAUNCHER_FIXTURE_IMAGE")
-            }
-        ]
+        property var items: root.sampleClips()
         property int revision: 1
         property string status: "ok"
         property string error: ""
@@ -1563,6 +1645,144 @@ ShellRoot {
             },
             until: function () {
                 return true
+            }
+        },
+        {
+            name: "launcher rows highlight the selection without ticks or moving metadata",
+            act: function () {
+                root.fakeClipboard.items = root.sampleClips()
+                root.fakeClipboard.status = "ok"
+                root.fakeClipboard.error = ""
+                root.fakeClipboard.revision++
+                root.openMenu('{"mode":"clipboard"}')
+                root.expect(service.rows.length === 3, "three clipboard rows: " + root.rowTexts())
+                var before = [root.rowParts(0), root.rowParts(1)]
+                root.expect(before[0].highlighted && !before[1].highlighted && root.highlightedRows(
+                                ) === 1, "only the selected row is highlighted")
+                root.key(Qt.Key_Down)
+                var after = [root.rowParts(0), root.rowParts(1)]
+                root.expect(!after[0].highlighted && after[1].highlighted && root.highlightedRows()
+                            === 1, "the highlight follows the selection")
+                for (var index = 0; index < 2; index++)
+                    root.expect(before[index].still === after[index].still, "row " + index + " keeps its text and metadata in place: "
+                                + before[index].still + " -> " + after[index].still)
+                root.expect(root.visibleTicks() === 0, "the clipboard picker shows no ticks")
+                root.expect(root.rowDetail(0) === "text/plain · 11 B",
+                            "clipboard metadata trails the row: " + root.rowDetail(0))
+                root.expect(menu.findNamed(menu, "launcher-text-preview").text
+                            === "second clip\nline two", "the text preview shows the whole clip")
+                root.expect(root.pointerTargetsOutsideRows() === 0,
+                            "rows are the only pointer targets: " + root.pointerTargetsOutsideRows(
+                                ))
+                root.screenshot("clipboard-text")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "clipboard-text"
+            }
+        },
+        {
+            name: "the clipboard preview sits below the list",
+            until: function () {
+                return root.previewBelowList()
+            }
+        },
+        {
+            name: "images-only shows its filter in the search plate",
+            act: function () {
+                root.expect(!menu.findNamed(menu, "launcher-filter").visible,
+                            "the filter tag is hidden for every entry")
+                root.key(Qt.Key_I, Qt.ControlModifier)
+                root.expect(menu.imagesOnly && menu.findNamed(menu, "launcher-filter").visible,
+                            "images-only shows the filter tag")
+                root.expect(menu.findNamed(menu, "launcher-image-preview").visible,
+                            "the image row previews below the list")
+                root.screenshot("clipboard-images")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "clipboard-images"
+            }
+        },
+        {
+            name: "an empty clipboard drops the preview; long histories show a scroll indicator",
+            act: function () {
+                root.type("zzzz")
+                root.expect(service.rows.length === 0 && !menu.findNamed(menu,
+                                                                         "launcher-preview").visible,
+                            "no rows means no preview")
+                root.expect(menu.findNamed(menu, "launcher-empty").text === "No matches",
+                            "a failed search names itself: " + menu.findNamed(menu,
+                                                                              "launcher-empty").text)
+                root.key(Qt.Key_I, Qt.ControlModifier)
+                root.type("")
+                root.expect(!menu.findNamed(menu, "launcher-filter").visible,
+                            "the filter tag goes with the filter")
+                root.savedItems = root.fakeClipboard.items
+                root.fakeClipboard.items = root.noteItems()
+                root.fakeClipboard.revision++
+            },
+            until: function () {
+                return service.rows.length === 100 && root.scrollPolicy()
+                        === Controls.ScrollBar.AlwaysOn
+
+            }
+        },
+        {
+            name: "a short clipboard history hides the scroll indicator",
+            act: function () {
+                root.fakeClipboard.items = root.savedItems
+                root.fakeClipboard.revision++
+            },
+            until: function () {
+                return service.rows.length === 3 && root.scrollPolicy()
+                        === Controls.ScrollBar.AlwaysOff
+
+            }
+        },
+        {
+            name: "profiles mark the current profile with text, not a tick",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.openMenu('{"mode":"profiles"}')
+                root.expect(root.rowDetail(0) === "Current · Everything" && root.rowDetail(1) === "Fewer widgets",
+                            "profile rows carry their descriptions: " + root.rowDetail(0) + " / "
+                            + root.rowDetail(1))
+                root.expect(root.visibleTicks() === 0, "the profile picker shows no ticks")
+                root.screenshot("profiles")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "profiles"
+            }
+        },
+        {
+            name: "the current window is labeled in its metadata",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.openMenu('{"mode":"windows"}')
+                var current = root.rowIndex(function (row) {
+                    return row.current === true
+                })
+                root.expect(current >= 0 && root.rowDetail(current).indexOf("Current · ") === 0, "the current window says so: "
+                            + root.rowDetail(current))
+                root.expect(root.visibleTicks() === 0, "the window picker shows no ticks")
+                root.screenshot("windows")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "windows"
+            }
+        },
+        {
+            name: "an empty power search shows the empty state",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.openMenu('{"mode":"power"}')
+                root.type("zzzz")
+                root.expect(service.rows.length === 0 && menu.findNamed(menu,
+                                                                        "launcher-empty").text
+                            === "No matches", "power with no match shows the empty state")
+                root.screenshot("empty")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "empty"
             }
         },
         {

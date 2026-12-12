@@ -287,7 +287,7 @@ Item {
                         }
                     }
 
-                    PlainAction {
+                    Ui.ShellPlainAction {
                         Layout.leftMargin: -9
                         visible: root.heroState === "wifi"
                         theme: root.theme
@@ -317,13 +317,13 @@ Item {
                                                                            "Tailnet unavailable"
                     accessibleName: "Tailscale, " + value + ", " + root.tailscaleLabel()
 
-                    ActivitySweep {
+                    Ui.ShellActivitySweep {
                         visible: root.tailscaleState === "connecting"
                         theme: root.theme
                         reducedMotion: root.reducedMotion
                     }
 
-                    StatusLight {
+                    Ui.ShellStatusLight {
                         visible: root.tailscaleState !== "connecting"
                         theme: root.theme
                         glowing: root.tailscaleState === "connected"
@@ -400,7 +400,7 @@ Item {
                         value: String(modelData.name)
                         accessibleName: caption + " " + value + ", connected, read-only"
 
-                        StatusLight {
+                        Ui.ShellStatusLight {
                             theme: root.theme
                         }
 
@@ -552,7 +552,7 @@ Item {
                             font.weight: root.theme.typography.weightMedium
                         }
 
-                        ActivitySweep {
+                        Ui.ShellActivitySweep {
                             visible: root.ready && root.service.scanning
                             theme: root.theme
                             reducedMotion: root.reducedMotion
@@ -567,7 +567,7 @@ Item {
                             role: "secondary"
                         }
 
-                        PlainAction {
+                        Ui.ShellPlainAction {
                             visible: !root.ready || !root.service.scanning
                             theme: root.theme
                             label: "Scan"
@@ -710,7 +710,7 @@ Item {
                             elide: Text.ElideRight
                         }
 
-                        ActivitySweep {
+                        Ui.ShellActivitySweep {
                             visible: root.companionState === "connecting"
                             theme: root.theme
                             reducedMotion: root.reducedMotion
@@ -823,7 +823,7 @@ Item {
                         visible: root.companionState !== "connecting"
                         spacing: 8
 
-                        ChoiceButton {
+                        Ui.ShellChoiceButton {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             theme: root.theme
@@ -831,7 +831,7 @@ Item {
                             onActivated: root.cancelStage()
                         }
 
-                        ChoiceButton {
+                        Ui.ShellChoiceButton {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             theme: root.theme

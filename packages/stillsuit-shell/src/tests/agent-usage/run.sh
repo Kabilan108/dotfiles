@@ -18,6 +18,7 @@ export XDG_STATE_HOME="$fixture_root/state"
 export XDG_CACHE_HOME="$fixture_root/cache"
 export XDG_RUNTIME_DIR="$fixture_root/runtime"
 export QT_QPA_PLATFORM=offscreen
+export TZ=UTC
 export STILLSUIT_CONFIG_ID=stillsuit-agent-usage-fixture
 unset DBUS_SESSION_BUS_ADDRESS
 
@@ -46,8 +47,21 @@ rg -F 'required property var screen' \
     "$source_root/plugins/builtin/agent-usage/Panel.qml" >/dev/null
 rg -F 'readonly property bool hostedPanel: true' \
     "$source_root/plugins/builtin/agent-usage/Panel.qml" >/dev/null
-rg -F '"% left"' \
+rg -F 'text: "left"' \
+    "$source_root/plugins/builtin/agent-usage/UsageMeter.qml" >/dev/null
+rg -F 'Ui.ShellPlate' \
     "$source_root/plugins/builtin/agent-usage/Panel.qml" >/dev/null
+if rg -n --glob '*.qml' 'Timer|Process|interval:' \
+        "$source_root/plugins/builtin/agent-usage" \
+        | rg -v '^[^:]*/(Service|Panel)\.qml:'; then
+    printf 'agent usage views must not poll\n' >&2
+    exit 1
+fi
+if rg -n --glob '*.qml' --glob '*.js' '^\s*//|/\*' \
+        "$source_root/plugins/builtin/agent-usage"; then
+    printf 'agent usage source carries comments\n' >&2
+    exit 1
+fi
 if rg -F 'kind: "raised"' \
         "$source_root/plugins/builtin/agent-usage/Panel.qml"; then
     printf 'agent usage accounts must use the flat list layout\n' >&2
@@ -70,10 +84,11 @@ if ! timeout 20s quickshell --config "$STILLSUIT_CONFIG_ID" --no-color \
     sed -n '1,260p' "$fixture_root/quickshell.log" >&2
     exit 1
 fi
-if rg -n 'ERROR qml| ERROR:|AGENT_USAGE_FIXTURE_FAIL' \
+if rg -n 'ERROR qml| ERROR:|AGENT_USAGE_FIXTURE_FAIL|TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign' \
         "$fixture_root/quickshell.log"; then
     sed -n '1,260p' "$fixture_root/quickshell.log" >&2
     exit 1
 fi
 grep -F 'AGENT_USAGE_FIXTURE_OK' "$fixture_root/quickshell.log" >/dev/null
-printf 'agent usage QML fixture ok\n'
+printf 'agent usage QML fixture ok (%s checks)\n' \
+    "$(sed -n 's/.*AGENT_USAGE_FIXTURE_OK \([0-9]*\).*/\1/p' "$fixture_root/quickshell.log")"

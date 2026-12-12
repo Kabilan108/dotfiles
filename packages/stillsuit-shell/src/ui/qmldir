@@ -6,6 +6,10 @@ Panel 1.0 Panel.qml
 PanelKeyCatcher 1.0 PanelKeyCatcher.qml
 PointerMoveGate 1.0 PointerMoveGate.qml
 ShellAction 1.0 ShellAction.qml
+ShellStatusLight 1.0 ShellStatusLight.qml
+ShellPlainAction 1.0 ShellPlainAction.qml
+ShellChoiceButton 1.0 ShellChoiceButton.qml
+ShellActivitySweep 1.0 ShellActivitySweep.qml
 ShellAppIcon 1.0 ShellAppIcon.qml
 ShellBarCluster 1.0 ShellBarCluster.qml
 ShellBarKey 1.0 ShellBarKey.qml

@@ -69,6 +69,17 @@ ShellRoot {
         return item
     }
 
+    function find(item, name) {
+        if (item.objectName === name || item.accessibleName === name)
+            return item
+        for (var child of item.children) {
+            var found = find(child, name)
+            if (found)
+                return found
+        }
+        return null
+    }
+
     function run() {
         try {
             verify(service.checkouts.length === 3, "all checkouts parsed")
@@ -129,6 +140,46 @@ ShellRoot {
             panel.open("{}")
             verify(panel.hostedPanel && panel.implicitHeight > 0, "panel lays out")
 
+            var stopped = find(panel, "checkout-" + unlabeled.name)
+            var active = find(panel, "checkout-" + coin.name)
+            verify(stopped && active && stopped.index < active.index && stopped.primary.length === 0,
+                   "running and stopped rows are shown together in service order")
+            verify(active.primary.length === 2 && active.others.length === 0,
+                   "Dashboard and Dask are primary actions")
+            verify(find(panel, "action-broken").canActivate === false,
+                   "broken checkout exposed a start action")
+            var second = Object.assign({}, coin, {
+                                           name: "another",
+                                           project: "Another project",
+                                           links: [
+                                               {
+                                                   name: "dashboard",
+                                                   url: "https://example.test/",
+                                                   state: "running"
+                                               },
+                                               {
+                                                   name: "hub",
+                                                   url: "https://example.test/hub",
+                                                   state: "running"
+                                               }
+                                           ]
+                                       })
+            var original = service.checkouts
+            service.checkouts = [coin, second, unlabeled]
+            verify(widget.label === "2" && find(panel, "checkout-another").others.length === 1,
+                   "each active checkout has its own links")
+            verify(find(panel, "Open Dashboard for Another project").trigger() && root.openedUrl
+                   === "https://example.test/", "dashboard targeted the wrong checkout")
+            panel.expandedName = "another"
+            verify(find(panel, "Open Hub for Another project").trigger() && root.openedUrl
+                   === "https://example.test/hub", "secondary service link is unreachable")
+            panel.close()
+            verify(panel.expandedName === "" && !find(panel, "checkout-another"),
+                   "hidden panel retained checkout delegates")
+            service.checkouts = []
+            verify(!panel.populated, "empty checkout list treated as populated")
+            service.checkouts = original
+            panel.open("{}")
             service._apply('{"schema_version": 2, "checkouts": []}')
             verify(service.lastError === "Unsupported dev co list schema"
                    && service.checkouts.length === 3, "unknown schema keeps last good list")
@@ -141,7 +192,11 @@ ShellRoot {
                            return c.name === "broken"
                        })[0]), "resume offered only for healthy stopped checkouts")
             service.actionError = "stale"
-            verify(service.resume(unlabeled) === "started", "resume started")
+            verify(find(panel, "action-" + unlabeled.name).trigger(),
+                   "resume started from its own row")
+            verify(find(panel, "action-" + unlabeled.name).busy && !find(panel, "action-"
+                                                                         + coin.name).canActivate,
+                   "pending action was not confined to the selected checkout")
             verify(service.actionError === "", "starting an action clears the old action error")
             verify(service.acting && service.pending(unlabeled, "resume") && !service.pending(
                        unlabeled, "pause") && !service.pending(coin),

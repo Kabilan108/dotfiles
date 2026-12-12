@@ -6,20 +6,26 @@ import Stillsuit.Ui as Ui
 
 Item {
     id: root
-    readonly property bool hostedPanel: true
-    implicitWidth: root.context.theme.metrics.panelWidth
-    implicitHeight: content.implicitHeight + root.context.theme.metrics.panelPadding * 2
-    visible: false
 
     required property var context
     required property var service
     required property var screen
     required property string outputId
-    property bool opened: false
-    property bool showIdle: false
 
+    readonly property bool hostedPanel: true
     readonly property var theme: context.theme
     readonly property int unit: theme.metrics.spaceUnit
+    readonly property bool reducedMotion: Boolean(context.settings.values.reducedMotion)
+    readonly property int inset: Math.round(unit * 2.5)
+    readonly property int rowHeight: theme.metrics.rowHeight + unit
+    readonly property bool populated: service.loaded && service.checkouts.length > 0
+    readonly property bool failed: !service.available || service.lastError !== ""
+    property bool opened: false
+    property string expandedName: ""
+
+    implicitWidth: theme.metrics.panelWidth
+    implicitHeight: content.implicitHeight + unit * 3
+    visible: false
 
     function open(payloadJson) {
         opened = true
@@ -28,244 +34,253 @@ Item {
 
     function close() {
         opened = false
+        expandedName = ""
+        scroll.contentY = 0
     }
 
-    Ui.ShellSurface {
+    Ui.ShellPlate {
         anchors.fill: parent
         theme: root.theme
-        kind: "panel"
 
         MouseArea {
             anchors.fill: parent
-            onClicked: function (mouse) {
-                mouse.accepted = true
-            }
+        }
+    }
+
+    Column {
+        id: content
+
+        anchors.centerIn: parent
+        width: parent.width - root.inset * 2
+
+        Ui.ShellStateView {
+            width: parent.width
+            visible: !root.populated
+            theme: root.theme
+            reducedMotion: root.reducedMotion
+            mode: root.failed ? "error" : root.service.loaded ? "empty" : "loading"
+            iconName: root.failed ? "warning" : "branch"
+            title: root.failed ? "Couldn't read checkouts" : root.service.loaded ? "No checkouts" :
+                                                                                   "Reading checkouts"
+            message: root.service.available ? root.service.lastError : "Status helper unavailable"
+            actionLabel: root.service.available && !root.service.refreshing ? "Refresh" : ""
+            onActionRequested: root.service.refresh()
         }
 
-        ColumnLayout {
-            id: content
-            anchors {
-                fill: parent
-                margins: root.theme.metrics.panelPadding
-            }
-            spacing: root.unit * 3
-
-            Ui.ShellPanelHeader {
-                Layout.fillWidth: true
-                theme: root.theme
-                title: "Dev checkouts"
-                subtitle: root.service.loaded ? root.service.runningCount + " running · "
-                                                + root.service.checkouts.length + " on sietch" :
-                                                "sietch"
-
-                Ui.ShellButton {
-                    theme: root.theme
-                    label: ""
-                    iconName: "refresh"
-                    compact: true
-                    ghost: true
-                    busy: root.service.refreshing
-                    accessibleName: "Refresh dev checkouts"
-                    onClicked: root.service.refresh()
-                }
-            }
-
+        RowLayout {
+            width: parent.width
+            visible: root.populated && (root.failed || root.service.actionError !== "")
+            spacing: root.unit
             Ui.ShellStatus {
                 Layout.fillWidth: true
-                visible: root.service.lastError !== ""
                 theme: root.theme
                 status: "danger"
                 iconName: "warning"
-                label: root.service.lastError
+                label: [root.service.actionError, root.service.lastError].filter(Boolean).join("\n")
                 wrap: true
                 maximumLines: 3
             }
+            RefreshButton {}
+        }
 
-            Ui.ShellStatus {
-                Layout.fillWidth: true
-                visible: root.service.actionError !== ""
-                theme: root.theme
-                status: "danger"
-                iconName: "warning"
-                label: root.service.actionError
-                wrap: true
-                maximumLines: 3
-            }
+        Ui.ShellScrollArea {
+            id: scroll
 
-            Ui.ShellStateView {
-                Layout.fillWidth: true
-                visible: !root.service.available
-                theme: root.theme
-                mode: "error"
-                title: "Status helper unavailable"
-                message: "Set helperPath for stillsuit.dev-checkouts."
-                iconName: "warning"
-            }
+            width: parent.width
+            visible: root.populated
+            theme: root.theme
+            maximumHeight: root.rowHeight * 10
+            contentHeight: rows.implicitHeight
 
-            Ui.ShellStateView {
-                Layout.fillWidth: true
-                visible: root.service.available && !root.service.loaded && root.service.lastError
-                         === ""
-                theme: root.theme
-                mode: "loading"
-                title: "Reading checkouts"
-            }
+            Column {
+                id: rows
 
-            Ui.ShellScrollArea {
-                Layout.fillWidth: true
-                visible: root.service.loaded
-                theme: root.theme
-                maximumHeight: 560
-                contentHeight: checkoutList.implicitHeight
-
-                ColumnLayout {
-                    id: checkoutList
-                    width: parent.width
-                    spacing: root.unit * 2
-
-                    Ui.ShellEmptyRow {
-                        Layout.fillWidth: true
-                        visible: root.service.runningCount === 0
-                        theme: root.theme
-                        iconName: "pause"
-                        text: "No checkouts running"
-                    }
-
-                    Repeater {
-                        model: root.service.running
-
-                        delegate: RunningCheckout {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            checkout: modelData
-                        }
-                    }
-
-                    Ui.ShellRow {
-                        Layout.fillWidth: true
-                        visible: root.service.idle.length > 0
-                        theme: root.theme
-                        iconName: root.showIdle ? "expand-less" : "expand-more"
-                        label: "Stopped"
-                        trailingText: String(root.service.idle.length)
-                        onClicked: root.showIdle = !root.showIdle
-                    }
-
-                    Repeater {
-                        model: root.showIdle ? root.service.idle : []
-
-                        delegate: Ui.ShellRow {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            theme: root.theme
-                            iconName: modelData.issue ? "warning" : "pause"
-                            danger: Boolean(modelData.issue)
-                            label: root.service.title(modelData)
-                            description: modelData.issue || root.service.subtitle(modelData)
-                            trailingText: root.service.canResume(modelData) ? "" : String(
-                                                                                  modelData.state
-                                                                                  || "")
-                            interactive: false
-
-                            Ui.ShellButton {
-                                visible: root.service.canResume(modelData)
-                                theme: root.theme
-                                compact: true
-                                ghost: true
-                                iconName: "play"
-                                label: "Resume"
-                                busy: root.service.pending(modelData, "resume")
-                                enabled: !root.service.acting || busy
-                                accessibleName: "Resume " + root.service.title(modelData)
-                                onClicked: root.service.resume(modelData)
-                            }
-                        }
-                    }
+                width: scroll.width
+                Repeater {
+                    model: root.opened ? root.service.checkouts : []
+                    delegate: CheckoutRow {}
                 }
             }
         }
     }
 
-    component RunningCheckout: Ui.ShellSurface {
-        id: card
-        required property var checkout
-        readonly property var links: root.service.liveLinks(checkout)
-
+    component IconButton: Ui.ShellButton {
         theme: root.theme
-        kind: "raised"
-        implicitHeight: cardContent.implicitHeight + root.unit * 4
+        reducedMotion: root.reducedMotion
+        compact: true
+        ghost: true
+        label: ""
+        foregroundColor: theme.semantic.content.secondary
+    }
 
-        ColumnLayout {
-            id: cardContent
-            anchors {
-                fill: parent
-                margins: root.unit * 2
-            }
-            spacing: root.unit * 2
+    component RefreshButton: IconButton {
+        iconName: "refresh"
+        accessibleName: "Refresh dev checkouts"
+        busy: root.service.refreshing
+        onClicked: root.service.refresh()
+    }
 
-            RowLayout {
+    component CheckoutRow: Column {
+        id: row
+        required property var modelData
+        required property int index
+        readonly property bool running: modelData.running === true
+        readonly property string title: root.service.title(modelData)
+        readonly property bool expanded: root.expandedName === modelData.name
+        readonly property var live: running ? root.service.liveLinks(modelData) : []
+        readonly property var primary: live.filter(link => root.service.isPrimary(link) && (
+                                                               link.name === "dashboard"
+                                                               || link.name === "dask"))
+        readonly property var others: live.filter(link => !primary.includes(link))
+
+        width: rows.width
+        objectName: "checkout-" + modelData.name
+
+        Rectangle {
+            width: parent.width - root.unit * 2
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: row.index ? 1 : 0
+            color: root.theme.semantic.outline.subtle
+        }
+
+        RowLayout {
+            width: parent.width - root.unit
+            height: root.rowHeight
+            spacing: root.unit
+
+            Ui.ShellAction {
+                id: nameButton
+
                 Layout.fillWidth: true
-                spacing: root.unit * 2
+                Layout.fillHeight: true
+                accessibleName: row.title + (row.running ? ", running" : ", stopped") + (row.expanded
+                                                                                         ? ", hide details" :
+                                                                                           ", show details")
+                Accessible.role: Accessible.Button
+                Accessible.name: effectiveAccessibleName
+                Accessible.expanded: row.expanded
+                onActivated: root.expandedName = row.expanded ? "" : row.modelData.name
 
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.topMargin: root.unit
+                    anchors.bottomMargin: root.unit
+                    radius: root.theme.metrics.radiusSmall
+                    color: nameButton.pressed ? root.theme.semantic.surface.pressed :
+                                                nameButton.hovered
+                                                ? root.theme.component.panel.rowHover :
+                                                  "transparent"
+                    border.width: nameButton.focusVisible ? 1 : 0
+                    border.color: root.theme.semantic.outline.focus
+                }
+                Rectangle {
+                    id: lamp
+
+                    anchors.left: parent.left
+                    anchors.leftMargin: root.inset
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: root.unit * 2
+                    height: width
+                    radius: width / 2
+                    color: row.modelData.issue ? root.theme.semantic.status.warning : row.running
+                                                 ? root.theme.semantic.status.success :
+                                                   root.theme.semantic.outline.strong
+                }
+                Ui.ShellText {
+                    anchors.left: lamp.right
+                    anchors.leftMargin: root.inset
+                    anchors.right: more.left
+                    anchors.rightMargin: root.unit
+                    anchors.verticalCenter: parent.verticalCenter
+                    theme: root.theme
+                    text: row.title
+                    textFormat: Text.PlainText
+                    font.weight: root.theme.typography.weightMedium
+                    role: row.running ? "primary" : "secondary"
+                    elide: Text.ElideRight
+                }
                 Ui.ShellIcon {
+                    id: more
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.unit
+                    anchors.verticalCenter: parent.verticalCenter
                     theme: root.theme
-                    name: card.checkout.issue ? "warning" : "play"
-                    role: card.checkout.issue ? "warning" : "success"
+                    visible: row.others.length || row.expanded || nameButton.hovered
+                             || nameButton.focusVisible
+                    role: "muted"
                     sizeRole: "small"
+                    name: row.expanded ? "chevron-up" : "chevron-down"
                 }
+            }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
-
-                    Ui.ShellText {
-                        Layout.fillWidth: true
-                        theme: root.theme
-                        text: root.service.title(card.checkout)
-                        elide: Text.ElideRight
-                    }
-
-                    Ui.ShellText {
-                        Layout.fillWidth: true
-                        theme: root.theme
-                        text: card.checkout.issue || root.service.subtitle(card.checkout)
-                        role: card.checkout.issue ? "warning" : "muted"
-                        sizeRole: "caption"
-                        monospace: !card.checkout.issue
-                        elide: Text.ElideMiddle
-                    }
+            Repeater {
+                model: row.primary
+                delegate: IconButton {
+                    required property var modelData
+                    iconName: modelData.name === "dashboard" ? "window" : "cpu"
+                    accessibleName: "Open " + root.service.linkLabel(modelData) + " for "
+                                    + row.title
+                    onClicked: root.service.openLink(modelData)
                 }
+            }
 
-                Ui.ShellButton {
+            IconButton {
+                id: control
+                objectName: "action-" + row.modelData.name
+                readonly property bool actionable: row.running || root.service.canResume(
+                                                       row.modelData)
+                iconName: row.running ? "pause" : actionable ? "play" : "warning"
+                foregroundColor: !actionable ? root.theme.semantic.status.warning :
+                                               root.service.acting && !busy
+                                               ? root.theme.semantic.content.disabled :
+                                                 root.theme.semantic.accent.primary
+                busy: root.service.pending(row.modelData)
+                interactive: actionable && !root.service.acting
+                accessibleName: (row.running ? "Pause " : actionable ? "Resume " : "Unavailable ")
+                                + row.title
+                onClicked: row.running ? root.service.pause(row.modelData) : root.service.resume(
+                                             row.modelData)
+            }
+        }
+
+        RowLayout {
+            width: parent.width - root.unit
+            visible: row.expanded || Boolean(row.modelData.issue)
+            spacing: root.unit
+            Ui.ShellText {
+                Layout.fillWidth: true
+                Layout.leftMargin: root.inset
+                Layout.bottomMargin: root.unit * 2
+                theme: root.theme
+                sizeRole: "caption"
+                text: row.modelData.issue || root.service.subtitle(row.modelData)
+                      || row.modelData.name
+                textFormat: Text.PlainText
+                role: row.modelData.issue ? "warning" : "secondary"
+                wrapMode: Text.Wrap
+            }
+            RefreshButton {
+                Layout.bottomMargin: root.unit * 2
+                visible: row.expanded
+            }
+        }
+
+        Flow {
+            width: parent.width
+            visible: row.expanded && row.others.length > 0
+            spacing: root.unit
+            bottomPadding: root.unit
+            Repeater {
+                model: row.expanded ? row.others : []
+                delegate: Ui.ShellButton {
+                    required property var modelData
                     theme: root.theme
+                    reducedMotion: root.reducedMotion
+                    label: root.service.linkLabel(modelData)
                     compact: true
                     ghost: true
-                    iconName: "pause"
-                    label: ""
-                    busy: root.service.pending(card.checkout, "pause")
-                    enabled: !root.service.acting || busy
-                    accessibleName: "Pause " + root.service.title(card.checkout)
-                    onClicked: root.service.pause(card.checkout)
-                }
-            }
-
-            Flow {
-                Layout.fillWidth: true
-                spacing: root.unit
-
-                Repeater {
-                    model: card.links
-
-                    delegate: Ui.ShellButton {
-                        required property var modelData
-                        theme: root.theme
-                        compact: true
-                        ghost: !root.service.isPrimary(modelData)
-                        label: root.service.linkLabel(modelData)
-                        accessibleName: "Open " + label + " for " + root.service.title(
-                                            card.checkout)
-                        onClicked: root.service.openLink(modelData)
-                    }
+                    accessibleName: "Open " + label + " for " + row.title
+                    onClicked: root.service.openLink(modelData)
                 }
             }
         }

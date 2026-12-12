@@ -260,7 +260,23 @@
     },
     "stillsuit.resources": {
       "cpuPercent": 93,
-      "memoryPercent": 81
+      "memoryPercent": 81,
+      "history": {
+        "cpu": [20, 13, 40, 25, 20, 29, 33, 35, 65, 52, 78, 62, 86, 64, 52, 75, 70, 79, 84, 94, 90, 81, 74, 72, 79, 76, 90, 95],
+        "memory": [61, 61, 61, 61, 61, 61, 64, 64, 64, 64, 64, 71, 72, 71, 71, 72, 72, 72, 72, 72, 76, 76, 80, 80, 80, 79, 81, 81],
+        "load": [30, 31, 33, 38, 40, 48, 54, 63, 71, 74, 75, 76]
+      },
+      "local": {
+        "schemaVersion": 1, "cpuPercent": 93, "memoryPercent": 81, "cores": 16,
+        "cpuTemperature": 82, "memoryUsedBytes": 27831388078, "memoryTotalBytes": 34359738368,
+        "load": [12.4, 8.6, 5.8], "pressure": { "cpu": 3.5, "memory": 0, "io": 0.1 }, "gpus": []
+      },
+      "remote": {
+        "schemaVersion": 1, "cpuPercent": 35, "memoryPercent": 41, "cores": 32,
+        "cpuTemperature": 54, "memoryUsedBytes": 55834574848, "memoryTotalBytes": 137438953472,
+        "load": [7.2, 5.4, 4.5], "pressure": { "cpu": 0.1, "memory": 0, "io": 0 },
+        "gpus": [{ "name": "GPU", "percent": 72, "temperature": 69, "usedBytes": 17179869184, "totalBytes": 34359738368 }]
+      }
     },
     "stillsuit.agent-usage": {
       "revision": 1,

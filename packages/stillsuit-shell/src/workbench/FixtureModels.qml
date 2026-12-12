@@ -103,6 +103,7 @@ QtObject {
     property Component bluetoothDeviceComponent: Component {
         QtObject {
             property string address: ""
+            property string icon: ""
             property string name: ""
             property bool connected: false
             property bool paired: false
@@ -123,7 +124,7 @@ QtObject {
             function setEnabled(value) { enabled = Boolean(value); revision += 1; root.actionRecorded("stillsuit.bluetooth", "setEnabled", value); return "ok" }
             function scan() { scanning = true; revision += 1; root.actionRecorded("stillsuit.bluetooth", "scan", ""); return "ok" }
             function stopScan() { scanning = false; revision += 1; root.actionRecorded("stillsuit.bluetooth", "stopScan", ""); return "ok" }
-            function connectDevice(device) { if (device) { device.connected = true; device.state = "connected" } revision += 1; root.actionRecorded("stillsuit.bluetooth", "connect", device ? device.name : ""); return "ok" }
+            function connectDevice(device) { if (device) { device.paired = true; device.connected = true; device.state = "connected" } revision += 1; root.actionRecorded("stillsuit.bluetooth", "connect", device ? device.name : ""); return "ok" }
             function connect(device) { return connectDevice(device) }
             function disconnectDevice(device) { if (device) { device.connected = false; device.state = "disconnected" } revision += 1; root.actionRecorded("stillsuit.bluetooth", "disconnect", device ? device.name : ""); return "ok" }
             function disconnect(device) { return disconnectDevice(device) }
@@ -200,6 +201,16 @@ QtObject {
                 revision += 1
                 root.actionRecorded("stillsuit.audio", "selectOutput", name); return "ok"
             }
+        }
+    }
+
+    property Component resourcesComponent: Component {
+        QtObject {
+            property int cpuPercent: 0
+            property int memoryPercent: 0
+            property var local: null
+            property var remote: null
+            property var history: null
         }
     }
 
@@ -283,6 +294,7 @@ QtObject {
             audio.media = mediaComponent.createObject(root, mediaSpec)
             next["stillsuit.audio"] = audioComponent.createObject(root, audio)
         }
+        next["stillsuit.resources"] = resourcesComponent.createObject(root, _plain(s["stillsuit.resources"] || {}))
         if (s["stillsuit.agent-usage"])
             next["stillsuit.agent-usage"] = agentUsageComponent.createObject(root, _plain(s["stillsuit.agent-usage"]))
         next["stillsuit.clipboard"] = clipboardComponent.createObject(root,

@@ -63,19 +63,30 @@ if [ "$(rg -c -F 'root.opened && root.service ? root.service.' "$source_root/plu
     exit 1
 fi
 rg -F 'preferredDefaultAudioSink = node' "$source_root/services/BluetoothService.qml" >/dev/null
-rg -F 'onClicked: root.service.forgetDevice(row.device)' "$source_root/plugins/builtin/bluetooth/Panel.qml" >/dev/null
-rg -F 'onClicked: root.openManager()' "$source_root/plugins/builtin/bluetooth/Panel.qml" >/dev/null
+bluetooth_panel="$source_root/plugins/builtin/bluetooth/Panel.qml"
+rg -F 'service.forgetDevice(device)' "$bluetooth_panel" >/dev/null
+rg -F 'onClicked: root.openManager()' "$bluetooth_panel" >/dev/null
 rg -F 'command: root.managerPath !== "" ? [root.managerPath] : []' "$source_root/services/BluetoothService.qml" >/dev/null
-rg -F 'maximumHeight: 244' \
-    "$source_root/plugins/builtin/bluetooth/Panel.qml" >/dev/null
-rg -F 'label: "BlueZ adapter"' \
-    "$source_root/plugins/builtin/bluetooth/Panel.qml" >/dev/null
-rg -F '? root.service.stopScan()' \
-    "$source_root/plugins/builtin/bluetooth/Panel.qml" >/dev/null
-if rg -F 'active: root.service.scanning' \
-        "$source_root/plugins/builtin/bluetooth/Panel.qml" \
-        || rg -F 'destructive: root.service.scanning' \
-            "$source_root/plugins/builtin/bluetooth/Panel.qml"; then
+rg -F 'onActivated: root.service.stopScan()' "$bluetooth_panel" >/dev/null
+rg -U -F $'if (service && service.scanning)\n            service.stopScan()' "$bluetooth_panel" >/dev/null
+rg -F 'Ui.ShellPlate {' "$bluetooth_panel" >/dev/null
+rg -F 'Ui.DeviceIcons.bluetooth(' "$bluetooth_panel" >/dev/null
+if [ "$(rg -c -F 'root.opened && root.ready ? root.' "$bluetooth_panel")" != 3 ]; then
+    printf 'bluetooth panel derives rows while closed\n' >&2
+    exit 1
+fi
+if rg -n 'Timer \{|Process \{|Socket \{|setInterval|setTimeout' "$source_root/plugins/builtin/bluetooth"/*.qml; then
+    printf 'bluetooth views must not own timers, processes or sockets\n' >&2
+    exit 1
+fi
+if rg -n 'cancelPair|passkey|pinCode|"[0-9]{3} [0-9]{3}"' "$source_root/plugins/builtin/bluetooth"; then
+    printf 'bluetooth panel offers a pairing action the service does not provide\n' >&2
+    exit 1
+fi
+rg -U -F $'anchors.topMargin: 1\n        anchors.bottomMargin: 1' \
+    "$source_root/plugins/builtin/bluetooth/DeviceRow.qml" >/dev/null
+if rg -F 'active: root.service.scanning' "$bluetooth_panel" \
+        || rg -F 'destructive: root.service.scanning' "$bluetooth_panel"; then
     printf 'bluetooth stop action diverges from scan button styling\n' >&2
     exit 1
 fi

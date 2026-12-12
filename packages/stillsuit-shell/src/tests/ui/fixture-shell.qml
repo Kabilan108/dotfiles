@@ -441,6 +441,24 @@ ShellRoot {
                         "AirPods", false) === "earbuds" && Ui.DeviceIcons.audio("Internal", false)
                     === "speaker" && Ui.DeviceIcons.audio("Headset mic", true) === "microphone",
                     "device glyph selection")
+            var devices = {
+                "input-mouse": "mouse",
+                "input-keyboard": "keyboard",
+                "input-gaming": "gamepad",
+                "computer": "laptop",
+                "phone": "phone",
+                "video-display": "monitor",
+                "audio-headset": "headphones",
+                "unknown": "bluetooth"
+            }
+            for (var device in devices) {
+                icon.name = Ui.DeviceIcons.bluetooth("Device", device)
+                _assert(icon.name === devices[device] && String(icon.symbolicSource).endsWith(
+                            "/icons/" + icon.name + ".svg"), "missing Bluetooth icon for " + device)
+            }
+            _assert(Ui.DeviceIcons.bluetooth("Earbuds", "audio-headset") === "earbuds"
+                    && Ui.DeviceIcons.bluetooth("WH-1000XM5", "") === "headphones",
+                    "audio device classification lost in Bluetooth")
             var firstWifi = _create(wifiIconComponent, objects)
             var secondWifi = _create(wifiIconComponent, objects)
             var wifiUrl = String(firstWifi.symbolicSource)

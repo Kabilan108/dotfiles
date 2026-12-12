@@ -54,7 +54,7 @@ Ui.ShellAction {
             elide: Text.ElideRight
         }
 
-        ActivitySweep {
+        Ui.ShellActivitySweep {
             visible: root.working
             theme: root.theme
             reducedMotion: root.reducedMotion

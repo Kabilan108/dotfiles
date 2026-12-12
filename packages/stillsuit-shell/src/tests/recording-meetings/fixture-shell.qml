@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "plugins/builtin/recording" as Recording
+import "tests/FixtureTheme.js" as FixtureTheme
 
 ShellRoot {
     id: fixture
@@ -11,121 +12,17 @@ ShellRoot {
     readonly property string outputId: Quickshell.screens.length > 0 ? String(
                                                                            Quickshell.screens[0].name) :
                                                                        "fixture-output"
-    property var theme: ({
-                             schemaVersion: 2,
-                             semantic: {
-                                 surface: {
-                                     panel: "#101010",
-                                     pressed: "#202020"
-                                 },
-                                 content: {
-                                     primary: "#f0f0f0",
-                                     secondary: "#d0d0d0",
-                                     muted: "#a0a0a0",
-                                     disabled: "#707070"
-                                 },
-                                 outline: {
-                                     subtle: "#303030",
-                                     default: "#404040",
-                                     focus: "#5050ff"
-                                 },
-                                 accent: {
-                                     primary: "#6060ff",
-                                     onAccent: "#080808"
-                                 },
-                                 status: {
-                                     info: "#50a0ff",
-                                     success: "#50d080",
-                                     warning: "#e0c050",
-                                     danger: "#f05060"
-                                 },
-                                 signal: {
-                                     audio: "#50d080",
-                                     microphone: "#f05060",
-                                     brightness: "#e0c050",
-                                     recording: "#f05060"
-                                 }
-                             },
-                             component: {
-                                 bar: {
-                                     background: "#101010",
-                                     border: "#303030",
-                                     clusterHover: "#202020",
-                                     clusterActive: "#252545",
-                                     clusterText: "#d0d0d0",
-                                     clusterActiveText: "#f0f0f0"
-                                 },
-                                 panel: {
-                                     background: "#101010",
-                                     border: "#404040",
-                                     section: "#202020",
-                                     rowHover: "#252525",
-                                     rowSelected: "#252545",
-                                     rowDanger: "#402028"
-                                 },
-                                 control: {
-                                     background: "#202020",
-                                     hover: "#303030",
-                                     pressed: "#404040",
-                                     active: "#6060ff",
-                                     disabled: "#181818",
-                                     outline: "#404040",
-                                     focus: "#5050ff",
-                                     text: "#f0f0f0",
-                                     textDisabled: "#707070",
-                                     onActive: "#080808"
-                                 },
-                                 notification: {
-                                     background: "#101010",
-                                     border: "#404040"
-                                 },
-                                 osd: {
-                                     border: "#404040",
-                                     track: "#404040",
-                                     fill: "#6060ff",
-                                     text: "#f0f0f0"
-                                 }
-                             },
-                             typography: {
-                                 bodyFamily: "sans-serif",
-                                 monoFamily: "monospace",
-                                 iconFamily: "Material Symbols Rounded",
-                                 baseSize: 13,
-                                 captionSize: 11,
-                                 headingSize: 17,
-                                 weightRegular: 400,
-                                 weightMedium: 500,
-                                 weightBold: 700
-                             },
-                             metrics: {
-                                 spaceUnit: 4,
-                                 radiusSmall: 5,
-                                 radiusMedium: 7,
-                                 radiusLarge: 11,
-                                 barHeight: 26,
-                                 iconSmall: 15,
-                                 iconMedium: 18,
-                                 iconLarge: 24,
-                                 panelWidth: 380,
-                                 panelPadding: 16,
-                                 rowHeight: 38
-                             },
-                             motion: {
-                                 fast: 0,
-                                 normal: 0,
-                                 slow: 0
-                             },
-                             effects: {
-                                 surfaceOpacity: 0.8
-                             }
-                         })
+    property var theme: FixtureTheme.create()
 
     QtObject {
         id: recordingModel
         property string phase: "idle"
         property bool active: phase === "recording" || phase === "paused"
         property bool paused: phase === "paused"
-        property bool completed: phase === "completed"
+        property bool completed: phase === "completed" || phase === "meeting_queued"
+        property var snapshot: ({})
+        property string actionKind: ""
+        property int finishCount: 0
         property string elapsedText: "01:02"
         property string outputPath: "/tmp/fixture recording.mp4"
         property string outputFilename: "fixture recording.mp4"
@@ -208,6 +105,7 @@ ShellRoot {
             return "started"
         }
         function finish() {
+            finishCount += 1
             return "started"
         }
         function cancel() {
@@ -253,6 +151,10 @@ ShellRoot {
         property int progress: 0
         property int total: 0
         property string notePath: "/tmp/meeting note.md"
+        property string errorMessage: ""
+        property var snapshot: ({
+                                    job_id: ""
+                                })
         property string copiedNotePath: ""
         property string jobsStateStatus: "ready"
         property bool retryConfigured: true
@@ -314,6 +216,7 @@ ShellRoot {
 
     QtObject {
         id: microphoneService
+        property bool microphoneMuted: false
         property bool microphoneCaptured: false
         property bool microphoneLive: false
         property real level: 0
@@ -382,6 +285,16 @@ ShellRoot {
                                                   width: 1280,
                                                   height: 720
                                               }
+                                          },
+                                          {
+                                              id: "FIXTURE-2",
+                                              name: "FIXTURE-2",
+                                              make: "Fixture",
+                                              model: "Side",
+                                              logical: {
+                                                  width: 1920,
+                                                  height: 1080
+                                              }
                                           }
                                       ]
                                   })
@@ -390,6 +303,7 @@ ShellRoot {
     Recording.RecordingPanel {
         id: recordingPanel
         context: context
+        service: microphoneService
         screen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
         outputId: fixture.outputId
     }
@@ -398,6 +312,23 @@ ShellRoot {
         context: context
         service: microphoneService
         outputId: fixture.outputId
+    }
+
+    Window {
+        id: shortDisplay
+        width: recordingPanel.implicitWidth
+        height: 660
+    }
+
+    function findAction(item, name) {
+        if (item.accessibleName === name)
+            return item
+        for (const child of item.children) {
+            const found = findAction(child, name)
+            if (found)
+                return found
+        }
+        return null
     }
 
     IpcHandler {
@@ -480,7 +411,76 @@ ShellRoot {
         function togglePauseFromPanel(phase: string): string {
             recordingModel.phase = phase
             recordingPanel.open("")
-            return recordingPanel.togglePauseAndClose()
+            return recordingPanel.togglePause()
+        }
+        function setRecordingPhase(phase: string): string {
+            recordingModel.phase = phase
+            return "ok"
+        }
+        function setRecordingSnapshot(desktopAudio: string, microphone: string): string {
+            var snapshot = {}
+            if (desktopAudio !== "unknown")
+                snapshot.desktop_audio = desktopAudio === "true"
+            if (microphone !== "unknown")
+                snapshot.microphone = microphone === "true"
+            recordingModel.snapshot = snapshot
+            return "ok"
+        }
+        function setMicrophoneMuted(value: bool): string {
+            microphoneService.microphoneMuted = value
+            return "ok"
+        }
+        function toggleDrawerFromPanel(name: string): string {
+            return recordingPanel.toggleDrawer(name)
+        }
+        function chooseMonitorFromPanel(name: string): string {
+            return recordingPanel.chooseMonitor(name)
+        }
+        function requestDiscardFromPanel(): string {
+            return recordingPanel.requestDiscard()
+        }
+        function keepRecordingFromPanel(): string {
+            return recordingPanel.keepRecording()
+        }
+        function finishFromPanel(): string {
+            return recordingPanel.finishRecording()
+        }
+        function startRenameFromPanel(): string {
+            return recordingPanel.startRename()
+        }
+        function cancelRenameFromPanel(): string {
+            return recordingPanel.cancelRename()
+        }
+        function submitRenameFromPanel(requestedTitle: string): string {
+            recordingPanel.renameTitle = requestedTitle
+            return recordingPanel.submitRename()
+        }
+        function newRecordingFromPanel(): string {
+            return recordingPanel.newRecording()
+        }
+        function dismissErrorFromPanel(): string {
+            return recordingPanel.dismissError()
+        }
+        function setMeetingSnapshot(jobId: string, errorMessage: string): string {
+            meetingModel.snapshot = {
+                job_id: jobId
+            }
+            meetingModel.errorMessage = errorMessage
+            return "ok"
+        }
+        function closePanel(): string {
+            recordingPanel.close()
+            return recordingPanel.opened ? "open" : "closed"
+        }
+        function clearMeetingStatus(): string {
+            meetingModel.active = false
+            meetingModel.phase = "idle"
+            meetingModel.completionVisible = false
+            meetingModel.failureVisible = false
+            meetingModel.snapshot = {
+                job_id: ""
+            }
+            return "ok"
         }
         function cancelFromPanel(): string {
             recordingModel.phase = "recording"
@@ -551,6 +551,39 @@ ShellRoot {
             recordingModel.phase = "recording"
             return "ok"
         }
+        function fillFailedQueue(): string {
+            meetingModel.jobs = [1, 2, 3, 4, 5].map(i => ({
+                jobId: String(i),
+                title: "Job " + i,
+                phase: "error",
+                attempt: 1,
+                error: "Failed"
+            }))
+            recordingPanel.parent = shortDisplay.contentItem
+            recordingPanel.height = 660
+            recordingPanel.visible = true
+            shortDisplay.show()
+            return "ok"
+        }
+        function checkQueue(): string {
+            const retry = fixture.findAction(recordingPanel, "Retry Job 5")
+            const discard = fixture.findAction(recordingPanel, "Discard Job 5")
+            if (!retry || !discard || !recordingPanel.meetingProgressVisible)
+                return "pending"
+            let list = retry.parent
+            while (list && list.contentY === undefined)
+                list = list.parent
+            if (!list || list.height <= 0 || list.contentHeight <= list.height)
+                return "pending"
+            list.contentY = list.contentHeight - list.height
+            for (const action of [retry, discard]) {
+                const y = action.mapToItem(recordingPanel, 0, 0).y
+                if (action.height <= 0 || y < list.mapToItem(recordingPanel, 0, 0).y || y
+                        + action.height > recordingPanel.height)
+                    return "clipped at " + y
+            }
+            return "ok"
+        }
         function setMeetingProcessing(phase: string, label: string): string {
             recordingModel.phase = "idle"
             meetingModel.phase = phase
@@ -606,6 +639,22 @@ ShellRoot {
         function state(): string {
             return JSON.stringify({
                                       recordingOpen: recordingPanel.opened,
+                                      panelMode: recordingPanel.mode,
+                                      drawer: recordingPanel.drawer,
+                                      startLabel: recordingPanel.startLabel,
+                                      selectedMonitor: recordingPanel.selectedMonitor,
+                                      monitorRows: recordingPanel.monitorRows.length,
+                                      canFinishAsMeeting: recordingPanel.canFinishAsMeeting,
+                                      microphoneState: recordingPanel.microphoneState,
+                                      microphoneLevelLive: recordingPanel.microphoneLevelLive,
+                                      activeTarget: recordingPanel.activeTarget,
+                                      activeStatus: recordingPanel.activeStatus,
+                                      renameAvailable: recordingPanel.renameAvailable,
+                                      finishCount: recordingModel.finishCount,
+                                      meetingProgressVisible: recordingPanel.meetingProgressVisible,
+                                      meetingStage: recordingPanel.meetingStage,
+                                      meetingTitle: recordingPanel.meetingTitle,
+                                      meetingDetail: recordingPanel.meetingDetail,
                                       recordingPhase: recordingModel.phase,
                                       captureTarget: recordingPanel.captureTarget,
                                       annotateVisible: recordingPanel.annotateToggleVisible,

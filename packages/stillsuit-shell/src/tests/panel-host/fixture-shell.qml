@@ -152,13 +152,14 @@ ShellRoot {
         interval: 700
         onTriggered: {
             try {
-                var track = root.named(batteryPanel, "battery-charge-track")
-                var summary = root.named(batteryPanel, "battery-state-summary")
-                root.verify(track && track.width >= 180,
+                var track = root.named(batteryPanel, "battery-cells")
+                var summary = root.named(batteryPanel, "battery-estimate")
+                root.verify(track && track.width >= 180 && track.litCount === 58,
                             "long battery summary preserves charge graphic")
-                root.verify(summary && summary.width <= 112, "summary width is bounded")
+                root.verify(summary && !summary.truncated && summary.text === "17h 20m until full"
+                            && summary.width <= track.width * 0.58, "estimate fits beside the sun")
                 var percentage = root.named(batteryPanel, "battery-percentage")
-                root.verify(percentage.role === "charging",
+                root.verify(Qt.colorEqual(percentage.color, root.theme.semantic.signal.charging),
                             "charging colors percentage as well as icon")
                 batteryPanel.service = {
                     available: true,
@@ -166,7 +167,8 @@ ShellRoot {
                     charging: false,
                     percentage: 10
                 }
-                root.verify(percentage.role === "danger", "low battery keeps danger precedence")
+                root.verify(Qt.colorEqual(percentage.color, root.theme.semantic.status.danger),
+                            "low battery keeps danger precedence")
                 root.verify(tooltip.popupWindow && tooltip.popupWindow.visible,
                             "tooltip renders in separate popup")
                 tooltip.hovering = false

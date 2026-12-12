@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Networking
 import "services" as Services
@@ -511,6 +512,106 @@ ShellRoot {
         model: root.fakeBluetooth
     }
 
+    property Component bluetoothPanel: Qt.createComponent("file://" + Quickshell.shellDir
+                                                          + "/plugins/builtin/bluetooth/Panel.qml")
+    property Component fakeDeviceComponent: Component {
+        QtObject {
+            property string address: ""
+            property string name: ""
+            property string deviceName: ""
+            property string icon: ""
+            property bool connected: false
+            property bool paired: false
+            property bool bonded: false
+            property bool trusted: false
+            property bool batteryAvailable: false
+            property real battery: 0
+            property string state: "disconnected"
+        }
+    }
+    property var panelBluetoothModel: QtObject {
+        property int revision: 1
+        property bool enabled: true
+        property bool scanning: false
+        property bool failNext: false
+        property bool failAudio: false
+        property int scans: 0
+        property var devices: []
+
+        function setEnabled(value) {
+            enabled = value
+            return "ok"
+        }
+
+        function scan() {
+            scans++
+            scanning = true
+            return "ok"
+        }
+
+        function stopScan() {
+            scanning = false
+            return "ok"
+        }
+
+        function connectDevice(device) {
+            if (failNext) {
+                failNext = false
+                return ({
+                            status: "error",
+                            error: "BlueZ rejected connection"
+                        })
+            }
+            root.events = root.events.concat(["panel-connect:" + device.address])
+            device.paired = true
+            device.bonded = true
+            device.trusted = true
+            device.connected = true
+            device.state = "connected"
+            return "ok"
+        }
+
+        function disconnectDevice(device) {
+            root.events = root.events.concat(["panel-disconnect:" + device.address])
+            device.connected = false
+            device.state = "disconnected"
+            return "ok"
+        }
+
+        function forgetDevice(device) {
+            root.events = root.events.concat(["panel-forget:" + device.address])
+            device.connected = false
+            device.paired = false
+            device.bonded = false
+            device.state = "disconnected"
+            return "ok"
+        }
+
+        function makeDefaultAudio(device) {
+            if (failAudio) {
+                failAudio = false
+                return ({
+                            status: "error",
+                            error: "no sink"
+                        })
+            }
+            root.events = root.events.concat(["panel-audio:" + device.address])
+            return "ok"
+        }
+    }
+
+    Services.BluetoothService {
+        id: panelBluetooth
+        context: root.fakeContext
+        model: root.panelBluetoothModel
+    }
+
+    property Component bluetoothServiceComponent: Component {
+        Services.BluetoothService {
+            context: root.fakeContext
+        }
+    }
+
     property var viewComponents: []
 
     FloatingWindow {
@@ -745,6 +846,345 @@ ShellRoot {
         expect(panel.panelError === "scan failed" && visibleTexts(panel).indexOf("scan failed") !==
                -1, "a network error was not shown in the panel")
         network.lastError = ""
+    }
+
+    function makeDevice(properties) {
+        return fakeDeviceComponent.createObject(root, properties)
+    }
+
+    function named(panel, objectName) {
+        return descendants(panel).filter(function (item) {
+            return item.objectName === objectName
+        })[0]
+    }
+
+    function settle(item) {
+        for (var pass = 0; pass < 3; pass++) {
+            var items = descendants(item)
+            for (var i = items.length - 1; i >= 0; i--) {
+                if (typeof items[i].ensurePolished === "function")
+                    items[i].ensurePolished()
+            }
+            for (var j = 0; j < items.length; j++) {
+                if (typeof items[j].ensurePolished === "function")
+                    items[j].ensurePolished()
+                if (typeof items[j].forceLayout === "function")
+                    items[j].forceLayout()
+            }
+        }
+    }
+
+    function textShown(panel, text) {
+        return visibleTexts(panel).indexOf(text) !== -1
+    }
+
+    function runBluetoothPanelChecks() {
+        expect(bluetoothPanel.status === Component.Ready, "bluetooth panel failed: "
+               + bluetoothPanel.errorString())
+        var headset = makeDevice({
+                                     address: "BB:00:00:00:00:01",
+                                     name: "WH-1000XM5",
+                                     icon: "audio-headphones",
+                                     connected: true,
+                                     paired: true,
+                                     bonded: true,
+                                     batteryAvailable: true,
+                                     battery: 0.63,
+                                     state: "connected"
+                                 })
+        var mouse = makeDevice({
+                                   address: "BB:00:00:00:00:02",
+                                   name: "MX Master 3S",
+                                   icon: "input-mouse",
+                                   connected: true,
+                                   paired: true,
+                                   bonded: true,
+                                   batteryAvailable: true,
+                                   battery: 0.87,
+                                   state: "connected"
+                               })
+        var speaker = makeDevice({
+                                     address: "BB:00:00:00:00:03",
+                                     name: "Desk speakers",
+                                     icon: "audio-card",
+                                     paired: true,
+                                     bonded: true
+                                 })
+        var buds = makeDevice({
+                                  address: "BB:00:00:00:00:04",
+                                  name: "Pixel Buds",
+                                  icon: "audio-headset",
+                                  paired: true,
+                                  bonded: true
+                              })
+        var keyboard = makeDevice({
+                                      address: "BB:00:00:00:00:05",
+                                      name: "Keychron K3",
+                                      icon: "input-keyboard"
+                                  })
+        var anonymous = makeDevice({
+                                       address: "BB:00:00:00:00:06",
+                                       name: "BB-00-00-00-00-06"
+                                   })
+        var initialDevices = [headset, mouse, speaker, buds, anonymous, keyboard]
+        panelBluetoothModel.devices = initialDevices
+
+        var panel = bluetoothPanel.createObject(panelHost, {
+                                                    context: viewContext,
+                                                    service: panelBluetooth,
+                                                    screen: null,
+                                                    outputId: "fixture-output"
+                                                })
+        panel.visible = true
+        expect(panel.connectedRows.length === 0 && panel.pairedRows.length === 0
+               && panel.nearbyRows.length === 0 && Object.keys(panel.nearbyByKey).length === 0,
+               "a closed bluetooth panel must not derive device rows")
+        expect(panel.implicitWidth === viewContext.theme.metrics.panelWidth,
+               "the bluetooth panel must follow the theme panel width")
+        panel.open("{}")
+        expect(panel.connectedRows.length === 2 && panel.pairedRows.length === 2
+               && panel.nearbyRows.length === 2 && panel.nearbyRows[0] === keyboard
+               && panel.nearbyRows[1] === anonymous,
+               "an opened bluetooth panel did not derive its rows with named devices first")
+        expect(panel.heroTitle() === "Bluetooth" && panel.heroDetail() === "2 connected"
+               && panel.companionState === "list", "a powered adapter did not lead the panel")
+
+        var mainPlate = named(panel, "bluetooth-main-plate")
+        var companionPlate = named(panel, "bluetooth-companion-plate")
+        expect(mainPlate && companionPlate && mainPlate.topColor !== undefined
+               && companionPlate.companion && companionPlate.visible && Math.round(companionPlate.y
+                                                                                   - mainPlate.y
+                                                                                   - mainPlate.height)
+               === 10 && mainPlate.width === panel.width,
+               "bluetooth plates must be ShellPlates with a 10 px companion gap")
+
+        var items = descendants(panel)
+        var shelfRows = items.filter(function (item) {
+            return item.visible && typeof item.batteryPercent === "number" && typeof item.open
+                    === "boolean"
+        })
+        expect(shelfRows.length === 2 && shelfRows[0].label === "WH-1000XM5"
+               && shelfRows[0].iconName === "headphones" && shelfRows[0].batteryPercent === 63
+               && shelfRows[0].detail === "Headphones" && shelfRows[1].iconName === "mouse"
+               && shelfRows[1].detail === "Mouse" && shelfRows[1].batteryPercent === 87,
+               "connected devices did not show their BlueZ kind, icon and battery")
+        expect(panel.deviceIcon(buds) === "earbuds" && panel.deviceIcon(speaker) === "speaker"
+               && panel.deviceIcon(anonymous) === "bluetooth" && panel.batteryPercent(speaker) ===
+               -1, "device icons must come from BlueZ classes and the shared DeviceIcons")
+        expect(items.some(function (item) {
+            return item.visible && item.iconName === "settings" && item.label === ""
+                    && item.accessibleName === "Open Bluetooth settings"
+        }), "bluetooth settings must be a named, icon-only control")
+
+        var toggle = named(panel, "bluetooth-power-toggle")
+        expect(toggle && toggle.visible && toggle.width === 38 && toggle.checked
+               && toggle.accessibleName === "Turn Bluetooth off" && !toggle.busy,
+               "the adapter toggle did not reflect BlueZ power")
+        panelBluetooth.operation = "adapter"
+        expect(toggle.busy && !toggle.canActivate && panel.heroDetail() === "Turning on…",
+               "an adapter change did not mark the toggle busy")
+        panelBluetooth.operation = "idle"
+
+        var pairedList = named(panel, "bluetooth-paired-list")
+        var nearbyList = named(panel, "bluetooth-nearby-list")
+        settle(panel)
+        var firstPaired = pairedList.itemAtIndex(0)
+        expect(pairedList.count === 2 && firstPaired && firstPaired.label === "Desk speakers"
+               && firstPaired.tip === "Connect" && firstPaired.moreName
+               === "Options for Desk speakers",
+               "paired rows lost their connect and options controls")
+        expect(descendants(firstPaired).some(function (item) {
+            return item.radius !== undefined && item.anchors && item.anchors.topMargin === 1
+                    && item.anchors.bottomMargin === 1 && item.anchors.fill === firstPaired
+        }), "list highlights need 1 px vertical insets")
+        firstPaired.focusFromPointer()
+        expect(!firstPaired.focusVisible, "pointer focus drew a keyboard outline")
+        firstPaired.handleKey(Qt.Key_Tab, Qt.NoModifier, false)
+        firstPaired.forceActiveFocus(Qt.TabFocusReason)
+        expect(!firstPaired.pointerFocus && firstPaired.focusVisible === firstPaired.activeFocus,
+               "keyboard focus did not show its highlight")
+        expect(nearbyList.count === 2 && nearbyList.itemAtIndex(0).tip === "Pair"
+               && nearbyList.itemAtIndex(1).label === "BB-00-00-00-00-06",
+               "nearby rows lost their pair action")
+
+        var crowd = []
+        for (var crowdIndex = 0; crowdIndex < 12; ++crowdIndex)
+            crowd.push(makeDevice({
+                                      address: "CC:00:00:00:00:" + (crowdIndex < 10 ? "0" : "")
+                                               + crowdIndex,
+                                      name: "Nearby " + crowdIndex
+                                  }))
+        panelBluetoothModel.devices = initialDevices.concat(crowd)
+        settle(panel)
+        var scrollBars = descendants(nearbyList).filter(function (item) {
+            return item.policy !== undefined && item.size !== undefined
+        })
+        expect(nearbyList.count === 14 && nearbyList.height === 5
+               * viewContext.theme.metrics.rowHeight && nearbyList.interactive && scrollBars.length
+               === 1 && scrollBars[0].size < 1 && scrollBars[0].policy
+               === Controls.ScrollBar.AlwaysOn,
+               "overflowing nearby devices did not cap the list and show a scroll thumb")
+        expect(nearbyList.itemAtIndex(13) === null, "nearby devices built rows beyond the viewport")
+        panelBluetoothModel.devices = initialDevices
+        settle(panel)
+        scrollBars = descendants(pairedList).filter(function (item) {
+            return item.policy !== undefined && item.size !== undefined
+        })
+        expect(scrollBars.length === 1 && scrollBars[0].policy === Controls.ScrollBar.AlwaysOff,
+               "a short paired list showed a scroll thumb")
+
+        var eventStart = events.length
+        expect(panel.runAction(keyboard, "pair") === "ok" && keyboard.connected && keyboard.paired
+               && events[eventStart] === "panel-connect:" + keyboard.address
+               && panel.companionState === "list" && panel.stageDevice === null
+               && panel.connectedRows.length === 3, "pairing a nearby device did not connect it")
+        expect(events.length === eventStart + 1 && panelBluetooth.lastResult === "connected",
+               "pairing a keyboard must not try to switch the audio output")
+        settle(panel)
+        pairedList.itemAtIndex(0).trigger()
+        expect(events[events.length - 1] === "panel-audio:" + speaker.address,
+               "connecting a speaker must still select its audio output")
+        expect(speaker.connected && panel.pairedRows.length === 1 && panel.companionState === "list",
+               "activating a paired row did not connect it")
+
+        panel.stageDevice = buds
+        panel.stageAction = "connect"
+        expect(panelBluetooth._begin("connect", buds) && panel.companionState === "working"
+               && textShown(panel, "Connecting…") && !textShown(panel, "Try again"),
+               "an in-flight connect did not show the busy stage")
+        expect(!panel.idle && !toggle.canActivate, "controls stayed active during an operation")
+        panelBluetooth._complete("connected")
+        expect(panel.companionState === "list" && panel.stageDevice === null,
+               "a finished operation did not return to the device list")
+        buds.connected = false
+
+        panelBluetoothModel.failNext = true
+        expect(panel.runAction(buds, "connect") === "error" && panel.companionState === "failed"
+               && panel.stageTitle() === "Couldn’t connect Pixel Buds" && textShown(panel,
+                                                                                    "BlueZ rejected connection")
+               && textShown(panel, "Try again") && panel.panelError === "",
+               "a rejected connect did not show the failed stage")
+        panel.primaryChoice()
+        expect(buds.connected && panel.companionState === "list",
+               "trying a failed connect again did not connect")
+
+        panelBluetoothModel.failAudio = true
+        buds.connected = false
+        expect(panel.runAction(buds, "connect") === "error" && buds.connected
+               && panel.failedWhileConnected && panel.stageTitle() === "Pixel Buds" && textShown(
+                   panel, "Done") && !textShown(panel, "Try again"),
+               "an audio-output failure after connecting must not offer a retry")
+        panel.secondaryChoice()
+        expect(panel.companionState === "list" && shelfRowFor(panel, "Pixel Buds").detailRole
+               === "danger", "the connected row did not keep the audio-output failure")
+
+        panel.toggleDrawer(headset)
+        expect(panel.companionState === "device" && textShown(panel, "Forget…") && textShown(panel,
+                                                                                             "Disconnect")
+               && panel.stageMessage() === "Headphones · 63% battery" && shelfRowFor(panel,
+                                                                                     "WH-1000XM5").open,
+               "a connected device did not open its context controls")
+        panel.secondaryChoice()
+        expect(panel.companionState === "forget" && textShown(panel,
+                                                              "You’ll need to pair this device again to use it.")
+               && textShown(panel, "Forget device"), "Forget did not ask for confirmation")
+        panel.secondaryChoice()
+        expect(panel.companionState === "device", "cancelling Forget did not return to the device")
+        panel.secondaryChoice()
+        eventStart = events.length
+        panel.primaryChoice()
+        expect(events[eventStart] === "panel-forget:" + headset.address && !headset.paired
+               && panel.companionState === "list" && panel.nearbyRows.indexOf(headset) !== -1,
+               "confirming Forget did not remove the bond")
+
+        panel.toggleDrawer(mouse)
+        expect(textShown(panel, "Disconnect"), "a connected device did not offer Disconnect")
+        panel.primaryChoice()
+        expect(!mouse.connected && panel.pairedRows.indexOf(mouse) !== -1 && panel.companionState === "list",
+               "Disconnect did not move the device to Paired")
+        settle(panel)
+        pairedList.itemAtIndex(0).moreActivated()
+        expect(panel.companionState === "device" && panel.drawerDevice === mouse && textShown(panel,
+                                                                                              "Connect"),
+               "the paired row options did not open its context controls")
+        panel.toggleDrawer(mouse)
+        expect(panel.companionState === "list", "toggling options again did not close them")
+
+        eventStart = events.length
+        expect(panel.runAction(mouse, "connect") === "ok" && mouse.connected && events.length
+               === eventStart + 1 && events[eventStart] === "panel-connect:" + mouse.address
+               && panelBluetooth.operation === "idle" && panelBluetooth.lastError === "",
+               "connecting a mouse requested an audio output")
+        expect(panel.runAction(mouse, "disconnect") === "ok" && !mouse.connected,
+               "a connected mouse did not return to the paired list")
+        panelBluetoothModel.devices = [speaker, buds]
+        expect(panel.nearbyRows.length === 0 && !textShown(panel, "Nothing nearby") && !textShown(panel,
+                                                                                                  "Looking for devices"),
+               "an unscanned empty list must not claim nothing is nearby")
+        expect(panelBluetooth.scan() === "ok" && panel.scanning && textShown(panel, "Scanning") && textShown(
+                   panel, "Looking for devices") && textShown(panel, "Stop"),
+               "an empty scan did not show the scanning state")
+        panelBluetooth.stopScan()
+        expect(textShown(panel, "Nothing nearby") && textShown(panel, "Scan"),
+               "a finished empty scan did not show the empty state")
+
+        panelBluetooth.lastError = "Could not open Bluetooth settings"
+        expect(panel.panelError !== "" && textShown(panel, "Could not open Bluetooth settings"),
+               "a service error was not shown")
+        panelBluetooth.lastError = ""
+
+        panelBluetoothModel.devices = initialDevices
+        panelBluetoothModel.enabled = false
+        expect(panel.companionState === "hidden" && !companionPlate.visible && panel.heroDetail()
+               === "Off" && toggle.accessibleName === "Turn Bluetooth on" && textShown(panel,
+                                                                                       "Turn on Bluetooth to reconnect paired devices."),
+               "a powered-off adapter did not show the off state")
+        panelBluetoothModel.enabled = true
+
+        panelBluetoothModel.devices = initialDevices
+        panelBluetooth.scan()
+        panel.toggleDrawer(speaker)
+        panel.close()
+        expect(!panelBluetooth.scanning && panel.drawerDevice === null
+               && panel.connectedRows.length === 0 && panel.nearbyRows.length === 0,
+               "closing the bluetooth panel kept its scan or rows")
+        panelBluetoothModel.devices = initialDevices.concat(crowd)
+        expect(panel.nearbyRows.length === 0 && Object.keys(panel.nearbyByKey).length === 0,
+               "a closed bluetooth panel re-derived rows after a device change")
+        panel.destroy()
+
+        var offline = bluetoothServiceComponent.createObject(root, {
+                                                                 model: panelBluetoothModel,
+                                                                 forceUnavailable: true
+                                                             })
+        var offlinePanel = bluetoothPanel.createObject(panelHost, {
+                                                           context: viewContext,
+                                                           service: offline,
+                                                           screen: null,
+                                                           outputId: "fixture-output"
+                                                       })
+        offlinePanel.visible = true
+        offlinePanel.open("{}")
+        expect(offlinePanel.heroState === "unavailable" && offlinePanel.companionState
+               === "unavailable" && !named(offlinePanel, "bluetooth-power-toggle").visible
+               && textShown(offlinePanel, "No adapter detected") && textShown(offlinePanel,
+                                                                              "Check the adapter")
+               && offlinePanel.connectedRows.length === 0,
+               "an unavailable adapter did not show the unavailable state")
+        offlinePanel.destroy()
+        offline.destroy()
+        panelBluetoothModel.devices = []
+        for (var deviceIndex = 0; deviceIndex < initialDevices.length; ++deviceIndex)
+            initialDevices[deviceIndex].destroy()
+        for (var crowdDevice = 0; crowdDevice < crowd.length; ++crowdDevice)
+            crowd[crowdDevice].destroy()
+    }
+
+    function shelfRowFor(panel, label) {
+        return descendants(panel).filter(function (item) {
+            return item.visible && typeof item.batteryPercent === "number" && typeof item.open
+                    === "boolean" && item.label === label
+        })[0]
     }
 
     function expect(condition, message) {
@@ -1105,6 +1545,7 @@ ShellRoot {
                 expect(bluetooth.statusFor(failedDevice) === "connecting",
                        "Bluetooth transition state was not exposed")
 
+                runBluetoothPanelChecks()
                 finishTimer.start()
             } catch (error) {
                 console.error("CONNECTIVITY_FIXTURE_FAIL " + error)

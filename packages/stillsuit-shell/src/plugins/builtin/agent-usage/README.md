@@ -115,10 +115,19 @@ the panel. Signed-out providers, shadow accounts, and accounts without an
 overall Weekly window do not add marks or affect the bar value. Refreshing
 keeps the last snapshot visible until its replacement arrives.
 
-The panel uses a flat account list with large provider marks, account names,
-plans, identities, and separators. Limit rows span the account width and use
-the provider color. Bars fill from empty to the percentage remaining, so a
-shrinking bar means the account is closer to its limit. The provider marks use
+The panel is one `ShellPlate` at the theme panel width. Its header shows the
+refresh state (refreshing, partial update, update failed, or the snapshot age)
+beside the refresh button. Each account block has its provider mark, name and a
+detail line (shadow label, plan, or a lone quota family such as Gemini), then
+one meter per reported window: name, a segmented bar that fills to the
+percentage remaining, "N% left", and the reset time. The name and reset columns
+are sized panel-wide from the longest current text, so bars stay aligned and
+nothing is cut off. Windows from several quota families get a family label
+above their meters. A rate limit or failed request shows inline on the affected
+account with its age, retry countdown and a retry button; stale meters dim.
+Signed-out, expired, empty and unavailable accounts show a short description
+instead of meters. Remaining at or below 12% is drawn in the warning color.
+The provider marks use
 the supplied `codex.svg`, `claude.svg`, and `antigravity.svg` assets. The
 Antigravity mark is the arch from CodexBar's logo (MIT) with a plain gradient,
 because Qt's SVG renderer does not support the original's masks and filters.

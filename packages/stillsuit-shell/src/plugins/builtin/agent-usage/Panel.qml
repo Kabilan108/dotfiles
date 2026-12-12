@@ -2,22 +2,46 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import "../../../ui" as Ui
+import "Usage.js" as Usage
 
 Item {
     id: root
-    readonly property bool hostedPanel: true
-    implicitWidth: root.context.theme.metrics.panelWidth
-    implicitHeight: content.implicitHeight + root.context.theme.metrics.panelPadding * 2
-    visible: false
-    property bool opened: false
 
+    readonly property bool hostedPanel: true
     required property var context
     required property var service
     required property var screen
     required property string outputId
+
+    readonly property var theme: context.theme
+    readonly property bool reducedMotion: Boolean(context.settings && context.settings.values
+                                                  && context.settings.values.reducedMotion)
+    readonly property bool available: Boolean(service && service.available)
+    readonly property var accounts: service && service.accounts ? service.accounts : []
+    readonly property bool refreshing: Boolean(service && service.refreshing)
+    readonly property string lastError: service ? String(service.lastError || "") : ""
+    readonly property var header: Usage.headerState(accounts, refreshing, lastError, service
+                                                    ? String(service.updatedAt || "") : "", nowMs)
+    readonly property real sideInset: theme.metrics.spaceUnit * 4 + 2
+    readonly property string compactState: !available ? "unavailable" : accounts.length === 0 &&
+                                                        !refreshing && lastError === "" ? "empty" :
+                                                                                          accounts.length
+                                                                                          === 0 && refreshing
+                                                                                          ? "loading" :
+                                                                                            ""
+    readonly property real meterTextSize: theme.typography.captionSize - 0.5
+    readonly property var meterColumns: Usage.meterColumns(accounts, nowMs, function (text) {
+        return nameMetrics.advanceWidth(text)
+    }, function (text) {
+        return resetMetrics.advanceWidth(text)
+    })
+    property bool opened: false
     property double nowMs: Date.now()
+
+    implicitWidth: theme.metrics.panelWidth
+    implicitHeight: plates.implicitHeight
+    visible: false
 
     function open(payloadJson) {
         root.opened = true
@@ -29,6 +53,24 @@ Item {
         root.opened = false
     }
 
+    FontMetrics {
+        id: nameMetrics
+
+        font.family: root.theme.typography.bodyFamily
+        font.pixelSize: root.meterTextSize
+        font.weight: root.theme.typography.weightRegular
+        font.letterSpacing: root.theme.typography.letterSpacing ?? 0
+    }
+
+    FontMetrics {
+        id: resetMetrics
+
+        font.family: root.theme.typography.bodyFamily
+        font.pixelSize: root.meterTextSize
+        font.weight: root.theme.typography.weightRegular
+        font.letterSpacing: Usage.resetLetterSpacing
+    }
+
     Timer {
         interval: 30000
         repeat: true
@@ -36,415 +78,206 @@ Item {
         onTriggered: root.nowMs = Date.now()
     }
 
-    Ui.ShellSurface {
-        id: panelSurface
-
+    MouseArea {
         anchors.fill: parent
-
-        theme: root.context.theme
-        kind: "panel"
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: function (mouse) {
-                mouse.accepted = true
-            }
+        onClicked: function (mouse) {
+            mouse.accepted = true
         }
+    }
 
-        ColumnLayout {
-            id: content
+    Column {
+        id: plates
 
-            anchors.fill: parent
-            anchors.margins: root.context.theme.metrics.panelPadding
-            spacing: root.context.theme.metrics.spaceUnit * 3
+        width: parent.width
+        spacing: 10
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: root.context.theme.metrics.spaceUnit * 2
+        Ui.ShellPlate {
+            id: mainPlate
 
-                ColumnLayout {
+            objectName: "agent-usage-plate"
+            width: plates.width
+            height: mainColumn.implicitHeight
+            theme: root.theme
+
+            ColumnLayout {
+                id: mainColumn
+
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                    leftMargin: root.sideInset
+                    rightMargin: root.sideInset
+                }
+                spacing: 0
+
+                RowLayout {
                     Layout.fillWidth: true
-                    spacing: 1
+                    Layout.topMargin: 9
+                    Layout.preferredHeight: refreshButton.implicitHeight
+                    spacing: 8
 
                     Ui.ShellText {
                         Layout.fillWidth: true
-                        theme: root.context.theme
-                        text: "Agent limits"
-                        sizeRole: "heading"
+                        theme: root.theme
+                        text: "Agent usage"
+                        font.pixelSize: root.theme.typography.baseSize + 1
+                        font.weight: Usage.strongWeight(root.theme.typography)
+                        font.letterSpacing: -0.26
+                        elide: Text.ElideRight
+                    }
+
+                    Ui.ShellActivitySweep {
+                        visible: root.header.kind === "refreshing"
+                        theme: root.theme
+                        reducedMotion: root.reducedMotion
                     }
 
                     Ui.ShellText {
-                        Layout.fillWidth: true
-                        theme: root.context.theme
-                        text: root.service.accountCount + " accounts · " + root.service.readyCount
-                              + " reporting"
+                        objectName: "agent-usage-header-status"
+                        visible: text !== ""
+                        theme: root.theme
+                        text: root.header.text
                         sizeRole: "caption"
-                        role: "muted"
+                        role: root.header.kind === "error" ? "danger" : "secondary"
+                    }
+
+                    UsageIconButton {
+                        id: refreshButton
+
+                        objectName: "agent-usage-refresh"
+                        Layout.rightMargin: -8
+                        theme: root.theme
+                        iconName: "refresh"
+                        iconSize: 15
+                        interactive: root.available
+                        busy: root.refreshing
+                        accessibleName: "Refresh agent usage"
+                        onActivated: root.service.refresh(true)
                     }
                 }
 
-                Ui.ShellButton {
-                    theme: root.context.theme
-                    label: ""
-                    iconName: "refresh"
-                    compact: true
-                    ghost: true
-                    busy: root.service.refreshing
-                    accessibleName: "Refresh agent limits"
-                    onClicked: root.service.refresh(true)
-                }
-            }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    visible: root.lastError !== ""
+                    spacing: 9
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: root.context.theme.semantic.outline.subtle
-            }
+                    Ui.ShellIcon {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 1
+                        theme: root.theme
+                        name: "danger"
+                        role: "danger"
+                        pixelSize: 15
+                    }
 
-            Ui.ShellStatus {
-                Layout.fillWidth: true
-                visible: root.service.lastError !== ""
-                theme: root.context.theme
-                status: "danger"
-                iconName: "error"
-                label: root.service.lastError
-                wrap: true
-                maximumLines: 3
-            }
-
-            Ui.ShellStateView {
-                Layout.fillWidth: true
-                visible: !root.service.available
-                theme: root.context.theme
-                mode: "error"
-                title: "Usage helper unavailable"
-                message: "The fixed Stillsuit usage collector is not configured."
-                iconName: "agent"
-            }
-
-            Flickable {
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(accountList.implicitHeight, 520)
-                visible: root.service.available
-                clip: true
-                contentWidth: width
-                contentHeight: accountList.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-                interactive: contentHeight > height
-
-                ColumnLayout {
-                    id: accountList
-
-                    width: parent.width
-                    spacing: 0
-
-                    Ui.ShellStateView {
+                    Ui.ShellText {
                         Layout.fillWidth: true
-                        visible: root.service.accountCount === 0
-                        theme: root.context.theme
-                        mode: "empty"
-                        title: "No accounts found"
-                        message: "Sign in with Codex, Claude Code or agy, or add a configured account."
-                        iconName: "agent"
+                        theme: root.theme
+                        text: root.lastError
+                        sizeRole: "caption"
+                        role: "danger"
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
+                }
+
+                RowLayout {
+                    objectName: "agent-usage-compact-state"
+                    Layout.fillWidth: true
+                    Layout.topMargin: 12
+                    Layout.bottomMargin: 2
+                    visible: root.compactState !== ""
+                    spacing: 12
+
+                    Ui.ShellIcon {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 2
+                        theme: root.theme
+                        name: "agent"
+                        role: root.compactState === "unavailable" ? "danger" : "secondary"
+                        pixelSize: 18
                     }
 
-                    Repeater {
-                        model: root.service.accounts
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
 
-                        delegate: ColumnLayout {
-                            id: accountRow
-
-                            required property var modelData
-                            required property int index
-                            readonly property var account: modelData || ({})
-                            readonly property var windows: account && account.windows
-                                                           ? account.windows : []
-                            readonly property color providerColor: root._providerColor(
-                                                                       account.provider)
-
+                        Ui.ShellText {
                             Layout.fillWidth: true
-                            spacing: 0
+                            theme: root.theme
+                            text: root.compactState === "unavailable" ? "Usage helper unavailable" :
+                                                                        root.compactState
+                                                                        === "loading"
+                                                                        ? "Checking accounts" :
+                                                                          "No accounts found"
+                            sizeRole: "label"
+                        }
 
-                            Rectangle {
-                                visible: accountRow.index > 0
+                        Ui.ShellText {
+                            Layout.fillWidth: true
+                            theme: root.theme
+                            text: root.compactState === "unavailable"
+                                  ? "The fixed Stillsuit usage collector is not configured." :
+                                    root.compactState === "loading"
+                                    ? "Reading Codex, Claude Code and agy limits." :
+                                      "Sign in with Codex, Claude Code or agy, or add a configured account."
+                            sizeRole: "caption"
+                            role: "secondary"
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+
+                Ui.ShellScrollArea {
+                    id: accountScroll
+
+                    objectName: "agent-usage-accounts"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    visible: root.available && root.accounts.length > 0
+                    theme: root.theme
+                    maximumHeight: Math.max(240, (root.screen && root.screen.height ? root.screen.height :
+                                                                                      900) - 220)
+                    contentHeight: accountList.implicitHeight
+
+                    ColumnLayout {
+                        id: accountList
+
+                        width: accountScroll.width
+                        spacing: 0
+
+                        Repeater {
+                            model: root.accounts
+
+                            ProviderBlock {
+                                required property var modelData
+                                required property int index
+
                                 Layout.fillWidth: true
-                                implicitHeight: 1
-                                color: root.context.theme.semantic.outline.subtle
-                            }
-
-                            ColumnLayout {
-                                id: rowContent
-
-                                Layout.fillWidth: true
-                                Layout.topMargin: accountRow.index > 0 ? 12 : 0
-                                Layout.bottomMargin: 12
-                                spacing: root.context.theme.metrics.spaceUnit * 2
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 10
-
-                                    Item {
-                                        Layout.preferredWidth: 34
-                                        Layout.fillHeight: true
-
-                                        Image {
-                                            anchors {
-                                                top: parent.top
-                                                horizontalCenter: parent.horizontalCenter
-                                            }
-                                            width: 26
-                                            height: 26
-                                            source: root._providerIcon(accountRow.account.provider)
-                                            sourceSize.width: 26
-                                            sourceSize.height: 26
-                                            fillMode: Image.PreserveAspectFit
-                                            mipmap: true
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 3
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 7
-
-                                            Ui.ShellText {
-                                                theme: root.context.theme
-                                                text: root._providerLabel(
-                                                          accountRow.account.provider)
-                                                sizeRole: "label"
-                                                color: accountRow.providerColor
-                                            }
-
-                                            Ui.ShellText {
-                                                Layout.fillWidth: true
-                                                theme: root.context.theme
-                                                text: String(accountRow.account.label || "Account")
-                                                sizeRole: "label"
-                                                role: "secondary"
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Ui.ShellText {
-                                                visible: String(accountRow.account.plan || "")
-                                                         !== ""
-                                                theme: root.context.theme
-                                                text: String(accountRow.account.plan || "")
-                                                sizeRole: "caption"
-                                                role: "secondary"
-                                            }
-                                        }
-
-                                        Ui.ShellText {
-                                            Layout.fillWidth: true
-                                            visible: String(accountRow.account.identity || "")
-                                                     !== ""
-                                            theme: root.context.theme
-                                            text: String(accountRow.account.identity || "")
-                                            sizeRole: "caption"
-                                            role: "muted"
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Ui.ShellText {
-                                            Layout.fillWidth: true
-                                            visible: String(accountRow.account.status || "")
-                                                     !== "ready"
-                                            theme: root.context.theme
-                                            text: root._statusText(accountRow.account)
-                                            sizeRole: "caption"
-                                            color: root._statusColor(accountRow.account)
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Ui.ShellText {
-                                            Layout.fillWidth: true
-                                            visible: String(accountRow.account.status || "")
-                                                     === "ready" && accountRow.account.stale
-                                                     === true
-                                            theme: root.context.theme
-                                            text: root._staleText(accountRow.account)
-                                            sizeRole: "caption"
-                                            color: root._statusColor(accountRow.account)
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                }
-
-                                Repeater {
-                                    model: accountRow.windows
-
-                                    delegate: ColumnLayout {
-                                        id: windowRow
-
-                                        required property var modelData
-                                        readonly property var windowData: modelData || ({})
-                                        readonly property real used: Math.max(0, Math.min(1, Number(
-                                                                                              windowData.used
-                                                                                              || 0)))
-                                        readonly property real remaining: 1 - used
-
-                                        Layout.fillWidth: true
-                                        spacing: 3
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-
-                                            Ui.ShellText {
-                                                Layout.fillWidth: true
-                                                theme: root.context.theme
-                                                text: String(windowRow.windowData.label || "Limit")
-                                                sizeRole: "caption"
-                                                role: "secondary"
-                                            }
-
-                                            Ui.ShellText {
-                                                theme: root.context.theme
-                                                text: Math.round(windowRow.remaining * 100)
-                                                      + "% left"
-                                                sizeRole: "caption"
-                                                monospace: true
-                                                color: accountRow.providerColor
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            implicitHeight: 6
-                                            radius: 3
-                                            color: root.context.theme.semantic.outline.subtle
-
-                                            Rectangle {
-                                                anchors {
-                                                    top: parent.top
-                                                    bottom: parent.bottom
-                                                    left: parent.left
-                                                }
-                                                width: parent.width * windowRow.remaining
-                                                radius: parent.radius
-                                                color: accountRow.providerColor
-                                            }
-                                        }
-
-                                        Ui.ShellText {
-                                            Layout.fillWidth: true
-                                            visible: String(windowRow.windowData.resetsAt || "")
-                                                     !== ""
-                                            theme: root.context.theme
-                                            text: root._resetText(windowRow.windowData.resetsAt)
-                                            sizeRole: "caption"
-                                            role: "muted"
-                                            horizontalAlignment: Text.AlignRight
-                                        }
-                                    }
-                                }
+                                theme: root.theme
+                                account: modelData || ({})
+                                first: index === 0
+                                last: index === root.accounts.length - 1
+                                nowMs: root.nowMs
+                                refreshing: root.refreshing
+                                reducedMotion: root.reducedMotion
+                                retryBusy: root.refreshing
+                                nameWidth: root.meterColumns.name
+                                resetWidth: root.meterColumns.reset
+                                onRetryRequested: root.service.refresh(true)
                             }
                         }
                     }
                 }
-            }
 
-            Ui.ShellText {
-                Layout.fillWidth: true
-                visible: root.service.updatedAt !== ""
-                theme: root.context.theme
-                text: root._updatedText(root.service.updatedAt)
-                sizeRole: "caption"
-                role: "muted"
-                horizontalAlignment: Text.AlignRight
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: 14
+                }
             }
         }
-    }
-
-    function _providerLabel(provider) {
-        var name = String(provider)
-        return name === "claude" ? "Claude Code" : name === "antigravity" ? "Antigravity" : "Codex"
-    }
-
-    function _providerIcon(provider) {
-        var name = String(provider)
-        return Qt.resolvedUrl("assets/" + (name === "claude" || name === "antigravity" ? name :
-                                                                                         "codex")
-                              + ".svg")
-    }
-
-    function _providerColor(provider) {
-        var name = String(provider)
-        if (name === "claude")
-            return context.theme.semantic.status.warning
-        if (name === "antigravity")
-            return context.theme.semantic.status.info
-        return context.theme.semantic.accent.primary
-    }
-
-    function _statusColor(account) {
-        var role = service.statusRole(account)
-        return context.theme.semantic.status[role] || context.theme.semantic.content.muted
-    }
-
-    function _resetText(value) {
-        var resetMs = Date.parse(String(value || ""))
-        if (!isFinite(resetMs))
-            return ""
-        var remaining = Math.max(0, resetMs - nowMs)
-        if (remaining === 0)
-            return "Resetting now"
-        return "Resets in " + _durationText(remaining)
-    }
-
-    function _durationText(milliseconds) {
-        var minutes = Math.ceil(milliseconds / 60000)
-        var days = Math.floor(minutes / 1440)
-        var hours = Math.floor((minutes % 1440) / 60)
-        var rest = minutes % 60
-        if (days > 0)
-            return days + "d " + hours + "h"
-        if (hours > 0)
-            return hours + "h " + rest + "m"
-        return rest + "m"
-    }
-
-    function _ageText(value) {
-        var then = Date.parse(String(value || ""))
-        if (!isFinite(then))
-            return ""
-        var minutes = Math.floor(Math.max(0, nowMs - then) / 60000)
-        if (minutes < 1)
-            return "just now"
-        if (minutes < 60)
-            return minutes + "m ago"
-        return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m ago"
-    }
-
-    function _retryText(value) {
-        var retryMs = Date.parse(String(value || ""))
-        if (!isFinite(retryMs) || retryMs <= nowMs)
-            return ""
-        return "retry in " + _durationText(retryMs - nowMs)
-    }
-
-    function _statusText(account) {
-        var text = String(account.statusText || "Unavailable")
-        var retry = _retryText(account.retryAt)
-        return retry === "" ? text : text + " · " + retry
-    }
-
-    function _staleText(account) {
-        var parts = [String(account.staleReason || "Refresh failed")]
-        var age = _ageText(account.fetchedAt)
-        if (age !== "")
-            parts.push("showing data from " + age)
-        var retry = _retryText(account.retryAt)
-        if (retry !== "")
-            parts.push(retry)
-        return parts.join(" · ")
-    }
-
-    function _updatedText(value) {
-        var age = _ageText(value)
-        return age === "" ? "" : "Updated " + age
     }
 }

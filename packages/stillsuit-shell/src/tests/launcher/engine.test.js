@@ -558,11 +558,11 @@ const texts = rows => rows.map(row => row.text)
     const iconsOf = (text, mode) => engine.run(text, mode, env).rows.map(row => row.provider + "=" + row.icon)
     assert.deepEqual(iconsOf("", "power"), [
         "power=shell:lock", "power=shell:sleep", "power=shell:logout", "power=shell:refresh", "power=shell:power"])
-    assert.deepEqual(iconsOf("", "profiles"), ["profiles=shell:settings", "profiles=shell:settings", "profiles=shell:settings"])
+    assert.deepEqual(iconsOf("", "profiles"), ["profiles=shell:layers", "profiles=shell:layers", "profiles=shell:layers"])
     assert.deepEqual(iconsOf(":", "combi"), ["clipboard=shell:copy", "clipboard=shell:image"])
     assert.deepEqual(iconsOf("/notes", "combi").sort(), ["files=shell:file", "files=shell:folder"])
     assert.equal(iconsOf("2+2*3", "combi")[0], "calc=shell:calculator")
-    assert.deepEqual(iconsOf("example.com", "combi"), ["web=shell:search", "web=shell:search"])
+    assert.deepEqual(iconsOf("example.com", "combi"), ["web=shell:globe", "web=shell:globe"])
 
     const shellNames = new Set()
     for (const [text, mode] of [["", "power"], ["", "profiles"], ["", "remmina"], [":", "combi"], ["/notes", "combi"],

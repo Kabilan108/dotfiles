@@ -280,7 +280,7 @@ ShellRoot {
     function applyModels() {
         var ids = ["stillsuit.battery", "stillsuit.power", "stillsuit.network",
                    "stillsuit.bluetooth", "stillsuit.audio", "stillsuit.agent-usage",
-                   "stillsuit.tray", "stillsuit.clipboard"]
+                   "stillsuit.tray", "stillsuit.clipboard", "stillsuit.resources"]
         for (var index = 0; index < ids.length; index++) {
             var service = serviceRegistry.get(ids[index])
             var model = models.modelFor(ids[index])
@@ -290,14 +290,6 @@ ShellRoot {
                 service.model = model
             if (ids[index] === "stillsuit.audio" && service.mediaService && model)
                 service.mediaService.model = model.media
-        }
-        var resources = serviceRegistry.get("stillsuit.resources")
-        var resourceSpec = (models.services || {})["stillsuit.resources"]
-        if (resources && resourceSpec) {
-            if (resources.refreshTimer)
-                resources.refreshTimer.running = false
-            resources.cpuPercent = Number(resourceSpec.cpuPercent || 0)
-            resources.memoryPercent = Number(resourceSpec.memoryPercent || 0)
         }
     }
 
@@ -361,10 +353,14 @@ ShellRoot {
         if (runtimeRoot === "")
             return
         recordingWriter.path = runtimeRoot + "/recording.json"
-        recordingWriter.setText(JSON.stringify(document.recording || {
-                                                   schemaVersion: 1,
-                                                   phase: "idle"
-                                               }))
+        var state = Object.assign({}, document.recording || {
+                                      schemaVersion: 1,
+                                      phase: "idle"
+                                  })
+        if (state.phase === "recording" && state.elapsed_seconds !== undefined)
+            state.started_at = Math.floor(Date.now() / 1000) - state.elapsed_seconds - (
+                        state.paused_total || 0)
+        recordingWriter.setText(JSON.stringify(state))
         meetingJobsWriter.path = runtimeRoot + "/meeting-jobs.json"
         meetingJobsWriter.setText(JSON.stringify(document.meetingJobs || {
                                                      schemaVersion: 1,
