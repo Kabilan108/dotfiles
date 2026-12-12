@@ -48,3 +48,4 @@ auth.lock
 mention_usage.json
 memories_v2/
 slash_command_usage.json
+node_repl
