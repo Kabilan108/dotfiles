@@ -26,12 +26,12 @@
     "stillsuit.network": {
       "revision": 1, "wifiEnabled": true, "wiredConnected": false, "wiredName": "",
       "networks": [
-        { "id": "home", "uuid": "home-uuid", "name": "windrunner", "kind": "personal", "known": true, "connected": true, "signal": 79 },
-        { "id": "cafe", "name": "Cafe Guest", "kind": "open", "known": false, "connected": false, "signal": 61 },
-        { "id": "ent", "uuid": "ent-uuid", "name": "Moberg-Corp", "kind": "enterprise", "known": true, "connected": false, "signal": 44 }
+        { "id": "home-uuid", "name": "windrunner", "uuid": "home-uuid", "profileName": "windrunner", "connected": true, "known": true, "kind": "personal", "security": "WPA2", "signal": 79, "signalStrength": 0.79 },
+        { "id": "ent-uuid", "name": "Moberg-Corp", "uuid": "ent-uuid", "profileName": "Moberg-Corp", "connected": false, "known": true, "kind": "enterprise", "security": "WPA2 802.1X", "signal": 44, "signalStrength": 0.44 },
+        { "id": "Cafe Guest", "name": "Cafe Guest", "uuid": "", "profileName": "", "connected": false, "known": false, "kind": "open", "security": "", "signal": 61, "signalStrength": 0.61 }
       ],
       "vpns": [
-        { "uuid": "moberg-vpn", "name": "MobergAnalytics", "active": false, "toggleAllowed": true, "readOnly": false }
+        { "uuid": "moberg-vpn", "name": "MobergAnalytics", "type": "vpn", "active": false, "toggleAllowed": true, "readOnly": false }
       ],
       "tailscale": { "available": true, "status": "running", "ip": "100.108.28.4", "hostName": "jacurutu", "dnsName": "jacurutu.sole-pierce.ts.net", "services": [] }
     },
@@ -45,10 +45,11 @@
     },
     "stillsuit.audio": {
       "revision": 1, "volume": 0.42, "muted": false, "inputVolume": 0.8, "inputMuted": false,
-      "sink": { "description": "Built-in speakers" }, "source": { "description": "Built-in microphone" },
+      "sink": { "name": "alsa_output.pci-0000_00_1f.3.analog-stereo", "description": "Built-in Audio Analog Stereo" },
+      "source": { "name": "alsa_input.pci-0000_00_1f.3.analog-stereo", "description": "Built-in Audio Digital Microphone" },
       "outputs": [
-        { "name": "sink.speakers", "description": "Built-in speakers", "active": true, "iconName": "audio" },
-        { "name": "sink.headset", "description": "WH-1000XM5", "active": false, "iconName": "headphones" }
+        { "name": "alsa_output.pci-0000_00_1f.3.analog-stereo", "description": "Built-in Audio Analog Stereo", "active": true, "iconName": "audio", "detail": "Built-in audio", "iconKey": "alsa_output.pci-0000_00_1f.3.analog-stereo built-in audio analog stereo internal pci analog-output-speaker" },
+        { "name": "bluez_output.AC_80_0A_00_00_01.1", "description": "WH-1000XM5", "active": false, "iconName": "audio", "detail": "Bluetooth", "iconKey": "bluez_output.ac_80_0a_00_00_01.1 wh-1000xm5 headphone bluetooth " }
       ],
       "media": {
         "players": [
