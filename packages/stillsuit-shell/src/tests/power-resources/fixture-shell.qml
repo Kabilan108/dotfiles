@@ -245,11 +245,12 @@ ShellRoot {
                "discharging readout shows charge, state and time left from UPower")
         verify(panel.tone === "calm" && Qt.colorEqual(panel.ink,
                                                       batteryPanelContext.theme.semantic.content.primary)
-               && Qt.colorEqual(panel.meter.litColor,
+               && Qt.colorEqual(panel.meter.fillColor,
                                 batteryPanelContext.theme.semantic.status.warning),
-               "calm discharge uses primary ink with warm lit cells")
-        verify(panel.meter.litCount === 56 && panel.meter.Accessible.name
-               === "56 lit cells out of 100", "one lit cell per percent")
+               "calm discharge uses primary ink with a warm charge bar")
+        verify(panel.meter.width > 0 && panel.meter.height === 10 && panel.meter.fillWidth
+               === panel.meter.width * 56 / 100 && panel.meter.Accessible.name
+               === "Battery charge 56%", "one slim bar represents the exact charge")
         verify(panel.sky.percentage === 56 && panel.sky.Accessible.name === "Battery sun at 56%",
                "sun follows the reported charge")
 
@@ -259,7 +260,7 @@ ShellRoot {
                === Math.min(energyPlate.width * 0.54, 195),
                "sun sits at the plate's right edge at the Duet width")
         verify(panel.meter.y > panel.sky.y + panel.sky.height - 1 - 12,
-               "cell meter sits below the sky")
+               "charge bar sits below the sky")
 
         var dots = Power.sunDots(56)
         verify(dots.length > 0 && dots.every(function (dot) {
@@ -277,10 +278,6 @@ ShellRoot {
         verify(Power.ripples().length === 25 && Power.ripples().every(function (ripple) {
             return ripple.y > Power.horizonY && ripple.opacity > 0
         }), "reflection lies under the horizon")
-        var cells = Power.cells()
-        verify(cells.length === 100 && cells[0].y === 34 && cells[4].y === 2 && cells[5].x
-               > cells[4].x && cells[10].x - cells[9].x > cells[5].x - cells[4].x,
-               "cells fill bottom-up in columns of five with a gap every ten")
         verify(Power.clampPercent(140) === 100 && Power.clampPercent(-3) === 0 && Power.clampPercent(
                    NaN) === 0, "meter clamps unusable charge values")
 
@@ -292,7 +289,7 @@ ShellRoot {
         fakeBatteryModel.state = "charging"
         verify(panel.statusText === "Charging" && panel.tone === "charging" && Qt.colorEqual(panel.ink,
                                                                                              batteryPanelContext.theme.semantic.signal.charging)
-               && Qt.colorEqual(panel.meter.litColor,
+               && Qt.colorEqual(panel.meter.fillColor,
                                 batteryPanelContext.theme.semantic.signal.charging),
                "charging uses the charging signal role")
         verify(findItem(panel, "battery-estimate").text === "Estimating time to full…",
@@ -315,14 +312,14 @@ ShellRoot {
         fakeBatteryDevice.percentage = 0.05
         verify(panel.statusText === "Low battery" && panel.tone === "low" && Qt.colorEqual(panel.ink,
                                                                                            batteryPanelContext.theme.semantic.status.danger)
-               && panel.meter.litCount === 5 && panel.sky.percentage === 5,
+               && panel.meter.fillWidth === panel.meter.width * 5 / 100 && panel.sky.percentage === 5,
                "low battery turns the panel to danger and drops the sun")
 
         fakeBatteryDevice.percentage = 1
         fakeBatteryModel.state = "fully-charged"
         verify(panel.statusText === "Fully charged" && panel.estimateText === "Plugged in"
                && Qt.colorEqual(panel.ink, batteryPanelContext.theme.semantic.status.success)
-               && panel.meter.litCount === 100, "full battery reads plugged in")
+               && panel.meter.fillWidth === panel.meter.width, "full battery reads plugged in")
 
         fakeBatteryDevice.percentage = 0.8
         fakeBatteryModel.state = "pending-charge"

@@ -8,6 +8,10 @@ ShellRoot {
     id: root
 
     property int checks: 0
+    property Window stage: Window {
+        width: 420
+        height: 600
+    }
     property string openStatus: "ok"
     property string openedUrl: ""
     readonly property string fixtureRoot: Quickshell.env("DEV_CHECKOUTS_FIXTURE_ROOT")
@@ -92,9 +96,10 @@ ShellRoot {
                 return c.name === "t3code-e52c4300"
             })[0]
             verify(service.title(coin) === "MCP-7160 COIN", "project is the title")
-            verify(service.subtitle(coin) === "#1 · dev/flake", "branch beside project")
+            verify(service.subtitle(coin) === "Instance 1 · Branch dev/flake",
+                   "branch beside project")
             verify(service.title(unlabeled) === "t3code/sd-channels", "branch fallback title")
-            verify(service.subtitle(unlabeled) === "#8 · t3code-e52c4300 · db 7304-work",
+            verify(service.subtitle(unlabeled) === "Instance 8 · t3code-e52c4300 · db 7304-work",
                    "name and non-default checkpoint in subtitle")
             verify(service.title(service.idle.filter(function (c) {
                 return c.name === "broken"
@@ -146,6 +151,15 @@ ShellRoot {
                    "running and stopped rows are shown together in service order")
             verify(active.primary.length === 2 && active.others.length === 0,
                    "Dashboard and Dask are primary actions")
+            panel.parent = stage.contentItem
+            panel.visible = true
+            var chevron = find(active, "checkout-chevron")
+            verify(chevron.visible && chevron.name === "chevron-down",
+                   "details are discoverable before hover without extra links")
+            verify(chevron.parent.trigger() && active.expanded && chevron.name === "chevron-up",
+                   "opening the checkout turns the caret up")
+            verify(chevron.parent.trigger() && !active.expanded && chevron.visible,
+                   "closing details keeps the caret")
             verify(find(panel, "action-broken").canActivate === false,
                    "broken checkout exposed a start action")
             var second = Object.assign({}, coin, {

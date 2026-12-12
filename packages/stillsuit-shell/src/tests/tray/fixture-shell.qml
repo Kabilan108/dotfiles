@@ -211,6 +211,8 @@ ShellRoot {
             root.check(panel.workspaceLabel(panel.activeWindows[1]) === "chat", "named workspace label")
             root.check(panel.workspaceLabel(panel.activeWindows[0]) === "2", "unnamed workspace falls back to index")
             root.check(panel.showingWindows && !panel.windowPage, "windows are directly available without a native menu")
+            root.check(panel.rowHeight === 28 && panel.padding === 4 && panel.minimumWidth === 176,
+                "tray menu rows and margins stay compact")
             root.check(panel.implicitWidth >= panel.minimumWidth && panel.implicitWidth <= panel.maximumWidth,
                 "menu respects compact width limits")
             panel.visible = true

@@ -3,10 +3,6 @@
 var skyWidth = 162
 var skyHeight = 94
 var horizonY = 68
-var meterWidth = 312
-var meterHeight = 42
-var meterSkew = -12
-var cellCount = 100
 
 function clampPercent(value) {
     var number = Math.round(Number(value))
@@ -177,18 +173,6 @@ function ripples() {
                             opacity: (0.56 - 0.095 * row) * (1 - Math.abs(offset) / 40)
                         })
         }
-    }
-    return result
-}
-
-function cells() {
-    var result = []
-    for (var index = 0; index < cellCount; index++) {
-        result.push({
-                        x: 10 + Math.floor(index / 5) * 14.8 + Math.floor(index / 10) * 1.25,
-                        y: 34 - (index % 5) * 8,
-                        opacity: 1 - (index % 5) * 0.055
-                    })
     }
     return result
 }

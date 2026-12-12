@@ -25,14 +25,12 @@ Item {
     readonly property int columnGap: 6
     property int nameWidth: 48
     readonly property int leftWidth: 51
-    property int resetWidth: 112
-    readonly property real nameNaturalWidth: nameText.implicitWidth
-    readonly property real resetNaturalWidth: resetLabel.implicitWidth
     readonly property int segments: 25
     property real pulse: 1
 
     objectName: "agent-usage-meter"
-    implicitHeight: 17
+    implicitHeight: nameText.implicitHeight + (resetText === "" ? 0 : resetLabel.anchors.topMargin
+                                                                  + resetLabel.implicitHeight)
     Accessible.role: Accessible.ProgressBar
     Accessible.name: Usage.providerLabel(provider) + " " + name + " remaining"
     Accessible.description: (known ? remaining + "% left" : "Unknown") + (resetText !== "" ? ", "
@@ -67,10 +65,8 @@ Item {
     Ui.ShellText {
         id: nameText
 
-        anchors {
-            left: parent.left
-            verticalCenter: parent.verticalCenter
-        }
+        objectName: "window-name"
+        anchors.left: parent.left
         width: root.nameWidth
         theme: root.theme
         text: root.name
@@ -81,13 +77,14 @@ Item {
 
     Item {
         id: track
+        objectName: "remaining-track"
 
         anchors {
             left: nameText.right
             leftMargin: root.columnGap
             right: leftText.left
             rightMargin: root.columnGap
-            verticalCenter: parent.verticalCenter
+            verticalCenter: nameText.verticalCenter
         }
         height: 7
 
@@ -129,9 +126,8 @@ Item {
         id: leftText
 
         anchors {
-            right: resetLabel.left
-            rightMargin: root.columnGap
-            verticalCenter: parent.verticalCenter
+            right: parent.right
+            verticalCenter: nameText.verticalCenter
         }
         width: root.leftWidth
         layoutDirection: Qt.RightToLeft
@@ -168,11 +164,14 @@ Item {
     Ui.ShellText {
         id: resetLabel
 
+        objectName: "window-reset"
+        visible: text !== ""
         anchors {
+            left: track.left
             right: parent.right
-            verticalCenter: parent.verticalCenter
+            top: nameText.bottom
+            topMargin: 2
         }
-        width: root.resetWidth
         theme: root.theme
         text: root.resetText
         sizeRole: "caption"
@@ -182,7 +181,6 @@ Item {
         font.features: {
             "tnum": 1
         }
-        horizontalAlignment: Text.AlignRight
         elide: Text.ElideRight
     }
 }

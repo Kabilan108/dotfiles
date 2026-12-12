@@ -152,10 +152,10 @@ ShellRoot {
         interval: 700
         onTriggered: {
             try {
-                var track = root.named(batteryPanel, "battery-cells")
+                var track = root.named(batteryPanel, "battery-charge-bar")
                 var summary = root.named(batteryPanel, "battery-estimate")
-                root.verify(track && track.width >= 180 && track.litCount === 58,
-                            "long battery summary preserves charge graphic")
+                root.verify(track && track.width >= 180 && track.fillWidth === track.width * 58
+                            / 100, "long battery summary preserves charge graphic")
                 root.verify(summary && !summary.truncated && summary.text === "17h 20m until full"
                             && summary.width <= track.width * 0.58, "estimate fits beside the sun")
                 var percentage = root.named(batteryPanel, "battery-percentage")

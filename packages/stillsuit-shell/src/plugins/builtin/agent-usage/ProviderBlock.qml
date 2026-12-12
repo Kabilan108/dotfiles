@@ -19,7 +19,6 @@ ColumnLayout {
     property bool reducedMotion: false
     property bool retryBusy: false
     property int nameWidth: 48
-    property int resetWidth: 112
 
     signal retryRequested
 
@@ -174,7 +173,6 @@ ColumnLayout {
                         remaining: modelData.remaining
                         resetText: Usage.resetText(modelData.resetsAt, root.nowMs)
                         nameWidth: root.nameWidth
-                        resetWidth: root.resetWidth
                         hue: root.hue
                         stale: root.mode === "stale"
                         refreshing: root.refreshing

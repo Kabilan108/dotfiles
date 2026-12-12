@@ -223,9 +223,8 @@ function familyShownInDetail(account, groups) {
             === ""
 }
 
-function meterColumns(accounts, nowMs, measureName, measureReset) {
+function meterNameWidth(accounts, measureName) {
     var nameWidth = 0
-    var resetWidth = 0
     var list = accounts && typeof accounts.length === "number" ? accounts : []
     for (var index = 0; index < list.length; index++) {
         var mode = accountMode(list[index])
@@ -236,15 +235,10 @@ function meterColumns(accounts, nowMs, measureName, measureReset) {
             var meters = groups[group].meters
             for (var meter = 0; meter < meters.length; meter++) {
                 nameWidth = Math.max(nameWidth, measureName(meters[meter].name))
-                resetWidth = Math.max(resetWidth, measureReset(resetText(meters[meter].resetsAt,
-                                                                         nowMs)))
             }
         }
     }
-    return {
-        name: Math.max(36, Math.min(64, Math.ceil(nameWidth) + 2)),
-        reset: Math.max(84, Math.min(128, Math.ceil(resetWidth) + 2))
-    }
+    return Math.max(36, Math.min(64, Math.ceil(nameWidth) + 2))
 }
 
 function headerState(accounts, refreshing, lastError, updatedAt, nowMs) {

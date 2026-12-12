@@ -18,10 +18,10 @@ Item {
 
     readonly property var theme: context.theme
     readonly property int unit: theme.metrics.spaceUnit
-    readonly property int padding: Math.round(unit * 1.5)
-    readonly property int rowHeight: unit * 8
-    readonly property int rowInset: Math.round(unit * 2.5)
-    readonly property int minimumWidth: unit * 51
+    readonly property int padding: unit
+    readonly property int rowHeight: unit * 7
+    readonly property int rowInset: unit * 2
+    readonly property int minimumWidth: unit * 44
     readonly property int maximumWidth: unit * 80
     readonly property int maximumRows: 14
     property real contentWidth: 0

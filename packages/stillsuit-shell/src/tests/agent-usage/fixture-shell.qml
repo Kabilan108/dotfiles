@@ -598,6 +598,9 @@ ShellRoot {
 
         var meters = shown(panel, "agent-usage-meter")
         verify(meters.length === 5, "all five Duet meters render: " + meters.length)
+        var scroll = shown(panel, "agent-usage-accounts")[0]
+        verify(scroll.width - meters[0].width >= 7,
+               "the scrollbar has room beside the remaining percentage")
         verify(meters.map(function (meter) {
             return meter.name
         }).join("|") === "Weekly|Session|Weekly|5 hours|Weekly", "meter names")
@@ -611,14 +614,14 @@ ShellRoot {
                "meters show reset times")
         verify(meters[1].low && !meters[1].spent && !meters[0].low, "low meter at 12%")
         verify(meters.every(function (meter) {
-            return meter.resetWidth === meters[0].resetWidth && meter.nameWidth
-                    === meters[0].nameWidth && meter.resetNaturalWidth <= meter.resetWidth
-                    && meter.nameNaturalWidth <= meter.nameWidth
-        }), "shared columns fit every name and reset without eliding: " + meters.map(function (
-            meter) {
-            return meter.nameNaturalWidth + "/" + meter.nameWidth + " " + meter.resetNaturalWidth
-                    + "/" + meter.resetWidth
-        }).join(", "))
+            var track = shown(meter, "remaining-track")[0]
+            var label = shown(meter, "window-name")[0]
+            var reset = shown(meter, "window-reset")[0]
+            return meter.nameWidth === meters[0].nameWidth && label.implicitWidth <= label.width
+                    && track.width > meter.width * 0.6 && reset.x === track.x && reset.y >= track.y
+                    + track.height && reset.implicitWidth <= reset.width && reset.y + reset.height
+                    <= meter.height
+        }), "wide, aligned bars have room for the reset time below each bar")
         verify(Qt.colorEqual(meters[0].hue, fakeContext.theme.semantic.accent.primary) && Qt.colorEqual(
                    meters[1].hue, fakeContext.theme.semantic.intensity.high) && Qt.colorEqual(
                    meters[3].hue, fakeContext.theme.semantic.intensity.normal),

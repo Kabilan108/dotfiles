@@ -193,10 +193,10 @@ Item {
                     }
                 }
 
-                CellMeter {
+                ChargeBar {
                     id: meter
 
-                    objectName: "battery-cells"
+                    objectName: "battery-charge-bar"
                     anchors.top: topArea.bottom
                     anchors.topMargin: 12
                     anchors.left: topArea.left
@@ -204,7 +204,7 @@ Item {
                     height: implicitHeight
                     theme: root.theme
                     percentage: root.percentage
-                    litColor: root.tone === "calm" ? root.theme.semantic.status.warning : root.ink
+                    fillColor: root.tone === "calm" ? root.theme.semantic.status.warning : root.ink
                 }
             }
 

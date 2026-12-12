@@ -119,10 +119,9 @@ The panel is one `ShellPlate` at the theme panel width. Its header shows the
 refresh state (refreshing, partial update, update failed, or the snapshot age)
 beside the refresh button. Each account block has its provider mark, name and a
 detail line (shadow label, plan, or a lone quota family such as Gemini), then
-one meter per reported window: name, a segmented bar that fills to the
-percentage remaining, "N% left", and the reset time. The name and reset columns
-are sized panel-wide from the longest current text, so bars stay aligned and
-nothing is cut off. Windows from several quota families get a family label
+one meter per reported window. A segmented bar shows the percentage remaining
+between the window name and "N% left". The bars line up across accounts, with
+each reset time just below its bar. Windows from several quota families get a family label
 above their meters. A rate limit or failed request shows inline on the affected
 account with its age, retry countdown and a retry button; stale meters dim.
 Signed-out, expired, empty and unavailable accounts show a short description

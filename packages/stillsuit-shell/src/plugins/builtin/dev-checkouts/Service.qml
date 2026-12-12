@@ -180,9 +180,9 @@ QtObject {
     function subtitle(checkout) {
         var parts = []
         if (checkout.instance !== null && checkout.instance !== undefined)
-            parts.push("#" + checkout.instance)
+            parts.push("Instance " + checkout.instance)
         if (checkout.project && checkout.branch)
-            parts.push(checkout.branch)
+            parts.push("Branch " + checkout.branch)
         else if (!checkout.project && checkout.branch)
             parts.push(checkout.name)
         if (checkout.checkpoint && checkout.checkpoint !== "default")

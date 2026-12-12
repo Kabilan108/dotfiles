@@ -31,10 +31,8 @@ Item {
                                                                                           ? "loading" :
                                                                                             ""
     readonly property real meterTextSize: theme.typography.captionSize - 0.5
-    readonly property var meterColumns: Usage.meterColumns(accounts, nowMs, function (text) {
+    readonly property int meterNameWidth: Usage.meterNameWidth(accounts, function (text) {
         return nameMetrics.advanceWidth(text)
-    }, function (text) {
-        return resetMetrics.advanceWidth(text)
     })
     property bool opened: false
     property double nowMs: Date.now()
@@ -60,15 +58,6 @@ Item {
         font.pixelSize: root.meterTextSize
         font.weight: root.theme.typography.weightRegular
         font.letterSpacing: root.theme.typography.letterSpacing ?? 0
-    }
-
-    FontMetrics {
-        id: resetMetrics
-
-        font.family: root.theme.typography.bodyFamily
-        font.pixelSize: root.meterTextSize
-        font.weight: root.theme.typography.weightRegular
-        font.letterSpacing: Usage.resetLetterSpacing
     }
 
     Timer {
@@ -233,8 +222,10 @@ Item {
 
                 Ui.ShellScrollArea {
                     id: accountScroll
+                    readonly property real gutter: root.sideInset - root.theme.metrics.spaceUnit
 
                     objectName: "agent-usage-accounts"
+                    Layout.rightMargin: -gutter
                     Layout.fillWidth: true
                     Layout.preferredHeight: implicitHeight
                     visible: root.available && root.accounts.length > 0
@@ -246,7 +237,7 @@ Item {
                     ColumnLayout {
                         id: accountList
 
-                        width: accountScroll.width
+                        width: Math.max(0, accountScroll.width - accountScroll.gutter)
                         spacing: 0
 
                         Repeater {
@@ -265,8 +256,7 @@ Item {
                                 refreshing: root.refreshing
                                 reducedMotion: root.reducedMotion
                                 retryBusy: root.refreshing
-                                nameWidth: root.meterColumns.name
-                                resetWidth: root.meterColumns.reset
+                                nameWidth: root.meterNameWidth
                                 onRetryRequested: root.service.refresh(true)
                             }
                         }

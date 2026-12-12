@@ -205,8 +205,7 @@ Item {
                     anchors.rightMargin: root.unit
                     anchors.verticalCenter: parent.verticalCenter
                     theme: root.theme
-                    visible: row.others.length || row.expanded || nameButton.hovered
-                             || nameButton.focusVisible
+                    objectName: "checkout-chevron"
                     role: "muted"
                     sizeRole: "small"
                     name: row.expanded ? "chevron-up" : "chevron-down"
