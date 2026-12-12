@@ -77,6 +77,9 @@ in
     mode = "0755";
   };
 
+  boot.kernelModules = [ "i2c-dev" ];
+  services.udev.packages = [ pkgs.ddcutil ];
+
   services.udev.extraHwdb = ''
     evdev:input:b0018v32ACp0006*
      KEYBOARD_KEY_100c6=reserved
@@ -95,6 +98,7 @@ in
   environment = {
     systemPackages = with pkgs; [
       age-plugin-yubikey
+      ddcutil
       fprintd
     ];
   };

@@ -17,6 +17,22 @@ useful bash tools. some of these are used as part of my desktop env others are j
 - [tkncount](./tkncount):
   counts tokens in stdin using anthropic’s token-counting API.
 
+- [monitorctl](./monitorctl) controls the AOC CU34G2XP over the display cable.
+  `monitorctl` shows the current color temperature, brightness and contrast.
+  `monitorctl temp user`, `monitorctl temp srgb` and `monitorctl temp warm` select
+  the monitor's saved settings. `monitorctl temp cycle` steps through them in
+  that order. The monitor remembers each preset's brightness. The CLI refuses
+  brightness changes in sRGB.
+
+  Set a level with `monitorctl brightness 20` or `monitorctl contrast 50`.
+  Signed steps such as `monitorctl brightness -5` stop at 0 and 100.
+  Add `--json` to any command for `temperature`, `brightness`, `contrast`
+  and `brightness_locked`. A failed read or a change the monitor ignored
+  exits nonzero and prints an error to stderr.
+
+  Jacurutu supplies `ddcutil` and loads `i2c-dev`. Enable DDC/CI under Extra
+  on the monitor. Exactly one CU34G2XP must be connected.
+
 - [pathurl](./pathurl):
   converts a file path to a file:// url, useful for easy copy-paste.
 
