@@ -1,5 +1,6 @@
 module Stillsuit.Ui
 CursorSurface 1.0 CursorSurface.qml
+singleton DeviceIcons 1.0 DeviceIcons.qml
 singleton IconCache 1.0 IconCache.qml
 Panel 1.0 Panel.qml
 PanelKeyCatcher 1.0 PanelKeyCatcher.qml
@@ -7,12 +8,14 @@ PointerMoveGate 1.0 PointerMoveGate.qml
 ShellAction 1.0 ShellAction.qml
 ShellAppIcon 1.0 ShellAppIcon.qml
 ShellBarCluster 1.0 ShellBarCluster.qml
+ShellBarKey 1.0 ShellBarKey.qml
 ShellBarTooltip 1.0 ShellBarTooltip.qml
 ShellBusyIndicator 1.0 ShellBusyIndicator.qml
 ShellButton 1.0 ShellButton.qml
 ShellIcon 1.0 ShellIcon.qml
 ShellEmptyRow 1.0 ShellEmptyRow.qml
 ShellPanelHeader 1.0 ShellPanelHeader.qml
+ShellPlate 1.0 ShellPlate.qml
 ShellScrollArea 1.0 ShellScrollArea.qml
 ShellRow 1.0 ShellRow.qml
 ShellSectionLabel 1.0 ShellSectionLabel.qml

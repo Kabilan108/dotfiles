@@ -9,12 +9,13 @@ Item {
     id: root
 
     property bool busy: false
+    property bool activateWhenBusy: false
     property bool interactive: true
     property string accessibleName: ""
     property string accessibleFallback: ""
     property bool keyboardFocused: false
 
-    readonly property bool canActivate: interactive && enabled && !busy
+    readonly property bool canActivate: interactive && enabled && (!busy || activateWhenBusy)
     readonly property bool hovered: pointer.containsMouse
     readonly property bool pressed: pointer.pressed
     readonly property bool focusVisible: activeFocus || keyboardFocused

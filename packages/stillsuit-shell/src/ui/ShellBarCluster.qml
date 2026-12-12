@@ -15,33 +15,28 @@ ShellAction {
     property bool selected: false
     property bool reducedMotion: false
     property string tooltipText: effectiveAccessibleName
-    property color contentColor: selected ? theme.component.bar.clusterActiveText :
-                                            theme.component.bar.clusterText
-    readonly property int motionDuration: reducedMotion ? 0 : theme.motion.fast
+    property color contentColor: selected || hovered || pressed
+                                 ? theme.component.bar.clusterActiveText :
+                                   theme.component.bar.clusterText
     signal clicked
     accessibleFallback: label !== "" ? label : iconName.replace(/-/g, " ")
-    implicitWidth: Math.max(24, clusterRow.implicitWidth + 14)
-    implicitHeight: Math.max(22, theme.metrics.barHeight - 6)
+    implicitWidth: clusterRow.implicitWidth + 20
+    implicitHeight: theme.metrics.barHeight
     onActivated: clicked()
 
-    Rectangle {
-        anchors.fill: parent
-        radius: root.theme.metrics.radiusSmall
-        color: root.selected ? root.theme.component.bar.clusterActive : root.pressed
-                               ? root.theme.semantic.surface.pressed : root.hovered
-                                 ? root.theme.component.bar.clusterHover : "transparent"
-        opacity: !root.enabled ? 0.74 : root.busy ? 0.82 : 1
-        Behavior on color {
-            ColorAnimation {
-                duration: root.motionDuration
-                easing.type: Easing.OutCubic
-            }
-        }
+    property alias dividerAfter: key.dividerAfter
+    ShellBarKey {
+        id: key
+        theme: root.theme
+        selected: root.selected
+        pressed: root.pressed
+        hovered: root.hovered
     }
     RowLayout {
         id: clusterRow
         anchors.centerIn: parent
-        spacing: 5
+        spacing: 6
+        opacity: root.enabled ? 1 : 0.6
         ShellBusyIndicator {
             visible: root.busy
             theme: root.theme
@@ -76,7 +71,10 @@ ShellAction {
             theme: root.theme
             text: root.label
             sizeRole: "caption"
-            monospace: true
+            font.weight: root.theme.typography.weightMedium
+            font.features: ({
+                                "tnum": 1
+                            })
             color: root.contentColor
         }
         ShellIcon {
@@ -95,7 +93,10 @@ ShellAction {
             theme: root.theme
             text: root.secondaryLabel
             sizeRole: "caption"
-            monospace: true
+            font.weight: root.theme.typography.weightMedium
+            font.features: ({
+                                "tnum": 1
+                            })
             color: root.contentColor
         }
     }

@@ -362,6 +362,13 @@ ShellRoot {
                     "named secondary icon is not laid out beside the primary icon")
             _assert(cluster.effectiveAccessibleName === "network",
                     "icon-only bar cluster lacks an accessible name")
+            _assert(cluster.implicitHeight === theme.metrics.barHeight,
+                    "bar target misses the screen edge")
+            cluster.busy = true
+            _assert(!cluster.canActivate, "busy action lost its guard")
+            cluster.activateWhenBusy = true
+            _assert(cluster.canActivate, "connection progress blocks its panel")
+            cluster.busy = false
             var clusterClicks = 0
             cluster.clicked.connect(function () {
                 clusterClicks++
@@ -414,6 +421,11 @@ ShellRoot {
             _assert(String(icon.symbolicSource).endsWith("/icons/circle.svg"),
                     "unknown icon did not use the stable fallback glyph")
 
+            _assert(Ui.DeviceIcons.audio("WH-1000XM5", false) === "headphones"
+                    && Ui.DeviceIcons.audio("HDMI", false) === "monitor" && Ui.DeviceIcons.audio(
+                        "AirPods", false) === "earbuds" && Ui.DeviceIcons.audio("Internal", false)
+                    === "speaker" && Ui.DeviceIcons.audio("Headset mic", true) === "microphone",
+                    "device glyph selection")
             var firstWifi = _create(wifiIconComponent, objects)
             var secondWifi = _create(wifiIconComponent, objects)
             var wifiUrl = String(firstWifi.symbolicSource)
@@ -424,6 +436,8 @@ ShellRoot {
                                                                                 + firstWifi._fill
                                                                                 + '"')) !== -1,
                     "icon cache did not tint the catalog glyph with the role color")
+            _assert(decodeURIComponent(tinted).includes('stroke="' + firstWifi._fill + '"'),
+                    "Duet stroke did not take the requested role")
             _assert(Ui.IconCache.store.markupByUrl[wifiUrl] !== undefined && Object.keys(
                         Ui.IconCache.store.markupByUrl).filter(function (url) {
                             return url.endsWith("/icons/wifi.svg")

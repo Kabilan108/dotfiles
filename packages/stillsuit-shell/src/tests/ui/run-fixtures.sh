@@ -46,7 +46,7 @@ fi
 
 rg -F 'Keys.onPressed' "$source_root/ui/ShellAction.qml" >/dev/null
 rg -F 'Keys.onPressed' "$source_root/ui/ShellSlider.qml" >/dev/null
-rg -F 'interactive && enabled && !busy' "$source_root/ui/ShellAction.qml" >/dev/null
+rg -F 'interactive && enabled && (!busy || activateWhenBusy)' "$source_root/ui/ShellAction.qml" >/dev/null
 
 config_id=stillsuit-ui-contract-fixture
 config_dir="$XDG_CONFIG_HOME/quickshell/$config_id"

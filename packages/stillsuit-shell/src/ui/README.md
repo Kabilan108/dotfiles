@@ -18,6 +18,11 @@ icon-and-caption empty treatment used by the media section. The `IconCache`
 singleton backs `ShellIcon`: it reads each glyph once and keeps one tinted
 source per name and color. It is an implementation detail, not plugin API.
 
+`ShellPlate` draws the surface, rim and shadows behind a panel. Its parent
+sizes and positions it. Use `companion` for a second, lighter surface only
+when the panel needs one. `DeviceIcons.audio(name, input)` gives device
+rows a consistent catalog icon.
+
 `ShellPanelHeader` supplies `title`, optional `subtitle`, the divider, and a
 default trailing action slot. Actions remain caller-owned. `ShellScrollArea`
 caps content at `maximumHeight` and adds clipping, bounded scrolling, and a
@@ -61,7 +66,8 @@ component assignment.
 
 `ShellAction` owns activation for `ShellButton`, `ShellToggle`, `ShellRow`, and
 `ShellBarCluster`. Enter, Return, Space, and primary-pointer activation all call
-the same guarded path. Disabled and busy actions do not emit. `accessibleName`
+the same guarded path. Disabled and busy actions do not emit unless an enabled action opts in
+with `activateWhenBusy`, for example to reopen a panel while it connects. `accessibleName`
 is the public naming hook for Quickshell 0.3, which cannot expose the full Qt
 accessibility attached API used by newer runtimes. Labeled controls derive a
 name from their label. Icon-only buttons and bar clusters derive a readable
