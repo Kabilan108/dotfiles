@@ -436,13 +436,14 @@ ShellRoot {
                                                                           outputId: "fixture-output"
                                                                       })
             verify(resourceWidget !== null, "resource widget construction")
-            verify(resourceWidget.cpuLabel === "CPU:", "CPU label contract")
-            verify(resourceWidget.memoryLabel === "MEM:", "memory label contract")
+            verify(resourceWidget.iconName === "cpu" && resourceWidget.label === "50%",
+                   "CPU indicator shows current usage")
             verify(resourceWidget.accessibleName === "CPU 50%, memory 75%",
-                   "resource widget accessible name")
-            verify(String(resourceWidget.cpuColor).toLowerCase() === "#a6e3a1", "normal CPU color")
-            verify(String(resourceWidget.memoryColor).toLowerCase() === "#fab387",
-                   "high memory color")
+                   "resource widget accessible name includes memory")
+            verify(resourceWidget.pressureBand === "normal", "CPU indicator reflects CPU only")
+            resources.cpuPercent = 75
+            verify(String(resourceWidget.contentColor).toLowerCase() === "#fab387",
+                   "high CPU color")
             resourceWidget.destroy()
 
             var cardComponent = Qt.createComponent("plugins/builtin/resources/HostCard.qml",

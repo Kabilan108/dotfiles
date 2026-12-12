@@ -16,6 +16,11 @@ Ui.ShellBarCluster {
     selected: context.panels && context.panels.selectedId === "stillsuit.bluetooth"
               && context.panels.selectedOutputId === outputId
     busy: Boolean(service && service.operation !== "idle")
+    contentColor: !service || !service.available || !service.enabled ? theme.semantic.content.muted :
+                                                                       selected || hovered
+                                                                       || pressed
+                                                                       ? theme.component.bar.clusterActiveText :
+                                                                         theme.component.bar.clusterText
     accessibleName: !service || !service.available ? "Bluetooth unavailable" : !service.enabled
                                                      ? "Bluetooth disabled" :
                                                        service.connectedDevices.length === 1

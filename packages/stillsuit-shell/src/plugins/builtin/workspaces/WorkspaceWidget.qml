@@ -27,19 +27,26 @@ Item {
 
     onActiveWorkspaceChanged: settleRequests()
 
+    readonly property var theme: context.theme
+    readonly property int pillHeight: Math.round(theme.metrics.spaceUnit * 5.25)
+    readonly property int pillMinimumWidth: Math.round(theme.metrics.spaceUnit * 4.75)
+
     implicitWidth: contentRow.implicitWidth
-    implicitHeight: context.theme.metrics.barHeight
+    implicitHeight: theme.metrics.barHeight
 
     RowLayout {
         id: contentRow
 
-        anchors.centerIn: parent
-        spacing: 8
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.left: parent.left
+        height: parent.height
+        spacing: 0
 
         Row {
             id: workspaceStrip
 
-            spacing: 2
+            Layout.fillHeight: true
+            spacing: 0
 
             Repeater {
                 model: ScriptModel {
@@ -47,6 +54,8 @@ Item {
                 }
 
                 Item {
+                    id: cell
+
                     required property var modelData
                     readonly property var workspace: root.workspaceKeys.rows[modelData] || null
                     readonly property bool active: !!workspace && !!root.displayedWorkspace
@@ -54,9 +63,13 @@ Item {
                                                        root.displayedWorkspace.id)
                     readonly property bool urgent: !!workspace && workspace.is_urgent === true
                     readonly property int workspaceNumber: Number(workspace && workspace.idx || 0)
+                    readonly property bool hovered: cellPointer.containsMouse
 
-                    width: 16
-                    height: 18
+                    width: pill.width + 2
+                    height: workspaceStrip.height
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Workspace " + (workspaceNumber > 0 ? workspaceNumber :
+                                                                           "unknown")
 
                     function activate() {
                         if (!active)
@@ -64,30 +77,45 @@ Item {
                     }
 
                     MouseArea {
+                        id: cellPointer
+
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: parent.active ? Qt.ArrowCursor : Qt.PointingHandCursor
                         onClicked: parent.activate()
                     }
 
                     Rectangle {
-                        anchors.fill: parent
-                        radius: root.context.theme.metrics.radiusSmall
-                        color: root.context.theme.component.bar.workspaceActive
-                        opacity: parent.active ? 0.30 : 0
+                        id: pill
+
+                        anchors.centerIn: parent
+                        width: Math.max(root.pillMinimumWidth, number.implicitWidth
+                                        + root.theme.metrics.spaceUnit * 2)
+                        height: root.pillHeight
+                        radius: root.theme.metrics.radiusSmall
+                        readonly property color tint: root.theme.component.bar.workspaceActive
+                        color: cell.active ? Qt.rgba(tint.r, tint.g, tint.b, 0.16) : cell.hovered
+                                             ? root.theme.component.bar.clusterHover : "transparent"
                     }
 
                     Text {
+                        id: number
+
                         anchors.centerIn: parent
                         text: parent.workspaceNumber > 0 ? String(parent.workspaceNumber) : "?"
-                        color: parent.active ? root.context.theme.component.bar.workspaceActive :
-                                               parent.urgent
-                                               ? root.context.theme.semantic.status.danger :
-                                                 root.context.theme.component.bar.workspaceIdle
-                        font.family: root.context.theme.typography.monoFamily
-                        font.pixelSize: root.context.theme.typography.captionSize
+                        color: parent.active ? root.theme.component.bar.workspaceActive :
+                                               parent.urgent ? root.theme.semantic.status.danger :
+                                                               parent.hovered
+                                                               ? root.theme.component.bar.clusterActiveText :
+                                                                 root.theme.component.bar.clusterText
+                        font.family: root.theme.typography.bodyFamily
+                        font.pixelSize: root.theme.typography.captionSize
                         font.weight: parent.active || parent.urgent
-                                     ? root.context.theme.typography.weightBold :
-                                       root.context.theme.typography.weightMedium
+                                     ? root.theme.typography.weightBold :
+                                       root.theme.typography.weightMedium
+                        font.features: ({
+                                            "tnum": 1
+                                        })
                         renderType: Text.NativeRendering
                     }
                 }
@@ -98,15 +126,26 @@ Item {
             id: separator
 
             visible: root.workspaces.length > 0
+            Layout.leftMargin: root.theme.metrics.spaceUnit * 2
             Layout.preferredWidth: 1
-            Layout.preferredHeight: 18
-            color: root.context.theme.component.bar.separator
+            Layout.preferredHeight: root.theme.metrics.spaceUnit * 4
+            Layout.alignment: Qt.AlignVCenter
+            color: root.theme.component.bar.separator
         }
 
         Row {
             id: columnStrip
 
-            spacing: 4
+            Layout.leftMargin: Math.round(root.theme.metrics.spaceUnit * 1.5)
+            Layout.rightMargin: Math.round(root.theme.metrics.spaceUnit * 2.5)
+            Layout.minimumWidth: root.theme.metrics.spaceUnit * 14 - Math.round(
+                                     root.theme.metrics.spaceUnit * 1.5)
+            Layout.alignment: Qt.AlignVCenter
+            spacing: root.theme.metrics.spaceUnit
+
+            Accessible.role: Accessible.Graphic
+            Accessible.name: root.columns > 0 ? "niri column " + root.focusedColumn + " of "
+                                                + root.columns : "No tiled columns"
 
             Repeater {
                 model: root.columns
@@ -115,12 +154,12 @@ Item {
                     required property int index
                     readonly property bool focused: index + 1 === root.focusedColumn
 
-                    width: focused ? 15 : 6
-                    height: 10
-                    radius: 2
-                    color: focused ? root.context.theme.component.bar.workspaceActive :
-                                     root.context.theme.component.bar.workspaceIdle
-                    opacity: focused ? 1 : 0.6
+                    width: focused ? Math.round(root.theme.metrics.spaceUnit * 3.75) : Math.round(
+                                         root.theme.metrics.spaceUnit * 1.5)
+                    height: Math.round(root.theme.metrics.spaceUnit * 2.5)
+                    radius: Math.max(1, root.theme.metrics.spaceUnit / 2)
+                    color: focused ? root.theme.component.bar.workspaceActive :
+                                     root.theme.component.bar.workspaceIdle
                 }
             }
         }

@@ -12,12 +12,15 @@ Ui.ShellBarCluster {
     readonly property bool failing: service.lastError !== "" || !service.available
 
     theme: context.theme
-    iconSource: Qt.resolvedUrl("assets/moberg.svg")
-    label: service.loaded ? String(service.runningCount) : ""
+    iconName: "branch"
+    label: service.loaded && !failing && service.runningCount > 0 ? String(service.runningCount) :
+                                                                    ""
+
+    secondaryIconName: failing ? "warning" : ""
     contentColor: failing ? context.theme.semantic.status.danger : service.runningCount === 0 &&
-                            !selected ? context.theme.semantic.content.muted : selected
-                                        ? context.theme.component.bar.clusterActiveText :
-                                          context.theme.component.bar.clusterText
+                            !selected ? context.theme.semantic.content.muted : selected || hovered
+                                        || pressed ? context.theme.component.bar.clusterActiveText :
+                                                     context.theme.component.bar.clusterText
     tooltipText: !service.available ? "Dev checkouts: status helper not configured" :
                                       service.lastError !== "" ? "Dev checkouts: "
                                                                  + service.lastError :

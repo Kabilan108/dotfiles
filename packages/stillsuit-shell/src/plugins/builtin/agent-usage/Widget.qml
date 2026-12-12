@@ -14,7 +14,7 @@ Ui.ShellBarCluster {
     readonly property bool hasCodex: codexRemaining >= 0
     readonly property bool hasClaude: claudeRemaining >= 0
     readonly property int reportingDefaultCount: (hasCodex ? 1 : 0) + (hasClaude ? 1 : 0)
-    readonly property bool stale: _hasStaleDefault()
+    readonly property bool stale: _stale("codex") || _stale("claude")
 
     theme: context.theme
     readonly property bool collapsed: reportingDefaultCount === 0
@@ -25,8 +25,10 @@ Ui.ShellBarCluster {
     secondaryIconSource: hasCodex && hasClaude ? Qt.resolvedUrl("assets/claude.svg") : ""
     readonly property int codexRemaining: _remaining("codex")
     readonly property int claudeRemaining: _remaining("claude")
-    label: hasCodex ? codexRemaining + "%" : hasClaude ? claudeRemaining + "%" : ""
-    secondaryLabel: hasCodex && hasClaude ? claudeRemaining + "%" : ""
+    readonly property string codexLabel: (_stale("codex") ? "~" : "") + codexRemaining + "%"
+    readonly property string claudeLabel: (_stale("claude") ? "~" : "") + claudeRemaining + "%"
+    label: hasCodex ? codexLabel : hasClaude ? claudeLabel : ""
+    secondaryLabel: hasCodex && hasClaude ? claudeLabel : ""
     selected: context.panels && context.panels.selectedId === "stillsuit.agent-usage"
               && context.panels.selectedOutputId === outputId
     accessibleName: !service || !service.available ? "Agent usage unavailable" :
@@ -50,23 +52,12 @@ Ui.ShellBarCluster {
                 && account.windows && account.windows.length > 0
     }
 
-    function _hasReportingDefault(provider) {
+    function _stale(provider) {
         var accounts = service && service.accounts ? service.accounts : []
-        for (var index = 0; index < accounts.length; index++) {
-            if (_isReportingDefault(accounts[index]) && String(accounts[index].provider || "")
-                    === provider)
-                return true
-        }
-        return false
-    }
-
-    function _hasStaleDefault() {
-        var accounts = service && service.accounts ? service.accounts : []
-        for (var index = 0; index < accounts.length; index++) {
-            if (_isReportingDefault(accounts[index]) && accounts[index].stale === true)
-                return true
-        }
-        return false
+        return accounts.some(function (account) {
+            return _isReportingDefault(account) && account.provider === provider && account.stale
+                    === true && _weeklyUsed(account) >= 0
+        })
     }
 
     function _weeklyUsed(account) {

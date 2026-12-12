@@ -8,20 +8,40 @@ Item {
     required property var service
     required property string outputId
 
-    readonly property string displayText: Qt.formatDateTime(service.now, "MM-dd-yyyy  HH:mm:ss")
+    readonly property string dateText: Qt.formatDateTime(service.now, "ddd, MMM d")
+    readonly property string timeText: Qt.formatDateTime(service.now, "h:mm AP")
+    readonly property string displayText: dateText + " " + timeText
     readonly property string accessibleName: "Clock on " + outputId + ": " + displayText
 
-    implicitWidth: label.implicitWidth + context.theme.metrics.spaceUnit * 4
+    implicitWidth: content.implicitWidth + context.theme.metrics.spaceUnit * 4
     implicitHeight: context.theme.metrics.barHeight
 
-    Ui.ShellText {
-        id: label
+    Row {
+        id: content
 
         anchors.centerIn: parent
-        theme: root.context.theme
-        text: root.displayText
-        role: "secondary"
-        sizeRole: "label"
-        monospace: true
+        spacing: Math.round(root.context.theme.metrics.spaceUnit * 2.5)
+
+        Ui.ShellText {
+            theme: root.context.theme
+            text: root.dateText
+            role: "secondary"
+            sizeRole: "caption"
+            font.weight: root.context.theme.typography.weightMedium
+            font.features: ({
+                                "tnum": 1
+                            })
+        }
+
+        Ui.ShellText {
+            theme: root.context.theme
+            text: root.timeText
+            role: "primary"
+            sizeRole: "caption"
+            font.weight: root.context.theme.typography.weightMedium
+            font.features: ({
+                                "tnum": 1
+                            })
+        }
     }
 }

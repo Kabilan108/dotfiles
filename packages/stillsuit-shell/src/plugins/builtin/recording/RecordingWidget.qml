@@ -59,32 +59,36 @@ Ui.ShellAction {
         }
         return labels[String(meeting.phase || "")] || "Preparing meeting minutes"
     }
-    readonly property color iconColor: failedMeeting && !activeRecording
-                                       ? context.theme.semantic.status.danger : completedMeeting &&
-                                         !activeRecording ? context.theme.semantic.status.success :
-                                                            activeMeeting && !activeRecording
-                                                            ? context.theme.semantic.status.info :
-                                                              paused ? context.theme.semantic.status.warning :
-                                                                       context.theme.semantic.signal.recording
-    readonly property color textColor: failedMeeting && !activeRecording
-                                       ? context.theme.semantic.status.danger : (activeMeeting
-                                                                                 || completedMeeting)
-                                         && !activeRecording
-                                         ? context.theme.semantic.content.secondary : paused
-                                           ? context.theme.semantic.status.warning :
-                                             context.theme.semantic.signal.recording
+    readonly property var theme: context.theme
+    readonly property bool showsMeeting: activeMeeting || completedMeeting || failedMeeting
+    readonly property bool selected: !!context.panels && context.panels.selectedId
+                                     === "stillsuit.recording" && context.panels.selectedOutputId
+                                     === outputId
+    readonly property int horizontalPadding: Math.round(theme.metrics.spaceUnit * 2.5)
+    property string panelSource: "recording"
+    property string pendingClick: ""
+    property string tooltipText: effectiveAccessibleName
+    readonly property color recordingColor: paused ? theme.semantic.status.warning :
+                                                     theme.semantic.signal.recording
+    readonly property color meetingColor: failedMeeting ? theme.semantic.status.danger :
+                                                          completedMeeting
+                                                          ? theme.semantic.status.success :
+                                                            theme.semantic.accent.primary
 
-    visible: activeRecording || activeMeeting || completedMeeting || failedMeeting
     accessibleName: activeRecording ? (paused ? "Recording paused, " : "Recording active, ")
                                       + recording.elapsedText + ", " + microphoneDescription + (
-                                          outputLabel ? ", " + outputLabel : "") : failedMeeting
-                                      ? "Meeting processing failed. Click for details." :
-                                        completedMeeting
-                                        ? "Meeting note ready. Click to copy its path." :
-                                          meetingLabel
+                                          outputLabel ? ", " + outputLabel : "") + (showsMeeting
+                                                                                    ? "; " + meetingDescription :
+                                                                                      "") : showsMeeting
+                                      ? meetingDescription : "Start a recording"
+    readonly property string meetingDescription: failedMeeting
+                                                 ? "Meeting processing failed. Click for details." :
+                                                   completedMeeting
+                                                   ? "Meeting note ready. Click to copy its path." :
+                                                     meetingLabel
     accessibleFallback: "Recording status"
-    implicitWidth: indicatorRow.implicitWidth + 18
-    implicitHeight: Math.max(22, context.theme.metrics.barHeight - 6)
+    implicitWidth: segments.implicitWidth
+    implicitHeight: theme.metrics.barHeight
     onActivated: root.toggleRecording()
 
     function toggleRecording() {
@@ -92,140 +96,332 @@ Ui.ShellAction {
             recording.togglePause()
         else if (completedMeeting && meeting)
             meeting.copyNotePath()
-        else if (activeMeeting || failedMeeting)
-            openPanel()
+        else
+            openPanel(showsMeeting ? "meeting" : "recording")
     }
 
-    function openPanel() {
+    function recordingClicked() {
+        if (activeRecording && recording)
+            recording.togglePause()
+        else
+            openPanel("recording")
+    }
+
+    function meetingClicked() {
+        if (completedMeeting && meeting)
+            meeting.copyNotePath()
+        else
+            openPanel("meeting")
+    }
+
+    function openPanel(source) {
+        panelSource = source === "meeting" ? "meeting" : "recording"
         context.actions.surfaceToggle("stillsuit.recording", JSON.stringify({
                                                                                 outputId: root.outputId
                                                                             }))
     }
 
-    function queueSingleClick() {
+    function queueSingleClick(segment) {
+        pendingClick = segment === "recording" || segment === "meeting" ? segment : ""
         singleClickTimer.restart()
     }
 
-    function handleDoubleClick() {
+    function handleDoubleClick(segment) {
+        if (segment && pendingClick !== segment)
+            return
         singleClickTimer.stop()
-        openPanel()
+        pendingClick = ""
+        openPanel(segment === "meeting" ? "meeting" : "recording")
+    }
+
+    function pressSegment(segment) {
+        root.forceActiveFocus(Qt.MouseFocusReason)
+        if (segment === "recording" && !activeRecording)
+            openPanel("recording")
+        else if (segment === "meeting" && !completedMeeting)
+            openPanel("meeting")
+        else
+            queueSingleClick(segment)
     }
 
     Timer {
         id: singleClickTimer
         interval: 300
-        onTriggered: root.toggleRecording()
-    }
-
-    Rectangle {
-        anchors {
-            fill: parent
-            leftMargin: root.context.theme.metrics.spaceUnit
-        }
-        radius: root.context.theme.metrics.radiusSmall
-        color: clickArea.pressed ? root.context.theme.semantic.surface.pressed :
-                                   clickArea.containsMouse
-                                   ? root.context.theme.component.bar.clusterHover : "transparent"
-        border.width: 0
-    }
-
-    MouseArea {
-        id: clickArea
-        anchors {
-            fill: parent
-            leftMargin: root.context.theme.metrics.spaceUnit
-        }
-        enabled: root.canActivate
-        hoverEnabled: true
-        cursorShape: root.canActivate ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onPressed: root.forceActiveFocus(Qt.MouseFocusReason)
-        onClicked: root.queueSingleClick()
-        onDoubleClicked: function (mouse) {
-            mouse.accepted = true
-            root.handleDoubleClick()
+        onTriggered: {
+            var segment = root.pendingClick
+            root.pendingClick = ""
+            if (segment === "recording")
+                root.recordingClicked()
+            else if (segment === "meeting")
+                root.meetingClicked()
+            else
+                root.toggleRecording()
         }
     }
 
-    RowLayout {
-        id: indicatorRow
-        anchors.centerIn: parent
-        anchors.horizontalCenterOffset: 2
-        spacing: 6
+    Row {
+        id: segments
+
+        height: parent.height
 
         Item {
-            id: recordingDot
-            visible: root.showsRecordingDot
-            readonly property real disc: 2 * Math.max(1, Math.floor((root.context.theme.metrics.iconSmall
-                                                                     - root.context.theme.metrics.spaceUnit
-                                                                     / 2) / 2))
-            readonly property real hole: disc / 2
-            readonly property real haloMin: 1
-            readonly property real haloMax: Math.round(root.context.theme.metrics.spaceUnit * 1.25)
-            readonly property real halo: root.microphoneLive ? haloMin + root.microphoneLevel * (
-                                                                   haloMax - haloMin) : 0
-            readonly property real box: disc + haloMax * 2
-            Layout.preferredWidth: box
-            Layout.preferredHeight: box
+            id: recordingSegment
 
-            Rectangle {
-                width: recordingDot.box
-                height: width
-                radius: width / 2
-                scale: (recordingDot.disc + recordingDot.halo * 2) / recordingDot.box
-                color: root.iconColor
-                opacity: root.microphoneLive ? 0.42 : 0
-                antialiasing: true
+            width: recordingRow.implicitWidth + root.horizontalPadding * 2
+            height: parent.height
 
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: root.reducedMotion ? 0 : root.context.theme.motion.fast
-                    }
+            Ui.ShellBarKey {
+                theme: root.theme
+                pressed: recordingPointer.pressed
+                hovered: recordingPointer.containsMouse
+                selected: root.selected && root.panelSource === "recording"
+            }
+
+            MouseArea {
+                id: recordingPointer
+                anchors.fill: parent
+                enabled: root.canActivate
+                hoverEnabled: true
+                cursorShape: root.canActivate ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.pressSegment("recording")
+                onDoubleClicked: function (mouse) {
+                    mouse.accepted = true
+                    root.handleDoubleClick("recording")
                 }
             }
 
-            Rectangle {
-                x: (recordingDot.box - width) / 2
-                y: x
-                width: recordingDot.disc
-                height: width
-                radius: width / 2
-                color: "transparent"
-                border.width: (recordingDot.disc - recordingDot.hole) / 2
-                border.color: root.iconColor
-                antialiasing: true
+            RowLayout {
+                id: recordingRow
+                anchors.centerIn: parent
+                spacing: Math.round(root.theme.metrics.spaceUnit * 1.75)
+
+                Item {
+                    id: recordingDot
+                    visible: root.showsRecordingDot
+                    readonly property real disc: Math.max(4, Math.round(root.theme.metrics.iconSmall
+                                                                        * 0.42))
+                    readonly property real haloMin: 1
+                    readonly property real haloMax: Math.round(root.theme.metrics.spaceUnit * 1.25)
+                    readonly property real halo: root.microphoneLive ? haloMin
+                                                                       + root.microphoneLevel * (
+                                                                           haloMax - haloMin) : 0
+                    readonly property real box: disc + haloMax * 2
+                    Layout.preferredWidth: box
+                    Layout.preferredHeight: box
+
+                    Rectangle {
+                        width: recordingDot.box
+                        height: width
+                        radius: width / 2
+                        scale: (recordingDot.disc + recordingDot.halo * 2) / recordingDot.box
+                        color: root.recordingColor
+                        opacity: root.microphoneLive ? 0.32 : 0
+                        antialiasing: true
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: root.reducedMotion ? 0 : root.theme.motion.fast
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: (recordingDot.box - width) / 2
+                        y: x
+                        width: recordingDot.disc
+                        height: width
+                        radius: width / 2
+                        color: root.recordingColor
+                        antialiasing: true
+                    }
+                }
+
+                Ui.ShellIcon {
+                    visible: !root.showsRecordingDot
+                    theme: root.theme
+                    name: root.activeRecording ? "pause" : "record"
+                    pixelSize: root.activeRecording ? Math.round(root.theme.metrics.iconSmall
+                                                                 * 0.76) : root.theme.metrics.iconSmall
+                    color: root.activeRecording ? root.recordingColor : root.selected
+                                                  || recordingPointer.containsMouse
+                                                  || recordingPointer.pressed
+                                                  ? root.theme.component.bar.clusterActiveText :
+                                                    root.theme.component.bar.clusterText
+                }
+
+                Ui.ShellText {
+                    visible: root.activeRecording
+                    theme: root.theme
+                    text: root.activeRecording ? root.recording.elapsedText : ""
+                    sizeRole: "caption"
+                    color: root.recordingColor
+                    font.weight: root.theme.typography.weightMedium
+                    font.features: ({
+                                        "tnum": 1
+                                    })
+                }
+
+                Ui.ShellText {
+                    id: outputName
+                    visible: root.activeRecording && root.outputLabel !== ""
+                    Layout.preferredWidth: Math.min(implicitWidth, root.theme.metrics.spaceUnit
+                                                    * 40)
+                    theme: root.theme
+                    text: root.outputLabel
+                    sizeRole: "caption"
+                    role: "muted"
+                    elide: Text.ElideRight
+                }
             }
         }
 
-        Ui.ShellIcon {
-            visible: !root.showsRecordingDot
-            theme: root.context.theme
-            name: root.indicatorIconName
-            pixelSize: Math.max(1, root.context.theme.metrics.iconSmall
-                                - root.context.theme.metrics.spaceUnit / 2)
-            color: root.iconColor
-        }
+        Item {
+            id: meetingSegment
 
-        Ui.ShellText {
-            theme: root.context.theme
-            text: root.activeRecording ? root.recording.elapsedText : root.failedMeeting
-                                         ? "Meeting failed" : root.completedMeeting
-                                           ? "Meeting note ready" : root.meetingLabel
-            monospace: root.activeRecording
-            sizeRole: "caption"
-            color: root.textColor
-            font.weight: root.context.theme.typography.weightBold
-        }
+            visible: root.showsMeeting
+            width: visible ? meetingRow.implicitWidth + root.horizontalPadding * 2 : 0
+            height: parent.height
 
-        Ui.ShellText {
-            id: outputName
-            visible: root.activeRecording && root.outputLabel !== ""
-            Layout.preferredWidth: Math.min(implicitWidth, root.context.theme.metrics.spaceUnit
-                                            * 40)
-            theme: root.context.theme
-            text: root.outputLabel
-            sizeRole: "caption"
-            role: "muted"
-            elide: Text.ElideRight
+            Ui.ShellBarKey {
+                theme: root.theme
+                pressed: meetingPointer.pressed
+                hovered: meetingPointer.containsMouse
+                selected: root.selected && root.panelSource === "meeting"
+            }
+
+            MouseArea {
+                id: meetingPointer
+                anchors.fill: parent
+                enabled: root.canActivate
+                hoverEnabled: true
+                cursorShape: root.canActivate ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.pressSegment("meeting")
+                onDoubleClicked: function (mouse) {
+                    mouse.accepted = true
+                    root.handleDoubleClick("meeting")
+                }
+            }
+
+            RowLayout {
+                id: meetingRow
+                anchors.centerIn: parent
+                spacing: Math.round(root.theme.metrics.spaceUnit * 1.75)
+
+                MeetingSweep {
+                    visible: root.activeMeeting && !root.completedMeeting && !root.failedMeeting
+                    theme: root.theme
+                    color: root.meetingColor
+                    reducedMotion: root.reducedMotion
+                }
+
+                Ui.ShellIcon {
+                    visible: root.completedMeeting || root.failedMeeting
+                    theme: root.theme
+                    name: root.failedMeeting ? "warning" : "check"
+                    pixelSize: Math.round(root.theme.metrics.iconSmall * 0.88)
+                    color: root.meetingColor
+                }
+
+                Ui.ShellText {
+                    theme: root.theme
+                    text: root.failedMeeting ? "Meeting failed" : root.completedMeeting
+                                               ? "Meeting note ready" : root.meetingLabel
+                    sizeRole: "caption"
+                    color: root.failedMeeting ? root.theme.semantic.status.danger :
+                                                root.completedMeeting
+                                                ? root.theme.semantic.status.success :
+                                                  root.selected || meetingPointer.containsMouse
+                                                  || meetingPointer.pressed
+                                                  ? root.theme.component.bar.clusterActiveText :
+                                                    root.theme.component.bar.clusterText
+                    font.weight: root.theme.typography.weightMedium
+                }
+            }
+        }
+    }
+
+    component MeetingSweep: Row {
+        id: sweep
+
+        required property var theme
+        property color color: theme.semantic.accent.primary
+        property bool reducedMotion: false
+        readonly property int barWidth: Math.max(2, Math.round(theme.metrics.spaceUnit * 0.75))
+        readonly property int barHeight: theme.metrics.spaceUnit
+        readonly property int period: theme.motion.slow * 7
+
+        spacing: barWidth
+        height: Math.round(theme.metrics.spaceUnit * 3.75)
+
+        Repeater {
+            model: 5
+
+            Rectangle {
+                id: bar
+
+                required property int index
+
+                anchors.verticalCenter: parent.verticalCenter
+                width: sweep.barWidth
+                height: sweep.barHeight
+                radius: width / 2
+                color: sweep.color
+                opacity: sweep.reducedMotion ? 0.7 : 0.42
+                transform: Scale {
+                    id: stretch
+
+                    origin.y: bar.height / 2
+                    yScale: sweep.reducedMotion ? 1 : 0.8
+                }
+
+                SequentialAnimation {
+                    running: !sweep.reducedMotion && sweep.visible
+                    loops: Animation.Infinite
+
+                    PauseAnimation {
+                        duration: Math.round(sweep.period * 0.16 * bar.index)
+                    }
+                    SequentialAnimation {
+                        loops: Animation.Infinite
+
+                        PauseAnimation {
+                            duration: Math.round(sweep.period * 0.18)
+                        }
+                        ParallelAnimation {
+                            NumberAnimation {
+                                target: stretch
+                                property: "yScale"
+                                to: 2.4
+                                duration: Math.round(sweep.period * 0.36)
+                                easing.type: Easing.InOutSine
+                            }
+                            NumberAnimation {
+                                target: bar
+                                property: "opacity"
+                                to: 1
+                                duration: Math.round(sweep.period * 0.36)
+                                easing.type: Easing.InOutSine
+                            }
+                        }
+                        ParallelAnimation {
+                            NumberAnimation {
+                                target: stretch
+                                property: "yScale"
+                                to: 0.8
+                                duration: Math.round(sweep.period * 0.46)
+                                easing.type: Easing.InOutSine
+                            }
+                            NumberAnimation {
+                                target: bar
+                                property: "opacity"
+                                to: 0.42
+                                duration: Math.round(sweep.period * 0.46)
+                                easing.type: Easing.InOutSine
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

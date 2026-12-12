@@ -64,20 +64,6 @@ rg -F 'statFile.reload()' \
   "$source_root/plugins/builtin/resources/ResourceService.qml" >/dev/null
 rg -F 'memoryFile.reload()' \
   "$source_root/plugins/builtin/resources/ResourceService.qml" >/dev/null
-if rg -n 'ShellIcon|IconName' \
-    "$source_root/plugins/builtin/resources/ResourceWidget.qml"; then
-  printf 'resource widget contains an icon\n' >&2
-  exit 1
-fi
-rg -F 'text: root.cpuLabel' \
-  "$source_root/plugins/builtin/resources/ResourceWidget.qml" >/dev/null
-rg -F 'text: root.memoryLabel' \
-  "$source_root/plugins/builtin/resources/ResourceWidget.qml" >/dev/null
-if rg -n 'text: "(CPU|MEM):"' \
-    "$source_root/plugins/builtin/resources/ResourceWidget.qml"; then
-  printf 'resource widget bypasses its label contract\n' >&2
-  exit 1
-fi
 rg -F 'readonly property var detailHelperArgv: ["upower", "--dump"]' \
   "$source_root/services/BatteryService.qml" >/dev/null
 if rg -n 'repeat: true|powerprofilesctl", "(get|set)' \

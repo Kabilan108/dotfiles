@@ -37,7 +37,8 @@ export XDG_RUNTIME_DIR="$tmp_dir/runtime"
 export STILLSUIT_FIXTURE_STAT="$tmp_dir/stat"
 export STILLSUIT_FIXTURE_MEMINFO="$tmp_dir/meminfo"
 export QT_QPA_PLATFORM=wayland
-unset DBUS_SESSION_BUS_ADDRESS
+unset DISPLAY
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$tmp_dir/no-session-bus"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME/stillsuit-fixtures/d4" "$XDG_DATA_HOME" \
     "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
@@ -48,8 +49,7 @@ if [[ -z $sway_bin ]]; then
     sway_bin="$sway_store/bin/sway"
 fi
 printf '%s\n' 'output * resolution 1280x720' > "$tmp_dir/sway.conf"
-DBUS_SESSION_BUS_ADDRESS="unix:path=$tmp_dir/no-session-bus" \
-    WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
     "$sway_bin" -c "$tmp_dir/sway.conf" >"$tmp_dir/sway.log" 2>&1 &
 sway_pid=$!
 wayland_socket=""
@@ -129,7 +129,7 @@ workspace_click=$(ipc workspaceClick)
 jq -e '
   .ids == [2, 3] and .active == [true, false]
   and .pointerCursors == [false, true]
-  and .afterActive == [] and .calls == [3]
+  and .afterActive == [] and .calls == [3] and .requested == 3
 ' >/dev/null <<<"$workspace_click"
 first_resources=$(ipc resourceSnapshot)
 jq -e '.cpuPercent == 0 and .memoryPercent == 40' >/dev/null <<<"$first_resources"
@@ -143,7 +143,8 @@ jq -e '
   and .pauseCalls == 1
   and .routes == [
     {action: "toggle", pluginId: "stillsuit.recording", outputId: .outputIds[0]},
-    {action: "toggle", pluginId: "stillsuit.recording", outputId: .outputIds[1]}
+    {action: "toggle", pluginId: "stillsuit.recording", outputId: .outputIds[1]},
+    {action: "toggle", pluginId: "stillsuit.recording", outputId: .outputIds[0]}
   ]
 ' >/dev/null <<<"$routes"
 workflow=$(ipc workflowState)

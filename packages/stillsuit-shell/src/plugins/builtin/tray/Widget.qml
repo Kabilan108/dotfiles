@@ -15,8 +15,9 @@ Item {
                                       === "stillsuit.tray" && context.panels.selectedOutputId
                                       === outputId
     readonly property bool selected: panelOpen
-    readonly property int slotExtent: Math.max(22, theme.metrics.barHeight - 6)
     readonly property int iconExtent: theme.metrics.iconSmall
+    readonly property int slotExtent: iconExtent + Math.round(theme.metrics.spaceUnit * 2.5) * 2
+    property string menuItemId: ""
     property string hoveredTooltip: ""
     readonly property string tooltipText: hoveredTooltip
     readonly property string accessibleName: items.length === 0 ? "System tray, empty" :
@@ -28,6 +29,7 @@ Item {
     implicitHeight: theme.metrics.barHeight
 
     function openMenu(item) {
+        menuItemId = String(item.id || "")
         context.actions.surfaceOpen("stillsuit.tray", JSON.stringify({
                                                                          outputId: root.outputId,
                                                                          itemId: String(item.id
@@ -45,7 +47,7 @@ Item {
 
     Row {
         id: iconRow
-        anchors.verticalCenter: parent.verticalCenter
+        height: parent.height
         spacing: 0
 
         Repeater {
@@ -60,17 +62,19 @@ Item {
                 readonly property string iconSource: String(modelData.icon || "")
                 readonly property bool attention: root.service.statusOf(modelData) === "attention"
                 readonly property bool hovered: pointer.containsMouse
+                readonly property bool menuOpen: root.panelOpen && root.menuItemId !== ""
+                                                 && root.menuItemId === String(modelData.id || "")
 
                 width: root.slotExtent
-                height: root.slotExtent
+                height: iconRow.height
                 Accessible.role: Accessible.Button
                 Accessible.name: root.service.tooltipFor(modelData)
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: root.theme.metrics.radiusSmall
-                    color: pointer.pressed ? root.theme.semantic.surface.pressed : entry.hovered
-                                             ? root.theme.component.bar.clusterHover : "transparent"
+                Ui.ShellBarKey {
+                    theme: root.theme
+                    pressed: pointer.pressed
+                    hovered: entry.hovered
+                    selected: entry.menuOpen
                 }
 
                 Image {
@@ -100,11 +104,8 @@ Item {
                     width: root.theme.metrics.spaceUnit + 1
                     height: width
                     radius: width / 2
-                    anchors {
-                        top: parent.top
-                        right: parent.right
-                        margins: 3
-                    }
+                    x: Math.round(parent.width / 2 + root.iconExtent / 2 - width / 2)
+                    y: Math.round(parent.height / 2 - root.iconExtent / 2 - height / 4)
                     color: root.theme.semantic.status.warning
                 }
 

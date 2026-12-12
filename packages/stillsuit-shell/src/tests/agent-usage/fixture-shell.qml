@@ -244,8 +244,8 @@ ShellRoot {
                 ]
             }
             fakeModel.accounts = [accounts[0], staleClaude]
-            verify(widget.hasClaude && widget.secondaryLabel === "75%",
-                   "stale Claude data keeps its bar percentage")
+            verify(widget.hasClaude && widget.secondaryLabel === "~75%" && !widget.label.startsWith(
+                       "~"), "stale Claude data keeps its bar percentage")
             verify(widget.stale && widget.accessibleName.indexOf("(stale)") > 0,
                    "stale bar data is announced")
             verify(usage.statusRole(staleClaude) === "warning", "stale status role")

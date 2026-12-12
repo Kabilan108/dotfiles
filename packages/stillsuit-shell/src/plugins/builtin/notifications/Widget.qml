@@ -12,9 +12,11 @@ Ui.ShellBarCluster {
     readonly property int heldCount: service ? service.heldCount : 0
 
     theme: context.theme
+    dividerAfter: true
     iconName: quiet ? "notifications-off" : "notifications"
     label: service ? service.heldBadgeText : ""
-    contentColor: quiet ? theme.semantic.status.warning : theme.component.bar.clusterText
+    contentColor: quiet ? theme.semantic.status.warning : hovered || pressed ? theme.component.bar.clusterActiveText :
+                                                                               theme.component.bar.clusterText
     accessibleName: !quiet ? "Notifications on. Activate to turn on quiet mode" : heldCount === 0
                              ? "Quiet mode on. Activate to turn it off" : "Quiet mode on, " + String(
                                    heldCount) + " held. Activate to turn it off and show them"

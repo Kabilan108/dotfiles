@@ -10,6 +10,6 @@ QtObject {
 
     property SystemClock systemClock: SystemClock {
         id: systemClock
-        precision: SystemClock.Seconds
+        precision: SystemClock.Minutes
     }
 }

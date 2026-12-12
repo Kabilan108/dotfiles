@@ -78,7 +78,9 @@ def _check_manifest_schema() -> None:
         "bluetooth": ("right", 20),
         "agent-usage": ("right", 0),
         "resources": ("right", 5),
-        "notifications": ("right", 40),
+        "dictation": ("right", 6),
+        "tray": ("right", 7),
+        "notifications": ("right", 8),
         "audio": ("right", 50),
         "battery": ("right", 60),
     }

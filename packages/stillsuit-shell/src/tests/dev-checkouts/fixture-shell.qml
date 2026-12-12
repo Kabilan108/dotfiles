@@ -117,7 +117,7 @@ ShellRoot {
                                     outputId: "fixture-output"
                                 })
             verify(widget.label === "1", "chip shows running count")
-            verify(String(widget.iconSource).endsWith("/assets/moberg.svg"), "chip brand mark")
+            verify(widget.iconName === "branch", "checkout branch icon")
             var panel = create("plugins/dev-checkouts/Panel.qml", {
                                    context: fakeContext,
                                    service: service,

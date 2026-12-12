@@ -1,27 +1,36 @@
 import QtQuick
 import Stillsuit.Ui as Ui
 
-Item {
+Ui.ShellBarCluster {
     id: root
 
     required property var context
     required property var service
     required property string outputId
 
-    readonly property string accessibleName: "CPU " + _percent(service ? service.cpuPercent : null)
-                                             + ", memory " + _percent(service
-                                                                      ? service.memoryPercent :
-                                                                        null)
     readonly property string panelId: "stillsuit.resources"
-    readonly property bool selected: context.panels && context.panels.selectedId === panelId
-                                     && context.panels.selectedOutputId === outputId
-    property string tooltipText: ""
-    readonly property string cpuLabel: "CPU:"
-    readonly property string memoryLabel: "MEM:"
-    readonly property color cpuColor: _usageColor(service ? service.cpuPercent : null)
-    readonly property color memoryColor: _usageColor(service ? service.memoryPercent : null)
-    implicitWidth: Math.max(24, metrics.implicitWidth + 14)
-    implicitHeight: Math.max(22, context.theme.metrics.barHeight - 6)
+    readonly property string pressureBand: service && typeof service.usageBand === "function"
+                                           ? String(service.usageBand(service.cpuPercent) || "") :
+                                             ""
+
+    theme: context.theme
+    dividerAfter: true
+    iconName: "cpu"
+    label: _percent(service ? service.cpuPercent : null)
+    contentColor: pressureBand !== "" && pressureBand !== "normal"
+                  && context.theme.semantic.intensity[pressureBand] !== undefined
+                  ? context.theme.semantic.intensity[pressureBand] : selected || hovered || pressed
+                    ? context.theme.component.bar.clusterActiveText :
+                      context.theme.component.bar.clusterText
+    tooltipText: ""
+    accessibleName: "CPU " + _percent(service ? service.cpuPercent : null) + ", memory " + _percent(service
+                                                                                                    ? service.memoryPercent :
+                                                                                                      null)
+    selected: context.panels && context.panels.selectedId === panelId
+              && context.panels.selectedOutputId === outputId
+    onClicked: context.actions.surfaceToggle(panelId, JSON.stringify({
+                                                                         outputId: root.outputId
+                                                                     }))
 
     HoverHandler {
         onHoveredChanged: {
@@ -42,71 +51,9 @@ Item {
         showing: root.service && root.service.tooltipOutputId === root.outputId && !root.selected
     }
 
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.context.actions.surfaceToggle(root.panelId, JSON.stringify({
-                                                                                       outputId: root.outputId
-                                                                                   }))
-    }
-
-    Row {
-        id: metrics
-
-        anchors.centerIn: parent
-        spacing: root.context.theme.metrics.spaceUnit * 3
-
-        Row {
-            spacing: root.context.theme.metrics.spaceUnit / 2
-
-            Ui.ShellText {
-                theme: root.context.theme
-                text: root.cpuLabel
-                sizeRole: "caption"
-                monospace: true
-                role: "secondary"
-            }
-
-            Ui.ShellText {
-                theme: root.context.theme
-                text: root._percent(root.service ? root.service.cpuPercent : null)
-                sizeRole: "caption"
-                monospace: true
-                color: root.cpuColor
-            }
-        }
-
-        Row {
-            spacing: root.context.theme.metrics.spaceUnit / 2
-
-            Ui.ShellText {
-                theme: root.context.theme
-                text: root.memoryLabel
-                sizeRole: "caption"
-                monospace: true
-                role: "secondary"
-            }
-
-            Ui.ShellText {
-                theme: root.context.theme
-                text: root._percent(root.service ? root.service.memoryPercent : null)
-                sizeRole: "caption"
-                monospace: true
-                color: root.memoryColor
-            }
-        }
-    }
-
     function _percent(value) {
         if (value === undefined || value === null || value === "")
             return "--"
         return Math.round(Number(value)) + "%"
-    }
-
-    function _usageColor(value) {
-        var band = service ? service.usageBand(value) : ""
-        var colors = context.theme.semantic.intensity
-        return band !== "" && colors && colors[band] !== undefined ? colors[band] :
-                                                                     context.theme.semantic.content.secondary
     }
 }
