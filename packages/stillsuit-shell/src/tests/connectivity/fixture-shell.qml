@@ -232,6 +232,24 @@ ShellRoot {
         context: root.fakeContext
         model: root.fakeNetwork
     }
+    property var crowdedRadio: QtObject {
+        property int type: DeviceType.Wifi
+        property bool scannerEnabled: false
+        onScannerEnabledChanged: {
+            const rows = radioProbe.snapshot.networks.slice()
+            for (let i = 0; i < 32; ++i) {
+                if (scannerEnabled)
+                    rows.push({
+                                  name: "Fixture " + i
+                              })
+                else
+                    rows.pop()
+                radioProbe.snapshot = {
+                    networks: rows.slice()
+                }
+            }
+        }
+    }
     property Component networkServiceComponent: Component {
         Services.NetworkService {
             context: root.fakeContext
@@ -545,7 +563,7 @@ ShellRoot {
         var nearbyScroll = scrollAreas[0]
         var scrollingItems = descendants(nearbyScroll)
         var fixedItems = items.filter(function (item) {
-            return item.caption === "Tailscale" || item.caption === "VPN" || item.label
+            return item.caption === "Tailscale" || item.caption === "VPN" || item.accessibleName
                     === "Airplane mode" || item.text === "Nearby networks"
         })
         expect(fixedItems.length >= 4, "fixed network sections were not instantiated")
@@ -559,6 +577,24 @@ ShellRoot {
                    "scrolling nearby networks moved a fixed section")
         }
         nearbyScroll.contentY = 0
+        const initialRows = fakeNetwork.networks
+        const denseRows = []
+        for (let i = 0; i < 64; ++i)
+            denseRows.push(Object.assign({}, openNetwork, {
+                                             id: "guest-" + i,
+                                             name: "Guest " + i
+                                         }))
+        fakeNetwork.networks = denseRows
+        nearbyScroll.forceLayout()
+        expect(nearbyScroll.count === 64 && nearbyScroll.itemAtIndex(63) === null,
+               "nearby networks constructed rows beyond the viewport")
+        nearbyScroll.positionViewAtEnd()
+        nearbyScroll.forceLayout()
+        expect(nearbyScroll.itemAtIndex(63) && nearbyScroll.itemAtIndex(63).label === "Guest 63",
+               "the end of the nearby list was not reachable")
+        fakeNetwork.networks = initialRows
+        nearbyScroll.positionViewAtBeginning()
+        nearbyScroll.forceLayout()
 
         expect(network.tailnetName === "fixture.ts.net" && network.tailnetFromDnsName(
                    "host.tail-net.ts.net.") === "tail-net.ts.net" && network.tailnetFromDnsName(
@@ -606,13 +642,16 @@ ShellRoot {
                     !== -1
         }).length === 0, "Tailscale service URLs or addresses are visible")
 
-        panel.detailsOpen = true
-        expect(panel.detailRows().some(function (row) {
-            return row.value === "192.0.2.10/24"
-        }) && panel.detailRows().some(function (row) {
-            return row.value === "enp4s0"
-        }), "wired connection details are missing")
-        panel.detailsOpen = false
+        expect(!panel.hasDetails && panel.detailRows().length === 0 && !items.some(function (item) {
+            return item.visible && item.accessibleName === "Show connection details"
+        }), "Ethernet should not offer a technical details drawer")
+        expect(items.some(function (item) {
+            return item.iconName === "airplane" && item.label === "" && item.accessibleName
+                    === "Airplane mode"
+        }) && items.some(function (item) {
+            return item.iconName === "settings" && item.label === "" && item.accessibleName
+                    === "Open network settings"
+        }), "network footer actions need named, icon-only controls")
 
         panel.chooseNetwork(personalNetwork)
         var passwordInputs = descendants(panel).filter(function (item) {
@@ -684,8 +723,12 @@ ShellRoot {
                        return row.name !== "Home"
                    }) && panel.tailscaleState === "connected",
                "a connected Wi-Fi network did not lead the network panel")
+        expect(panel.hasDetails && panel.detailRows().length > 0,
+               "Wi-Fi lost its connection details")
+        panel.detailsOpen = true
         savedNetwork.connected = false
         refreshNetworks()
+        expect(!panel.detailsOpen, "stale Wi-Fi details stayed open after disconnect")
         expect(panel.heroState === "searching" && panel.heroTitle() === "Not connected"
                && panel.tailscaleState === "offline",
                "Wi-Fi on without a connection did not show the searching state")
@@ -781,6 +824,18 @@ ShellRoot {
                                             scanSnapshot).networks.length === 0,
                        "helper rows leaked into the list with the Wi-Fi radio off")
 
+                let published = 0
+                const countSnapshot = function () {
+                    ++published
+                }
+                radioProbe.effectiveSnapshotChanged.connect(countSnapshot)
+                radioProbe.applyScanner([root.crowdedRadio], true)
+                root.expect(published === 1 && radioProbe.effectiveSnapshot.networks.length === 32,
+                            "enabling a scanner must publish one complete snapshot")
+                radioProbe.applyScanner([root.crowdedRadio], false)
+                root.expect(published === 2 && radioProbe.effectiveSnapshot.networks.length === 0,
+                            "disabling a scanner must publish one complete snapshot")
+                radioProbe.effectiveSnapshotChanged.disconnect(countSnapshot)
                 network.applyScanner([liveWired, liveWifiKnownOnly], true)
                 expect(liveWifiKnownOnly.scannerEnabled,
                        "the Wi-Fi scanner was not enabled for the open panel")
@@ -908,13 +963,13 @@ ShellRoot {
                                                           outputId: "fixture-output"
                                                       })
                 panel.visible = true
-                expect(panel && panel.nearbyRows.length === 0 && panel.wiredRows.length === 0
-                       && panel.allowlistedVpns.length === 0 && panel.activeReadOnlyVpns.length
-                       === 0, "a closed network panel must not derive network rows")
+                expect(panel && panel.nearbyRows.length === 0 && panel.allowlistedVpns.length === 0
+                       && panel.activeReadOnlyVpns.length === 0,
+                       "a closed network panel must not derive network rows")
                 panel.open("{}")
-                expect(panel.nearbyRows.length === 4 && panel.wiredRows.length === 1
-                       && panel.allowlistedVpns.length === 1 && panel.activeReadOnlyVpns.length
-                       === 1, "an opened network panel did not derive its rows")
+                expect(panel.nearbyRows.length === 4 && panel.allowlistedVpns.length === 1
+                       && panel.activeReadOnlyVpns.length === 1,
+                       "an opened network panel did not derive its rows")
                 expect(panel.heroState === "wired" && panel.heroTitle() === "Ethernet"
                        && panel.companionState === "list",
                        "wired connection did not lead the network panel")

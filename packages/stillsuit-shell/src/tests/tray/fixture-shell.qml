@@ -29,6 +29,16 @@ ShellRoot {
         return result
     }
 
+    function trayDividers() {
+        var result = []
+        for (var index = 0; index < widget.children.length; index++) {
+            var name = String(widget.children[index].objectName || "")
+            if (name === "stillsuit-tray-leading-divider" || name === "stillsuit-tray-trailing-divider")
+                result.push(widget.children[index])
+        }
+        return result
+    }
+
     function makeItem(spec) {
         return itemComponent.createObject(root, spec)
     }
@@ -137,8 +147,23 @@ ShellRoot {
             root.check(service.itemById("passive") === null, "itemById skips hidden items")
 
             root.check(widget.collapsed === false, "widget shows with items")
-            root.check(widget.implicitWidth > 0 && widget.implicitWidth === widget.slotExtent * 4,
-                "widget width is one slot per visible item: " + widget.implicitWidth)
+            root.check(widget.implicitWidth > 0
+                && widget.implicitWidth === widget.slotExtent * 4 + widget.edgeInset * 2,
+                "widget width is one slot per visible item plus the edge insets: " + widget.implicitWidth)
+            var standardPadding = Math.round(widget.theme.metrics.spaceUnit * 2.5)
+            root.check(widget.slotExtent - widget.iconExtent < standardPadding,
+                "tray icons sit closer together than standard keys: " + widget.slotExtent)
+            root.check(widget.edgeInset + widget.slotPadding === standardPadding,
+                "outer tray edges keep the standard key padding")
+            var entries = root.trayDelegates()
+            var entryWidths = entries.map(function(entry) { return entry.width })
+            var entryTotal = entryWidths.reduce(function(sum, width) { return sum + width }, 0)
+            root.check(entries.length === 4 && entryTotal === widget.implicitWidth
+                && entryWidths[0] === widget.edgeInset + widget.slotExtent
+                && entryWidths[1] === widget.slotExtent
+                && entryWidths[3] === widget.slotExtent + widget.edgeInset,
+                "edge entries take the outer insets so every point is a hit target: " + JSON.stringify(entryWidths))
+            root.check(root.trayDividers().length === 2, "tray draws its own leading and trailing dividers")
             root.check(widget.accessibleName === "System tray, 4 items", "accessible name counts")
 
             root.check(service.appKey(root.slack) === "slack", "app key strips the status-icon suffix: " + service.appKey(root.slack))
@@ -219,6 +244,12 @@ ShellRoot {
                     })
                     && delegatesAfter.every(function(delegate) { return delegate.modelData !== root.telegram }),
                 "hiding one tray item rebuilt or reassigned the remaining icons")
+            var widthsAfter = delegatesAfter.slice().sort(function(left, right) { return left.index - right.index })
+                .map(function(delegate) { return delegate.width })
+            root.check(widthsAfter.length === 3 && widthsAfter[0] === widget.edgeInset + widget.slotExtent
+                && widthsAfter[1] === widget.slotExtent && widthsAfter[2] === widget.slotExtent + widget.edgeInset
+                && widget.implicitWidth === widget.slotExtent * 3 + widget.edgeInset * 2,
+                "edge insets follow the first and last remaining icons: " + JSON.stringify(widthsAfter))
             root.telegram.status = "active"
             var delegatesRestored = root.trayDelegates()
             root.check(service.count === 4 && delegatesRestored.length === 4

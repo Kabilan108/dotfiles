@@ -41,10 +41,13 @@ let
       };
       palette = { inherit neutral chromatic; };
       typography = mocha.typography // {
-        bodyFamily = "Inter";
+        bodyFamily = "Inter Variable";
+        letterSpacing = -0.15;
+        headingLetterSpacing = -0.32;
+        weightRegular = 445;
         captionSize = 12;
         headingSize = 16;
-        weightBold = 600;
+        weightBold = 570;
       };
       metrics = mocha.metrics // {
         barHeight = 36;

@@ -11,7 +11,6 @@ Ui.ShellAction {
     property color iconColor: theme.semantic.content.primary
     property bool silent: false
     property bool lit: false
-    property string badge: ""
 
     signal clicked
 
@@ -36,8 +35,6 @@ Ui.ShellAction {
     }
 
     Ui.ShellIcon {
-        id: glyph
-
         anchors.centerIn: parent
         theme: control.theme
         name: control.iconName
@@ -45,20 +42,5 @@ Ui.ShellAction {
         color: !control.enabled ? control.theme.semantic.content.disabled : control.silent
                                   ? control.theme.semantic.status.danger : control.lit
                                     ? control.theme.semantic.accent.primary : control.iconColor
-    }
-
-    Ui.ShellText {
-        visible: control.badge !== ""
-        anchors {
-            left: glyph.right
-            bottom: glyph.bottom
-            leftMargin: -control.theme.metrics.spaceUnit
-            bottomMargin: -control.theme.metrics.spaceUnit
-        }
-        theme: control.theme
-        text: control.badge
-        sizeRole: "caption"
-        color: glyph.color
-        font.weight: control.theme.typography.weightBold
     }
 }

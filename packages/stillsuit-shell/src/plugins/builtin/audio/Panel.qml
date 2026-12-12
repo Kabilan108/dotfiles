@@ -138,7 +138,6 @@ Item {
                                                          ? String(root.activeOutput.description) :
                                                            root.service.outputName
                                 sizeRole: "heading"
-                                font.weight: Sound.strongWeight(root.theme.typography)
                                 elide: Text.ElideRight
                             }
 
@@ -245,16 +244,17 @@ Item {
                             objectName: "audio-microphone-choice"
                             readonly property bool open: root.drawer === "input"
 
-                            implicitWidth: micChoiceRow.implicitWidth
-                                           + root.theme.metrics.spaceUnit * 2
                             Layout.fillWidth: true
-                            Layout.maximumWidth: implicitWidth
+                            Layout.rightMargin: -root.theme.metrics.spaceUnit
                             Layout.preferredHeight: root.theme.metrics.spaceUnit * 7 + 2
                             interactive: root.micReady
                             accessibleName: root.micReady ? "Microphone level, " + micLabel.text :
                                                             micLabel.text
                             Accessible.role: Accessible.Button
                             Accessible.name: effectiveAccessibleName
+                            Accessible.description: !root.micReady ? "" : root.service.inputMuted
+                                                                     ? "Muted" : Sound.percent(
+                                                                           root.service.inputVolume)
                             onActivated: root.toggleDrawer("input")
 
                             Rectangle {
@@ -266,8 +266,6 @@ Item {
                             }
 
                             RowLayout {
-                                id: micChoiceRow
-
                                 anchors {
                                     left: parent.left
                                     right: parent.right
@@ -288,7 +286,47 @@ Item {
                                                            root.theme.semantic.content.disabled
                                 }
 
+                                Row {
+                                    id: micMeter
+
+                                    objectName: "audio-microphone-meter"
+                                    readonly property int lit: Math.round(Sound.clampUnit(
+                                                                              root.service
+                                                                              ? root.service.inputVolume :
+                                                                                0) * 15)
+
+                                    visible: root.micReady && !root.service.inputMuted
+                                    spacing: root.theme.metrics.spaceUnit / 2 + 0.5
+
+                                    Repeater {
+                                        model: 15
+
+                                        Rectangle {
+                                            required property int index
+
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: root.theme.metrics.spaceUnit - 0.5
+                                            height: width
+                                            radius: width / 2
+                                            color: index < micMeter.lit
+                                                   ? root.theme.semantic.content.primary :
+                                                     root.theme.semantic.outline.default
+                                        }
+                                    }
+                                }
+
+                                Ui.ShellText {
+                                    objectName: "audio-microphone-reading"
+                                    visible: root.micReady && root.service.inputMuted
+                                    theme: root.theme
+                                    text: "Muted"
+                                    sizeRole: "caption"
+                                    font.weight: root.theme.typography.weightMedium
+                                    color: root.theme.semantic.status.danger
+                                }
+
                                 Ui.ShellIcon {
+                                    objectName: "audio-microphone-caret"
                                     visible: micChoice.interactive
                                     theme: root.theme
                                     name: micChoice.open ? "chevron-up" : "chevron-down"
@@ -296,47 +334,6 @@ Item {
                                     color: root.theme.semantic.content.muted
                                 }
                             }
-                        }
-
-                        Item {
-                            Layout.fillWidth: true
-                        }
-
-                        Row {
-                            id: micMeter
-
-                            objectName: "audio-microphone-meter"
-                            readonly property int lit: Math.round(Sound.clampUnit(root.service
-                                                                                  ? root.service.inputVolume :
-                                                                                    0) * 15)
-
-                            visible: root.micReady && !root.service.inputMuted
-                            spacing: root.theme.metrics.spaceUnit / 2 + 0.5
-
-                            Repeater {
-                                model: 15
-
-                                Rectangle {
-                                    required property int index
-
-                                    width: root.theme.metrics.spaceUnit - 0.5
-                                    height: width
-                                    radius: width / 2
-                                    color: index < micMeter.lit
-                                           ? root.theme.semantic.content.primary :
-                                             root.theme.semantic.outline.default
-                                }
-                            }
-                        }
-
-                        Ui.ShellText {
-                            objectName: "audio-microphone-reading"
-                            visible: root.micReady && root.service.inputMuted
-                            theme: root.theme
-                            text: "Muted"
-                            sizeRole: "caption"
-                            font.weight: root.theme.typography.weightMedium
-                            color: root.theme.semantic.status.danger
                         }
                     }
                 }

@@ -168,7 +168,7 @@ def _check_theme_schema() -> None:
     }
     expected_locked_values = {
         "schemaVersion": 2,
-        "bodyFamily": "Inter",
+        "bodyFamily": "Inter Variable",
         "monoFamily": "JetBrainsMono Nerd Font",
         "iconFamily": "Material Symbols Rounded",
         "barHeight": 36,

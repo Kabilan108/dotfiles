@@ -26,7 +26,8 @@ rows a consistent catalog icon.
 `ShellPanelHeader` supplies `title`, optional `subtitle`, the divider, and a
 default trailing action slot. Actions remain caller-owned. `ShellScrollArea`
 caps content at `maximumHeight` and adds clipping, bounded scrolling, and a
-scrollbar. Use it for lists that can grow, starting with Bluetooth device lists.
+scrollbar. For long lists, use a native `ListView` with `ShellScrollBar` so only
+visible rows need delegates. Both show a narrow thumb whenever the list overflows.
 
 `ShellTextField` is a themed single-line input with `text`, `placeholderText`,
 an optional leading `iconName` (tinted by `iconRole`, muted by default), and
@@ -66,7 +67,8 @@ component assignment.
 
 `ShellAction` owns activation for `ShellButton`, `ShellToggle`, `ShellRow`, and
 `ShellBarCluster`. Enter, Return, Space, and primary-pointer activation all call
-the same guarded path. Disabled and busy actions do not emit unless an enabled action opts in
+the same guarded path. `focusVisible` distinguishes keyboard navigation from a
+click that moved focus to the same control. Disabled and busy actions do not emit unless an enabled action opts in
 with `activateWhenBusy`, for example to reopen a panel while it connects. `accessibleName`
 is the public naming hook for Quickshell 0.3, which cannot expose the full Qt
 accessibility attached API used by newer runtimes. Labeled controls derive a

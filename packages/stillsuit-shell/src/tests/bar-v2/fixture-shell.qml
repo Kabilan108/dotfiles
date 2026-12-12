@@ -712,6 +712,18 @@ ShellRoot {
             secondaryWorkspaces.requestWorkspace(secondaryWorkspaces.workspaces[1])
             report.displayedOnRequest = secondaryWorkspaces.displayedWorkspace.id
             fixture.activateSecondary(2)
+            report.displayedOnRepeat = secondaryWorkspaces.displayedWorkspace.id
+            context.compositor = Object.assign({}, context.compositor, {
+                                                   workspaces: context.compositor.workspaces.concat(
+                                                                   [
+                                                                       {
+                                                                           id: 4,
+                                                                           idx: 3,
+                                                                           output: fixture.secondaryOutputId
+                                                                       }
+                                                                   ])
+                                               })
+            fixture.activateSecondary(4)
             report.displayedAfterOtherSwitch = secondaryWorkspaces.displayedWorkspace.id
             report.requestedAfterOtherSwitch = secondaryWorkspaces.requestedWorkspaceIds
             report.focused = fixture.focusedWorkspaceIds

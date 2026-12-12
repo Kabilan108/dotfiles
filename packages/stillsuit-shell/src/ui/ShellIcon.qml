@@ -46,19 +46,20 @@ Item {
     }
 
     function _catalog() {
-        return ["add", "agent", "apps", "audio", "battery", "battery-alert", "battery-charging",
-                "battery-level-0", "battery-level-1", "battery-level-2", "battery-level-3",
-                "battery-level-4", "battery-level-5", "battery-level-6", "battery-level-full",
-                "battery-question", "bluetooth", "branch", "brightness", "calculator", "check",
-                "chevron-down", "chevron-left", "chevron-right", "chevron-up", "circle", "clipboard",
-                "close", "copy", "cpu", "danger", "delete", "earbuds", "edit", "ethernet",
-                "expand-less", "expand-more", "file", "folder", "forward-10", "headphones", "image",
-                "info", "layers", "lock", "logout", "memory", "microphone", "microphone-off",
-                "monitor", "more", "network", "notifications", "notifications-off", "pause", "play",
-                "power", "record", "refresh", "repeat", "replay-10", "search", "settings", "shuffle",
-                "skip-next", "skip-previous", "sleep", "speaker", "success", "tailscale", "unlock",
-                "upload", "volume-down", "volume-mute", "volume-up", "vpn", "warning", "wifi",
-                "wifi-low", "wifi-medium", "wifi-off", "window"]
+        return ["add", "agent", "airplane", "apps", "audio", "battery", "battery-alert",
+                "battery-charging", "battery-level-0", "battery-level-1", "battery-level-2",
+                "battery-level-3", "battery-level-4", "battery-level-5", "battery-level-6",
+                "battery-level-full", "battery-question", "bluetooth", "branch", "brightness",
+                "calculator", "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
+                "circle", "clipboard", "close", "copy", "cpu", "danger", "delete", "earbuds", "edit",
+                "ethernet", "expand-less", "expand-more", "file", "folder", "forward-10",
+                "headphones", "image", "info", "layers", "lock", "logout", "memory", "microphone",
+                "microphone-off", "monitor", "more", "network", "notifications", "notifications-off",
+                "pause", "play", "power", "record", "refresh", "repeat", "repeat-one", "replay-10",
+                "search", "settings", "shuffle", "skip-next", "skip-previous", "sleep", "speaker",
+                "success", "tailscale", "unlock", "upload", "volume-down", "volume-mute",
+                "volume-up", "vpn", "warning", "wifi", "wifi-low", "wifi-medium", "wifi-off",
+                "window"]
     }
 
     function _roleColor(name) {

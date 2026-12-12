@@ -12,7 +12,6 @@ Ui.ShellBarCluster {
     readonly property int heldCount: service ? service.heldCount : 0
 
     theme: context.theme
-    dividerAfter: true
     iconName: quiet ? "notifications-off" : "notifications"
     label: service ? service.heldBadgeText : ""
     contentColor: quiet ? theme.semantic.status.warning : hovered || pressed ? theme.component.bar.clusterActiveText :

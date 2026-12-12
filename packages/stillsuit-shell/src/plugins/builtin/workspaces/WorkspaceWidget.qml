@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -12,6 +14,7 @@ Item {
                                                           outputId)
     readonly property var workspaceKeys: workspaceKeysFor(workspaces)
     readonly property var activeWorkspace: activeWorkspaceForOutput(workspaces)
+    readonly property string activeWorkspaceId: activeWorkspace ? String(activeWorkspace.id) : ""
     property var requestedWorkspaceIds: []
     readonly property var displayedWorkspace: displayedWorkspaceFor(workspaces, activeWorkspace,
                                                                     requestedWorkspaceIds)
@@ -25,7 +28,7 @@ Item {
     readonly property int wheelStepDelta: 120
     property int wheelRemainder: 0
 
-    onActiveWorkspaceChanged: settleRequests()
+    onActiveWorkspaceIdChanged: settleRequests()
 
     readonly property var theme: context.theme
     readonly property int pillHeight: Math.round(theme.metrics.spaceUnit * 5.25)
@@ -201,7 +204,7 @@ Item {
             return
         var position = -1
         for (var index = 0; activeWorkspace && index < requestedWorkspaceIds.length; index++) {
-            if (String(requestedWorkspaceIds[index]) === String(activeWorkspace.id))
+            if (String(requestedWorkspaceIds[index]) === activeWorkspaceId)
                 position = index
         }
         requestedWorkspaceIds = position < 0 ? [] : requestedWorkspaceIds.slice(position + 1)
@@ -301,6 +304,7 @@ Item {
         var activeWindowId = String(workspace.active_window_id)
         var count = 1
         var firstColumn = 0
+        var activeColumn = 0
         var focused = 0
         for (var index = 0; index < rows.length; index++) {
             var window = rows[index]
@@ -310,12 +314,14 @@ Item {
             count = Math.max(count, column)
             if (firstColumn === 0)
                 firstColumn = column
-            if (focused === 0 && (window.is_focused || String(window.id) === activeWindowId))
+            if (String(window.id) === activeWindowId)
+                activeColumn = column
+            if (window.is_focused)
                 focused = column
         }
         return {
             count: count,
-            focused: focused || firstColumn || 1
+            focused: activeColumn || focused || firstColumn || 1
         }
     }
 }

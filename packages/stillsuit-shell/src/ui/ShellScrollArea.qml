@@ -11,14 +11,7 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
-    Controls.ScrollBar.vertical: Controls.ScrollBar {
-        policy: Controls.ScrollBar.AsNeeded
-        width: 3
-        contentItem: Rectangle {
-            implicitWidth: 3
-            radius: 1.5
-            color: root.theme.semantic.outline.strong
-            opacity: parent.active ? 1 : 0.5
-        }
+    Controls.ScrollBar.vertical: ShellScrollBar {
+        theme: root.theme
     }
 }

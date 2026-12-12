@@ -118,6 +118,7 @@ ShellRoot {
                                 })
             verify(widget.label === "1", "chip shows running count")
             verify(widget.iconName === "branch", "checkout branch icon")
+            verify(String(widget.brandSource).endsWith("/assets/moberg.svg"), "chip brand mark")
             var panel = create("plugins/dev-checkouts/Panel.qml", {
                                    context: fakeContext,
                                    service: service,
@@ -133,7 +134,7 @@ ShellRoot {
                    && service.checkouts.length === 3, "unknown schema keeps last good list")
             service._apply('not json')
             verify(service.lastError === "Status helper returned invalid JSON", "invalid JSON")
-            verify(widget.failing, "chip shows failure")
+            verify(widget.failing && widget.label === "", "chip shows failure without a count")
 
             verify(service.canResume(unlabeled) && !service.canResume(coin) && !service.canResume(
                        service.idle.filter(function (c) {

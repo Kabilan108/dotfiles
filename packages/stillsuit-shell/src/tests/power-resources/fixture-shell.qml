@@ -208,11 +208,23 @@ ShellRoot {
                                                                     })
             verify(batteryWidget !== null, "battery widget construction")
             verify(batteryWidget.displayIconName === "battery-level-4", "mid-level discharge icon")
+            verify(Math.abs(batteryWidget.glyph.level - 0.56) < 0.001 &&
+                   !batteryWidget.glyph.charging && batteryWidget.label === "56%",
+                   "battery glyph fills to the charge level beside the percentage")
+            verify(Qt.colorEqual(batteryWidget.glyph.fillColor, batteryWidget.contentColor),
+                   "discharging fill follows the bar text colour")
             fakeBatteryModel.state = "charging"
             verify(batteryWidget.displayIconName === "battery-charging", "charging icon")
+            verify(batteryWidget.glyph.charging && Math.abs(batteryWidget.glyph.level - 0.56)
+                   < 0.001 && Qt.colorEqual(batteryWidget.glyph.fillColor,
+                                            root.fakeContext.theme.semantic.signal.charging),
+                   "charging glyph keeps the level and adds the bolt")
             fakeBatteryModel.state = "discharging"
             fakeBatteryDevice.percentage = 0.05
             verify(batteryWidget.displayIconName === "battery-alert", "critical battery icon")
+            verify(batteryWidget.glyph.fillWidth > 0 && Qt.colorEqual(batteryWidget.glyph.fillColor,
+                                                                      root.fakeContext.theme.semantic.status.danger),
+                   "low glyph keeps a visible danger fill")
             fakeBatteryDevice.percentage = 0.98
             fakeBatteryModel.state = "fully-charged"
             verify(batteryWidget.displayIconName === "battery-level-full", "full battery icon")

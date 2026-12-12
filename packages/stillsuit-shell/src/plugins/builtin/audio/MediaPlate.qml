@@ -14,9 +14,9 @@ Item {
     property real pixelRatio: 1
     readonly property bool choosesPlayer: Boolean(media && media.playerSummaries.length > 1)
     readonly property bool hasDuration: Boolean(media && media.lengthSupported)
-    readonly property string byline: !media ? "" : !choosesPlayer ? media.artist : [media.playerName,
-                                                                                    media.artist].filter(
-                                                                        Boolean).join("  ·  ")
+    readonly property bool showsArtist: Boolean(media && media.artist !== "" && media.artist
+                                                !== media.playerName)
+    readonly property bool showsSource: Boolean(media && media.playerName !== "")
     readonly property alias scrubber: scrubber
     readonly property alias albumArt: albumArt
 
@@ -89,65 +89,99 @@ Item {
                 }
             }
 
-            Ui.ShellAction {
-                id: songButton
+            ColumnLayout {
+                id: song
 
-                objectName: "audio-player-choice"
+                objectName: "audio-track-details"
                 Layout.fillWidth: true
-                Layout.preferredHeight: song.implicitHeight
-                interactive: root.choosesPlayer
-                accessibleName: root.choosesPlayer ? "Choose media player, " + (root.media
-                                                                                ? root.media.playerName :
-                                                                                  "") : ""
-                Accessible.role: root.choosesPlayer ? Accessible.Button : Accessible.StaticText
-                Accessible.name: root.choosesPlayer ? effectiveAccessibleName : (root.media
-                                                                                 ? root.media.title :
-                                                                                   "")
-                onActivated: root.playersRequested()
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 1
 
-                ColumnLayout {
-                    id: song
+                Ui.ShellText {
+                    objectName: "audio-track-title"
+                    Layout.fillWidth: true
+                    theme: root.theme
+                    text: root.media ? root.media.title : ""
+                    elide: Text.ElideRight
+                    font.weight: Sound.strongWeight(root.theme.typography)
+                }
 
-                    anchors {
-                        left: parent.left
-                        right: parent.right
-                        verticalCenter: parent.verticalCenter
-                    }
-                    spacing: 2
+                Ui.ShellText {
+                    objectName: "audio-track-artist"
+                    visible: root.showsArtist
+                    Layout.fillWidth: true
+                    theme: root.theme
+                    text: root.showsArtist ? root.media.artist : ""
+                    sizeRole: "caption"
+                    role: "secondary"
+                    elide: Text.ElideRight
+                }
 
-                    Ui.ShellText {
-                        Layout.fillWidth: true
-                        theme: root.theme
-                        text: root.media ? root.media.title : ""
-                        elide: Text.ElideRight
-                        font.weight: Sound.strongWeight(root.theme.typography)
+                Ui.ShellAction {
+                    id: sourceButton
+
+                    objectName: "audio-player-choice"
+                    readonly property real inset: root.theme.metrics.spaceUnit
+
+                    visible: root.showsSource
+                    implicitWidth: sourceRow.implicitWidth + inset * 2
+                    implicitHeight: sourceRow.implicitHeight + 2
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    Layout.leftMargin: -inset
+                    interactive: root.choosesPlayer
+                    accessibleName: root.choosesPlayer ? "Choose media player, " + sourceName.text :
+                                                         sourceName.text
+                    Accessible.role: root.choosesPlayer ? Accessible.Button : Accessible.StaticText
+                    Accessible.name: effectiveAccessibleName
+                    onActivated: root.playersRequested()
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: root.theme.metrics.radiusSmall
+                        color: !sourceButton.canActivate ? "transparent" : sourceButton.pressed
+                                                           ? Sound.tint(
+                                                                 root.theme.semantic.content.primary,
+                                                                 Sound.pressedAlpha) :
+                                                             sourceButton.hovered ? Sound.tint(
+                                                                                        root.theme.semantic.content.primary,
+                                                                                        Sound.hoverAlpha) :
+                                                                                    "transparent"
+                        border.width: sourceButton.focusVisible ? 1 : 0
+                        border.color: root.theme.semantic.outline.focus
                     }
 
                     RowLayout {
-                        Layout.fillWidth: true
+                        id: sourceRow
+
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                            leftMargin: sourceButton.inset
+                            rightMargin: sourceButton.inset
+                        }
                         spacing: root.theme.metrics.spaceUnit
 
                         Ui.ShellText {
-                            Layout.fillWidth: !root.choosesPlayer
-                            Layout.maximumWidth: song.width - (chooser.visible ? chooser.width
-                                                                                 + parent.spacing :
-                                                                                 0)
+                            id: sourceName
+
+                            Layout.fillWidth: true
                             theme: root.theme
-                            text: root.byline
+                            text: root.showsSource ? root.media.playerName : ""
                             sizeRole: "caption"
-                            role: "secondary"
+                            role: "muted"
                             elide: Text.ElideRight
                         }
 
                         Ui.ShellIcon {
-                            id: chooser
-
+                            objectName: "audio-player-caret"
                             visible: root.choosesPlayer
                             theme: root.theme
                             name: "chevron-down"
                             pixelSize: root.theme.metrics.iconSmall - 1
-                            color: songButton.hovered ? root.theme.semantic.content.primary :
-                                                        root.theme.semantic.content.muted
+                            color: sourceButton.hovered ? root.theme.semantic.content.primary :
+                                                          root.theme.semantic.content.muted
                         }
                     }
                 }
@@ -231,7 +265,7 @@ Item {
                 Layout.fillWidth: true
             }
 
-            DottedScrubber {
+            SeekScrubber {
                 id: scrubber
 
                 objectName: "audio-seek"
@@ -269,11 +303,10 @@ Item {
                 Layout.leftMargin: -root.theme.metrics.spaceUnit
                 Layout.rightMargin: -root.theme.metrics.spaceUnit
                 theme: root.theme
-                iconName: "repeat"
+                iconName: root.media && root.media.repeatMode === "track" ? "repeat-one" : "repeat"
                 iconSize: root.theme.metrics.iconSmall - 1
                 iconColor: root.theme.semantic.content.muted
                 lit: Boolean(root.media && root.media.repeatMode !== "none")
-                badge: root.media && root.media.repeatMode === "track" ? "1" : ""
                 accessibleName: "Repeat " + (root.media ? root.media.repeatMode : "none")
                 onClicked: root.media.cycleRepeat()
             }

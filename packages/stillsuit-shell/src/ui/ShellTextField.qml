@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 FocusScope {
@@ -64,6 +66,11 @@ FocusScope {
         selectByMouse: true
         font.family: root.theme.typography.bodyFamily
         font.pixelSize: root.theme.typography.baseSize
+        font.weight: root.theme.typography.weightRegular
+        font.variableAxes: ({
+                                "wght": root.theme.typography.weightRegular
+                            })
+        font.letterSpacing: root.theme.typography.letterSpacing ?? 0
         renderType: Text.NativeRendering
         Accessible.name: root.accessibleName
         cursorDelegate: Rectangle {

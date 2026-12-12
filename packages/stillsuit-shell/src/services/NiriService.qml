@@ -274,10 +274,13 @@ Scope {
     function _validLayoutChanges(windows, changes) {
         if (!Array.isArray(changes))
             return false
+        var ids = new Set()
+        for (var window of windows)
+            ids.add(window.id)
         for (var index = 0; index < changes.length; index++) {
             var change = changes[index]
-            if (!Array.isArray(change) || change.length !== 2 || !_hasRow(windows, change[0]) ||
-                    !_validRow(change[1], _layoutSchema))
+            if (!Array.isArray(change) || change.length !== 2 || !_isNumber(change[0]) || !ids.has(
+                        change[0]) || !_validRow(change[1], _layoutSchema))
                 return false
         }
         return true

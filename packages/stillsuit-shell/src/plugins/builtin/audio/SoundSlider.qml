@@ -8,9 +8,11 @@ Item {
     property real value: 0
     property bool dimmed: false
     property string accessibleName: ""
+    property bool pointerFocus: false
     readonly property real position: Sound.clampUnit(value)
     readonly property real thumbSize: theme.metrics.spaceUnit * 4
     readonly property bool dragging: pointer.pressed
+    readonly property bool focusVisible: activeFocus && !pointerFocus
 
     signal moved(real value)
 
@@ -21,9 +23,16 @@ Item {
     Accessible.name: accessibleName
     Accessible.description: Sound.percent(position)
 
+    onActiveFocusChanged: {
+        if (!activeFocus)
+            pointerFocus = false
+    }
+
     Keys.onPressed: function (event) {
-        if (root.handleKey(event.key))
+        if (root.handleKey(event.key)) {
+            root.pointerFocus = false
             event.accepted = true
+        }
     }
 
     Rectangle {
@@ -60,7 +69,7 @@ Item {
         radius: width / 2
         visible: root.enabled
         color: root.theme.semantic.content.primary
-        border.width: root.activeFocus ? 2 : 0
+        border.width: root.focusVisible ? 2 : 0
         border.color: root.theme.semantic.outline.focus
     }
 
@@ -72,8 +81,7 @@ Item {
         preventStealing: true
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onPressed: function (mouse) {
-            root.forceActiveFocus(Qt.MouseFocusReason)
-            root.moveTo(root.fractionAt(mouse.x))
+            root.pointerPress(mouse.x)
         }
         onPositionChanged: function (mouse) {
             if (pressed)
@@ -82,6 +90,12 @@ Item {
         onWheel: function (wheel) {
             wheel.accepted = root.wheelBy(wheel.angleDelta.y)
         }
+    }
+
+    function pointerPress(x) {
+        pointerFocus = true
+        forceActiveFocus(Qt.MouseFocusReason)
+        return moveTo(fractionAt(x))
     }
 
     function fractionAt(x) {

@@ -172,7 +172,8 @@ jq -e '
     and .displayedAtIntermediate == 2 and .requestedAtIntermediate == [2]
     and .displayedAtTarget == 2 and .requestedAtTarget == []
     and .displayedOnRequest == 3
-    and .displayedAfterOtherSwitch == 2 and .requestedAfterOtherSwitch == []
+    and .displayedOnRepeat == 3
+    and .displayedAfterOtherSwitch == 4 and .requestedAfterOtherSwitch == []
 ' >/dev/null <<<"$wheel"
 
 wait_for_constructions() {

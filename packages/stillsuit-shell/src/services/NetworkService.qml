@@ -31,6 +31,7 @@ QtObject {
     property bool networkingStale: false
     property int staleStrikes: 0
     property var scannerDevices: []
+    property var scannerTransitionSnapshot: null
 
     readonly property string apiVersion: "1"
     readonly property string helperPath: String(context && context.settings
@@ -53,9 +54,12 @@ QtObject {
                                               && context.panels.selectedId === "stillsuit.network")
     readonly property var liveDevices: networkingActive && Networking.devices
                                        ? Networking.devices.values : []
-    readonly property var effectiveSnapshot: networkingActive ? liveSnapshot(liveDevices,
-                                                                             Networking.wifiEnabled,
-                                                                             snapshot) : snapshot
+    readonly property var effectiveSnapshot: scannerTransitionSnapshot ?? (networkingActive
+                                                                           ? liveSnapshot(
+                                                                                 liveDevices,
+                                                                                 Networking.wifiEnabled,
+                                                                                 snapshot) :
+                                                                             snapshot)
     readonly property bool scannerRequested: panelOpen || operation === "scan"
     readonly property bool scannerWanted: networkingActive && scannerRequested
     readonly property string linkSignature: networkingActive ? _linkSignature(liveDevices,
@@ -315,6 +319,15 @@ QtObject {
     }
 
     function applyScanner(devices, enabled) {
+        scannerTransitionSnapshot = effectiveSnapshot
+        try {
+            _setScanners(devices, enabled)
+        } finally {
+            scannerTransitionSnapshot = null
+        }
+    }
+
+    function _setScanners(devices, enabled) {
         if (!enabled) {
             releaseScanners()
             return

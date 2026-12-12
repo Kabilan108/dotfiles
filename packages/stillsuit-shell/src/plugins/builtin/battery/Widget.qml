@@ -24,10 +24,10 @@ Ui.ShellAction {
                                                   || hovered || pressed
                                                   ? theme.component.bar.clusterActiveText :
                                                     theme.component.bar.clusterText
-    readonly property color sunColor: low ? theme.semantic.status.danger : charging
-                                            ? theme.semantic.signal.charging : full
-                                              ? theme.semantic.status.success :
-                                                theme.semantic.signal.brightness
+    readonly property color levelColor: low ? theme.semantic.status.danger : charging
+                                              ? theme.semantic.signal.charging : full
+                                                ? theme.semantic.status.success : contentColor
+    readonly property alias glyph: batteryGlyph
     readonly property int horizontalPadding: Math.round(theme.metrics.spaceUnit * 2.5)
     property string tooltipText: effectiveAccessibleName
 
@@ -52,13 +52,15 @@ Ui.ShellAction {
         anchors.centerIn: parent
         spacing: Math.round(root.theme.metrics.spaceUnit * 1.25)
 
-        MiniSun {
+        BatteryGlyph {
+            id: batteryGlyph
             anchors.verticalCenter: parent.verticalCenter
             visible: root.available
-            glyphHeight: root.theme.metrics.iconSmall
+            glyphSize: root.theme.metrics.iconSmall
             percentage: root.available ? root.service.percentage : 0
             charging: root.charging
-            color: root.sunColor
+            outlineColor: root.contentColor
+            fillColor: root.levelColor
         }
 
         Ui.ShellIcon {
@@ -107,79 +109,69 @@ Ui.ShellAction {
         return "battery-level-0"
     }
 
-    component MiniSun: Canvas {
-        id: sun
+    component BatteryGlyph: Canvas {
+        id: glyph
 
         property real percentage: 0
-        property color color: "transparent"
         property bool charging: false
-        property real glyphHeight: 17
-        readonly property real unit: glyphHeight / 17
+        property color outlineColor: "transparent"
+        property color fillColor: "transparent"
+        property real glyphSize: 16
+        readonly property real unit: glyphSize / 24
+        readonly property real level: Math.max(0, Math.min(100, Number(percentage) || 0)) / 100
+        readonly property real fillWidth: level > 0 ? Math.max(1.2, 12.8 * level) : 0
 
-        implicitWidth: Math.ceil(22 * unit)
-        implicitHeight: Math.ceil(17 * unit)
+        implicitWidth: Math.ceil(glyphSize)
+        implicitHeight: Math.ceil(glyphSize)
 
-        onPercentageChanged: requestPaint()
-        onColorChanged: requestPaint()
+        onLevelChanged: requestPaint()
         onChargingChanged: requestPaint()
+        onOutlineColorChanged: requestPaint()
+        onFillColorChanged: requestPaint()
         onUnitChanged: requestPaint()
 
         onPaint: {
             var ctx = getContext("2d")
             ctx.reset()
             ctx.scale(unit, unit)
-            ctx.fillStyle = color
-            var dots = sunDots(percentage)
-            ctx.globalAlpha = 1
-            for (var index = 0; index < dots.length; index++) {
+            ctx.lineJoin = "round"
+            ctx.strokeStyle = outlineColor
+            ctx.lineWidth = 1.8
+            ctx.beginPath()
+            ctx.roundedRect(3, 6, 17, 12, 2.2, 2.2)
+            ctx.stroke()
+            ctx.fillStyle = outlineColor
+            ctx.beginPath()
+            ctx.roundedRect(20.6, 10, 1.6, 4, 0.7, 0.7)
+            ctx.fill()
+            if (fillWidth > 0) {
+                ctx.fillStyle = fillColor
                 ctx.beginPath()
-                ctx.arc(dots[index].x, dots[index].y, 1.04, 0, Math.PI * 2)
+                ctx.roundedRect(5.1, 8.1, fillWidth, 7.8, 0.8, 0.8)
                 ctx.fill()
             }
-            ctx.globalAlpha = 0.86
-            ctx.beginPath()
-            ctx.roundedRect(1.3, 13.25, 19.4, 1.18, 0.55, 0.55)
+            if (!charging)
+                return
+            ctx.globalCompositeOperation = "destination-out"
+            ctx.lineWidth = 2.4
+            boltPath(ctx)
+            ctx.stroke()
             ctx.fill()
-            ctx.globalAlpha = 0.55
-            ctx.beginPath()
-            ctx.roundedRect(7.4, 15.45, 7.2, 1.1, 0.5, 0.5)
+            ctx.globalCompositeOperation = "source-over"
+            ctx.fillStyle = fillColor
+            boltPath(ctx)
             ctx.fill()
-            if (charging) {
-                ctx.globalAlpha = 1
-                ctx.beginPath()
-                ctx.moveTo(19, 0)
-                ctx.lineTo(15, 6)
-                ctx.lineTo(17.6, 6)
-                ctx.lineTo(17, 10)
-                ctx.lineTo(21, 4)
-                ctx.lineTo(18.4, 4)
-                ctx.closePath()
-                ctx.fill()
-            }
         }
 
-        function sunDots(level) {
-            var clamped = Math.max(0, Math.min(100, Number(level) || 0))
-            var centreY = 16.4 - clamped * 0.103
-            var result = []
-            for (var row = -2; row <= 2; row++) {
-                for (var column = -2; column <= 2; column++) {
-                    var dx = column * 2.5
-                    var dy = row * 2.5
-                    if (dx * dx + dy * dy > 34 || dy + centreY > 11.5)
-                        continue
-                    result.push({
-                                    x: 11 + dx,
-                                    y: centreY + dy
-                                })
-                }
-            }
-            if (result.length === 0)
-                result.push({
-                                x: 11,
-                                y: 11.25
-                            })
-            return result
+        function boltPath(ctx) {
+            ctx.beginPath()
+            ctx.moveTo(12.9, 4.6)
+            ctx.lineTo(8.2, 12.6)
+            ctx.lineTo(11.3, 12.6)
+            ctx.lineTo(10.3, 19.4)
+            ctx.lineTo(15.1, 11.2)
+            ctx.lineTo(12, 11.2)
+            ctx.closePath()
         }
     }
 }

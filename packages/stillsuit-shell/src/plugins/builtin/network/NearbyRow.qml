@@ -19,6 +19,8 @@ Ui.ShellAction {
 
     Rectangle {
         anchors.fill: parent
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
         radius: root.theme.metrics.radiusMedium
         color: root.picked ? root.theme.semantic.surface.selected :
                              root.theme.semantic.surface.hover

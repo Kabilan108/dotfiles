@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as Controls
+import Quickshell
 import "../../../ui" as Ui
 
 Item {
@@ -36,8 +38,7 @@ Item {
 
     readonly property var nearbyRows: root.opened && root.service ? root.service.networks.filter(
                                                                         root.isNearby) : []
-    readonly property var wiredRows: root.opened && root.service ? root.service.wiredConnections.filter(
-                                                                       Boolean) : []
+    readonly property var nearbyByKey: indexNetworks(nearbyRows)
     readonly property var allowlistedVpns: root.opened && root.service ? root.service.vpns.filter(
                                                                              root.isAllowlistedVpn) :
                                                                          []
@@ -63,7 +64,8 @@ Item {
                                                                                  && root.service.joining
                                                                                  ? "connecting" :
                                                                                    "list"
-    readonly property bool hasDetails: root.heroState === "wired" || root.heroState === "wifi"
+    readonly property bool hasDetails: root.heroState === "wifi"
+    onHeroStateChanged: detailsOpen = false
     readonly property string tailscaleState: root.ready ? root.service.tailscaleState :
                                                           "unavailable"
     readonly property string panelError: root.ready && root.service.lastError !== ""
@@ -130,6 +132,7 @@ Item {
                             margins: 6
                             rightMargin: 8
                         }
+                        visible: root.hasDetails
                         interactive: root.hasDetails
                         accessibleName: root.detailsOpen ? "Hide connection details" :
                                                            "Show connection details"
@@ -191,16 +194,16 @@ Item {
                                     elide: Text.ElideRight
                                 }
 
+                                Item {
+                                    Layout.fillWidth: true
+                                }
+
                                 Ui.ShellIcon {
                                     visible: root.hasDetails
                                     theme: root.theme
                                     name: root.detailsOpen ? "chevron-up" : "chevron-down"
                                     role: "secondary"
                                     pixelSize: 14
-                                }
-
-                                Item {
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -457,19 +460,21 @@ Item {
                         color: root.theme.semantic.outline.subtle
                     }
 
-                    PlainAction {
+                    Ui.ShellButton {
                         anchors {
                             left: parent.left
                             leftMargin: -9
                             verticalCenter: parent.verticalCenter
                         }
                         theme: root.theme
-                        label: "Settings"
+                        label: ""
+                        compact: true
+                        ghost: true
                         iconName: "settings"
-                        role: "secondary"
+                        reducedMotion: root.reducedMotion
                         interactive: root.idle
                         accessibleName: "Open network settings"
-                        onActivated: root.service.openManager()
+                        onClicked: root.service.openManager()
                     }
 
                     Ui.ShellToggle {
@@ -480,9 +485,11 @@ Item {
                             verticalCenter: parent.verticalCenter
                         }
                         visible: root.ready && root.service.airplaneAvailable
-                        width: airplaneMetrics.advanceWidth + 50
+                        width: 38 + root.theme.metrics.iconSmall + root.theme.metrics.spaceUnit * 2
                         theme: root.theme
-                        label: "Airplane mode"
+                        label: ""
+                        iconName: "airplane"
+                        accessibleName: "Airplane mode"
                         reducedMotion: root.reducedMotion
                         checked: root.airplane
                         busy: Boolean(root.ready && root.service.airplaneChanging)
@@ -490,12 +497,6 @@ Item {
                         onToggled: function (requested) {
                             root.service.setAirplaneEnabled(requested)
                         }
-                    }
-
-                    TextMetrics {
-                        id: airplaneMetrics
-                        font: wifiMetrics.font
-                        text: "Airplane mode"
                     }
                 }
             }
@@ -577,55 +578,58 @@ Item {
                         }
                     }
 
-                    Ui.ShellScrollArea {
+                    ListView {
                         id: nearbyScroll
 
                         Layout.fillWidth: true
+                        implicitHeight: Math.min(5, root.nearbyRows.length)
+                                        * root.theme.metrics.rowHeight
                         visible: root.nearbyRows.length > 0
-                        theme: root.theme
-                        maximumHeight: root.theme.metrics.rowHeight * 5
-                        contentHeight: nearbyContent.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        interactive: contentHeight > height
+                        currentIndex: -1
+                        reuseItems: true
+                        cacheBuffer: 0
+                        model: ScriptModel {
+                            values: Object.keys(root.nearbyByKey)
+                        }
 
-                        ColumnLayout {
-                            id: nearbyContent
+                        Controls.ScrollBar.vertical: Ui.ShellScrollBar {
+                            theme: root.theme
+                        }
+
+                        delegate: NearbyRow {
+                            id: nearbyRow
+
+                            required property string modelData
+                            readonly property var network: root.nearbyByKey[modelData] || ({})
+
+                            readonly property string status: root.service.statusFor(network)
+                            readonly property string kind: root.service.networkKind(network)
 
                             width: nearbyScroll.width
-                            spacing: 0
-
-                            Repeater {
-                                model: root.nearbyRows
-
-                                NearbyRow {
-                                    id: nearbyRow
-
-                                    required property var modelData
-                                    readonly property string status: root.service.statusFor(
-                                                                         modelData)
-                                    readonly property string kind: root.service.networkKind(
-                                                                       modelData)
-
-                                    Layout.fillWidth: true
-                                    theme: root.theme
-                                    reducedMotion: root.reducedMotion
-                                    iconName: root.signalIcon(modelData)
-                                    label: String(modelData.name || "Unnamed network")
-                                    picked: Boolean(modelData.connected)
-                                    working: status === "joining" || status === "disconnecting"
-                                    tip: modelData.connected ? "Connected" : modelData.known
-                                                               ? "Saved" : kind === "open" ? "Open" :
-                                                                                             ""
-                                    tipIconName: modelData.connected ? "check" : !modelData.known
-                                                                       && kind !== "open" ? "lock" :
-                                                                                            ""
-                                    interactive: root.idle
-                                    accessibleName: (modelData.connected ? "Disconnect from " :
-                                                                           "Connect to ") + label + (
-                                                        kind === "enterprise"
-                                                        ? ", opens the network editor" : tip !== ""
-                                                          ? ", " + tip.toLowerCase() : ", secured")
-                                    onActivated: root.chooseNetwork(modelData)
-                                }
-                            }
+                            height: root.theme.metrics.rowHeight
+                            theme: root.theme
+                            reducedMotion: root.reducedMotion
+                            iconName: root.signalIcon(network)
+                            label: String(network.name || "Unnamed network")
+                            picked: Boolean(network.connected)
+                            working: status === "joining" || status === "disconnecting"
+                            tip: network.connected ? "Connected" : network.known ? "Saved" : kind
+                                                                                   === "open"
+                                                                                   ? "Open" : ""
+                            tipIconName: network.connected ? "check" : !network.known && kind
+                                                             !== "open" ? "lock" : ""
+                            interactive: root.idle && !!root.nearbyByKey[modelData]
+                            accessibleName: (network.connected ? "Disconnect from " :
+                                                                 "Connect to ") + label + (kind
+                                                                                           === "enterprise"
+                                                                                           ? ", opens the network editor" :
+                                                                                             tip !== ""
+                                                                                             ? ", " + tip.toLowerCase(
+                                                                                                   ) : ", secured")
+                            onActivated: root.chooseNetwork(network)
                         }
                     }
 
@@ -845,6 +849,13 @@ Item {
         }
     }
 
+    function indexNetworks(rows) {
+        const byKey = {}
+        for (const network of rows)
+            byKey[JSON.stringify([network.id, network.name])] = network
+        return byKey
+    }
+
     function isNearby(network) {
         return Boolean(network) && (!network.connected || root.wired)
     }
@@ -918,25 +929,7 @@ Item {
 
     function detailRows() {
         const rows = []
-        if (heroState === "wired") {
-            for (let index = 0; index < wiredRows.length; index++) {
-                const connection = wiredRows[index]
-                rows.push({
-                              label: "Connection",
-                              value: String(connection.name || connection.device || "Ethernet")
-                          })
-                rows.push({
-                              label: "Interface",
-                              value: String(connection.device || "")
-                          })
-                const addresses = connection.addresses || []
-                for (let addressIndex = 0; addressIndex < addresses.length; addressIndex++)
-                    rows.push({
-                                  label: addressIndex === 0 ? "Address" : "",
-                                  value: String(addresses[addressIndex])
-                              })
-            }
-        } else if (heroState === "wifi" && currentWifi) {
+        if (heroState === "wifi" && currentWifi) {
             rows.push({
                           label: "Signal",
                           value: service.signalPercentage(currentWifi) + "%"

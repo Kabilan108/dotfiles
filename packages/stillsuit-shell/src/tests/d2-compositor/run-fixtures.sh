@@ -200,7 +200,7 @@ ipc inject '{"WorkspaceActiveWindowChanged":{"workspace_id":4,"active_window_id"
 jq -e '
   .revisionDelta == 1 and .windowsArraySame
   and .workspaceRowsReused == {"4":false,"5":true}
-  and .delegatesSame
+  and .delegatesSame and .focusedColumn == 3
 ' >/dev/null <<<"$(ipc rowIdentity)"
 
 ipc markRows >/dev/null
@@ -208,9 +208,14 @@ ipc markRows >/dev/null
 [[ $(ipc inject '{"WorkspacesChanged":{"workspaces":[{"id":4,"idx":1,"output":"HDMI-A-1","is_active":true,"is_focused":true,"active_window_id":41,"is_urgent":false},{"id":5,"idx":2,"output":"HDMI-A-1","is_active":false,"is_focused":false,"is_urgent":false}]}}') == false ]]
 jq -e '.revisionDelta == 0 and .workspacesArraySame and .windowsArraySame' >/dev/null <<<"$(ipc rowIdentity)"
 
+[[ $(ipc pendingSelection 5) == 4 ]]
+ipc inject '{"WorkspaceUrgencyChanged":{"id":4,"urgent":true}}' >/dev/null
+jq -e '.pending == [5] and .delegateStates[1].active' >/dev/null <<<"$(ipc rowIdentity)"
+ipc inject '{"WorkspaceUrgencyChanged":{"id":4,"urgent":false}}' >/dev/null
+ipc markRows >/dev/null
 ipc inject '{"WorkspaceActivated":{"id":5,"focused":true}}' >/dev/null
 jq -e '
-  .revisionDelta == 1 and .windowsArraySame and .delegatesSame
+  .revisionDelta == 1 and .windowsArraySame and .delegatesSame and .pending == []
   and .delegateStates == [{"id":4,"active":false},{"id":5,"active":true}]
 ' >/dev/null <<<"$(ipc rowIdentity)"
 activated=$(ipc state)

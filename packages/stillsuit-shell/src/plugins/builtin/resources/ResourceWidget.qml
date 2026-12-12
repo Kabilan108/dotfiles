@@ -14,7 +14,6 @@ Ui.ShellBarCluster {
                                              ""
 
     theme: context.theme
-    dividerAfter: true
     iconName: "cpu"
     label: _percent(service ? service.cpuPercent : null)
     contentColor: pressureBand !== "" && pressureBand !== "normal"

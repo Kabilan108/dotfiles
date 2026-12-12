@@ -23,6 +23,7 @@ export XDG_STATE_HOME="$tmp_dir/state"
 export XDG_CACHE_HOME="$tmp_dir/cache"
 export XDG_RUNTIME_DIR="$tmp_dir/runtime"
 export QT_QPA_PLATFORM=wayland
+unset DISPLAY
 unset DBUS_SESSION_BUS_ADDRESS
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
@@ -57,17 +58,23 @@ ipc() { qs ipc --pid "$shell_pid" call stillsuit-recording-meetings-fixture "$@"
 for _ in {1..120}; do [[ $(ipc ready 2>/dev/null || true) == ready ]] && break; sleep 0.05; done
 [[ $(ipc ready) == ready ]]
 
+jq -e '.recordingWidgetCollapsed and .recordingWidgetWidth == 0
+  and (.recordingKeyVisible | not) and (.meetingKeyVisible | not)' <<< "$(ipc state)" >/dev/null
 [[ $(ipc startFromPanel) == started ]]
-jq -e '.recordingPhase == "recording" and .recordingOpen == false' \
+jq -e '.recordingPhase == "recording" and .recordingOpen == false
+  and (.recordingWidgetCollapsed | not)
+  and .recordingKeyVisible and (.meetingKeyVisible | not)' \
   <<< "$(ipc state)" >/dev/null
 [[ $(ipc togglePauseFromPanel recording) == started ]]
-jq -e '.recordingPhase == "paused" and .recordingOpen == false' \
+jq -e '.recordingPhase == "paused" and .recordingOpen == false
+  and .recordingKeyVisible' \
   <<< "$(ipc state)" >/dev/null
 [[ $(ipc togglePauseFromPanel paused) == started ]]
 jq -e '.recordingPhase == "recording" and .recordingOpen == false' \
   <<< "$(ipc state)" >/dev/null
 [[ $(ipc cancelFromPanel) == started ]]
-jq -e '.recordingPhase == "idle" and .recordingOpen == false' \
+jq -e '.recordingPhase == "idle" and .recordingOpen == false
+  and .recordingWidgetCollapsed and .recordingWidgetWidth == 0' \
   <<< "$(ipc state)" >/dev/null
 [[ $(ipc finishMeetingFromPanel) == started ]]
 jq -e '.recordingOpen == false' <<< "$(ipc state)" >/dev/null
@@ -174,7 +181,9 @@ jq -e '.recordingWidgetOutputLabel == "eDP-1"' <<< "$(ipc state)" >/dev/null
 [[ $(ipc setMeetingProcessing transcribing '') == ok ]]
 state=$(ipc state)
 jq -e '.recordingWidgetMeetingActive and .recordingWidgetIcon == "agent"
-  and .recordingWidgetMeetingLabel == "Transcribing meeting"' <<< "$state" >/dev/null
+  and .recordingWidgetMeetingLabel == "Transcribing meeting"
+  and (.recordingWidgetCollapsed | not)
+  and (.recordingKeyVisible | not) and .meetingKeyVisible' <<< "$state" >/dev/null
 [[ $(ipc setMeetingProcessing generating 'Drafting meeting minutes') == ok ]]
 jq -e '.recordingWidgetMeetingLabel == "Drafting meeting minutes"' \
   <<< "$(ipc state)" >/dev/null
@@ -184,7 +193,8 @@ jq -e '.recordingWidgetMeetingCompleted and .recordingWidgetIcon == "agent"' \
 [[ $(ipc clickRecordingWidget) == '/tmp/meeting note.md' ]]
 jq -e '.recordingWidgetMeetingCompleted == false' <<< "$(ipc state)" >/dev/null
 [[ $(ipc setMeetingFailed) == ok ]]
-jq -e '.recordingWidgetMeetingFailed and .recordingWidgetIcon == "agent"' \
+jq -e '.recordingWidgetMeetingFailed and .recordingWidgetIcon == "agent"
+  and .meetingKeyVisible and (.recordingKeyVisible | not)' \
   <<< "$(ipc state)" >/dev/null
 
 [[ $(ipc resetInteractionCounts) == ok ]]

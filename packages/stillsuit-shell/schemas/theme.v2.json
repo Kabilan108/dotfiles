@@ -186,6 +186,16 @@
           "minimum": 10,
           "maximum": 32
         },
+        "letterSpacing": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 2
+        },
+        "headingLetterSpacing": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 2
+        },
         "weightRegular": {
           "$ref": "#/$defs/fontWeight"
         },

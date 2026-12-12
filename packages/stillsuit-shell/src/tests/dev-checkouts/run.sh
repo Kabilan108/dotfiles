@@ -42,6 +42,7 @@ if rg -n 'openUrlExternally|openHelperPath|execDetached' "$plugin_root"; then
 fi
 rg -F 'readonly property bool hostedPanel: true' "$plugin_root/Panel.qml" >/dev/null
 rg -F 'required property var screen' "$plugin_root/Panel.qml" >/dev/null
+test -f "$plugin_root/assets/moberg.svg"
 
 bash_path=$(command -v bash)
 cat >"$fixture_root/helper.sh" <<HELPER

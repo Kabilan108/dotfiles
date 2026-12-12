@@ -307,6 +307,15 @@ ShellRoot {
             button.iconName = "copy"
             _assert(button.effectiveAccessibleName === "copy",
                     "icon-only button lacks an accessible name")
+            button.ghost = true
+            var background = button.children.find(child => child.border !== undefined)
+            _assert(background.border.width === 0, "idle ghost button gained a border")
+            button.keyboardFocused = true
+            _assert(background.border.width === 1 && String(background.border.color)
+                    === fixture.theme.semantic.outline.focus,
+                    "icon-only button lost its keyboard focus ring")
+            button.keyboardFocused = false
+            _assert(background.border.width === 0, "ghost button kept its focus ring")
 
             var toggle = _create(toggleComponent, objects)
             var requestedToggle = null
@@ -323,6 +332,12 @@ ShellRoot {
             toggle.busy = true
             requestedToggle = null
             _assert(!toggle.trigger() && requestedToggle === null, "busy toggle dispatched")
+            _assert(toggle.checked && !_childWithName(toggle, "refresh"),
+                    "a pending toggle should preserve its state without a refresh glyph")
+            toggle.iconName = "airplane"
+            toggle.accessibleName = "Airplane mode"
+            _assert(_childWithName(toggle, "airplane") && toggle.effectiveAccessibleName
+                    === "Airplane mode", "an icon-only toggle needs a readable name")
 
             var slider = _create(sliderComponent, objects)
             slider.value = 150

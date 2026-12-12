@@ -23,6 +23,8 @@ Ui.ShellAction {
 
     Rectangle {
         anchors.fill: parent
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
         radius: control.theme.metrics.radiusMedium
         color: control.picked ? Sound.tint(control.theme.semantic.content.primary,
                                            Sound.pickedAlpha) : control.hovered

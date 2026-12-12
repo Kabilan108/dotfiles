@@ -491,10 +491,21 @@ ShellRoot {
         outputLevel.slider.handleKey(Qt.Key_Right)
         _assert(lastOutputVolume === 1 && audio.volume === 1, "keyboard volume clamps at maximum")
         fakeAudioModel.volume = 0.63
+        outputLevel.slider.pointerPress(0)
+        _assert(lastOutputVolume === 0 && outputLevel.slider.pointerFocus &&
+                !outputLevel.slider.focusVisible,
+                "clicking the slider moves it without a focus ring")
+        route.forceActiveFocus(Qt.TabFocusReason)
+        _assert(!outputLevel.slider.pointerFocus, "leaving the slider forgets pointer focus")
+        fakeAudioModel.volume = 0.63
 
         var micReading = _findObject(panel, "audio-microphone-reading")
         var micMute = _findObject(panel, "audio-microphone-mute")
         var micMeter = _findObject(panel, "audio-microphone-meter")
+        var micAction = _findObject(panel, "audio-microphone-choice")
+        _assert(_contains(micAction, micMeter) && _contains(micAction, micReading) && _contains(
+                    micAction, _findObject(panel, "audio-microphone-caret")) && !_contains(micAction,
+                                                                                           micMute), "microphone name, level and caret form one action beside an independent mute")
         _assert(micReading.visible && micReading.text === "Muted" && !micMeter.visible && micMute.silent
                 && micMute.iconName === "microphone-off",
                 "muted microphone shows its state in place of the meter")
@@ -570,13 +581,51 @@ ShellRoot {
         _findObject(panel, "audio-next").trigger()
         _assert(previousCalls === 1 && playPauseCalls === 1 && nextCalls === 1,
                 "transport buttons drive the selected player")
+        var title = _findObject(panel, "audio-track-title")
+        var artist = _findObject(panel, "audio-track-artist")
+        var source = _findObject(panel, "audio-player-choice")
+        var sourceCaret = _findObject(panel, "audio-player-caret")
+        _assert(title.text === "Playing track" && artist.visible && artist.text === "Artist B"
+                && source.visible && source.effectiveAccessibleName
+                === "Choose media player, Playing Player",
+                "title, artist and player source sit on their own lines")
+        _assert(source.canActivate && sourceCaret.visible && _contains(source, sourceCaret) &&
+                !_contains(source, title) && !_contains(source, artist),
+                "only the source line chooses a player")
+        fakeMediaModel.players = [playingPlayer]
+        _assert(!mediaPlate.choosesPlayer && source.visible && !source.canActivate &&
+                !sourceCaret.visible && !source.trigger() && panel.drawer === "",
+                "a lone player shows its name without a dead selector")
+        fakeMediaModel.players = [pausedPlayer, playingPlayer]
+        audio.mediaModel = fallbackMediaModel
+        _assert(title.text === "Unknown track" && !artist.visible && source.visible && !source.canActivate,
+                "artist line hides when it would repeat the player name")
+        audio.mediaModel = fakeMediaModel
         var seek = _findObject(panel, "audio-seek")
         _assert(Math.abs(seek.fraction - 45 / 240) < 0.00001,
-                "dotted scrubber shows the real position")
+                "seek scrubber shows the real position")
         seek.seekToFraction(0.5)
         _assert(seekTarget === 120, "scrubber seeks to the chosen point")
         seek.handleKey(Qt.Key_Right)
         _assert(seekTarget === 55, "scrubber keys seek ten seconds")
+        seek.pointerPress(seek.trackStart + seek.trackSpan / 4)
+        _assert(seek.pointerFocus && !seek.focusVisible && Math.abs(seek.fraction - 0.25) < 0.00001,
+                "clicking the scrubber previews without a focus ring")
+        seek.seekToFraction(seek.fraction)
+        _assert(seekTarget === 60 && seek.previewFraction === -1,
+                "releasing the scrubber seeks to the pressed tick")
+        var repeat = _findObject(panel, "audio-repeat")
+        _assert(repeat.iconName === "repeat" && !repeat.lit, "repeat starts off")
+        audio.media.cycleRepeat()
+        _assert(repeat.iconName === "repeat" && repeat.lit, "repeat all lights the repeat icon")
+        audio.media.cycleRepeat()
+        _assert(repeat.iconName === "repeat-one" && repeat.lit && _descendants(repeat).filter(
+                    function (item) {
+                        return item.text !== undefined
+                    }).length === 0, "repeat one uses its own icon without a badge")
+        _assert(repeat.effectiveAccessibleName === "Repeat track", "repeat one keeps its label")
+        audio.media.cycleRepeat()
+        _assert(playingPlayer.loopState === "none", "repeat cycles back to off")
         _assert(_findObject(panel, "audio-shuffle").visible && _findObject(panel,
                                                                            "audio-repeat").visible,
                 "shuffle and repeat stay available")
@@ -758,7 +807,77 @@ ShellRoot {
         _assert(mainPlate.height > route.height + 70,
                 "hero plate holds the level and microphone rows")
         var seek = _findObject(panel, "audio-seek")
-        _assert(seek.width > 120 && seek.dotCount > 20, "dotted scrubber fills the scrub row")
+        _assert(seek.width > 120 && seek.tickCount > 20, "seek ticks fill the scrub row")
+        var tickBars = _findObject(seek, "audio-seek-ticks").children.filter(function (item) {
+            return item.center !== undefined
+        }).sort(function (a, b) {
+            return a.x - b.x
+        })
+        var evenTicks = tickBars.length === seek.tickCount
+        for (var t = 0; t < tickBars.length; t++) {
+            evenTicks = evenTicks && tickBars[t].height === seek.tickHeight && tickBars[t].width
+                    === seek.tickWidth && tickBars[t].radius === seek.tickWidth / 2
+            if (t > 0)
+                evenTicks = evenTicks && Math.abs(tickBars[t].x - tickBars[t - 1].x - seek.pitch)
+                        < 0.001
+
+        }
+        _assert(evenTicks && seek.tickHeight >= fixtureTheme.metrics.spaceUnit * 3,
+                "seek ticks are tall, rounded, equal and evenly spaced")
+        _assert(seek.trackStart - seek.tickWidth / 2 >= 0 && seek.trackStart + seek.trackSpan
+                + seek.tickWidth / 2 <= seek.width, "seek ticks stay inside the scrubber")
+        var playhead = seek.playhead
+        _assert(playhead.visible && playhead.height > seek.tickHeight + 4 && Math.abs(playhead.x
+                                                                                      + playhead.width
+                                                                                      / 2 - seek.playheadCenter)
+                <= 0.5 && Math.abs(seek.playheadCenter - seek.trackStart - seek.trackSpan * 45
+                                   / 240) < 0.001, "playhead marks the real position without hover")
+        var litBefore = true
+        var dimAfter = true
+        var clearAround = true
+        for (var u = 0; u < tickBars.length; u++) {
+            var bar = tickBars[u]
+            if (Math.abs(bar.center - seek.playheadCenter) <= (playhead.width + bar.width) / 2 + 1)
+                clearAround = clearAround && !bar.visible
+            else if (bar.center < seek.playheadCenter)
+                litBefore = litBefore && Qt.colorEqual(bar.color,
+                                                       fixtureTheme.semantic.content.primary)
+            else
+                dimAfter = dimAfter && Qt.colorEqual(bar.color,
+                                                     fixtureTheme.semantic.outline.strong)
+        }
+        _assert(litBefore && dimAfter && clearAround,
+                "ticks fill up to a playhead that stands clear of them")
+        var micAction = _findObject(panel, "audio-microphone-choice")
+        var micCaret = _findObject(panel, "audio-microphone-caret")
+        var micMute = _findObject(panel, "audio-microphone-mute")
+        var micMeter = _findObject(panel, "audio-microphone-meter")
+        var routeCaretRight = route.mapToItem(panel, route.width, 0).x - fixtureTheme.metrics.spaceUnit
+                * 3 - 1
+        micAction.focusFromPointer()
+        _assert(micAction.activeFocus && !micAction.focusVisible,
+                "clicking the microphone drawer should not leave an outline")
+        route.forceActiveFocus(Qt.TabFocusReason)
+        _assert(route.focusVisible && !micAction.pointerFocus,
+                "tabbing away from a clicked action should restore visible keyboard focus")
+        route.focusFromPointer()
+        route.handleKey(Qt.Key_Left, 0, false)
+        _assert(route.focusVisible, "using the keyboard should restore focus on the same action")
+        var caretRight = micCaret.mapToItem(panel, micCaret.width, 0).x
+        _assert(micMeter.visible && micCaret.mapToItem(panel, 0, 0).x >= micMeter.mapToItem(panel,
+                                                                                            micMeter.width,
+                                                                                            0).x && Math.abs(
+                    caretRight - routeCaretRight) < 0.5,
+                "microphone caret sits at the far right after the level")
+        _assert(micMute.mapToItem(panel, micMute.width, 0).x <= micAction.mapToItem(panel, 0, 0).x
+                + 0.5, "microphone mute stays outside the level action")
+        var title = _findObject(panel, "audio-track-title")
+        var artist = _findObject(panel, "audio-track-artist")
+        var source = _findObject(panel, "audio-player-choice")
+        var sourceName = source.mapToItem(panel, 0, 0)
+        _assert(title.mapToItem(panel, 0, 0).y + title.height <= artist.mapToItem(panel, 0, 0).y
+                + 0.5 && artist.mapToItem(panel, 0, 0).y + artist.height <= sourceName.y + 0.5,
+                "title, artist and source stack top to bottom")
         var outputLevel = _findObject(panel, "audio-output-level")
         var thumb = _findObject(outputLevel, "sound-slider-thumb")
         fakeAudioModel.volume = 0.63
@@ -779,6 +898,10 @@ ShellRoot {
         for (var i = 0; i < children.length; i++)
             result = result.concat(_descendants(children[i]))
         return result
+    }
+
+    function _contains(container, item) {
+        return _descendants(container).indexOf(item) >= 0
     }
 
     function _choice(container, label) {

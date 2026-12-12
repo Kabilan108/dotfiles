@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../../../ui" as Ui
@@ -9,6 +10,9 @@ Ui.ShellAction {
     required property string outputId
     property var service: null
     readonly property alias indicatorDot: recordingDot
+    readonly property bool recordingKeyVisible: activeRecording
+    readonly property bool meetingKeyVisible: showsMeeting
+    readonly property bool collapsed: !recordingKeyVisible && !meetingKeyVisible
     readonly property bool showsRecordingDot: activeRecording && !paused
     readonly property var workflows: context.services.get("stillsuit.workflows")
     readonly property var recording: workflows ? workflows.recording : null
@@ -87,7 +91,7 @@ Ui.ShellAction {
                                                    ? "Meeting note ready. Click to copy its path." :
                                                      meetingLabel
     accessibleFallback: "Recording status"
-    implicitWidth: segments.implicitWidth
+    implicitWidth: collapsed ? 0 : segments.implicitWidth
     implicitHeight: theme.metrics.barHeight
     onActivated: root.toggleRecording()
 
@@ -167,7 +171,9 @@ Ui.ShellAction {
         Item {
             id: recordingSegment
 
-            width: recordingRow.implicitWidth + root.horizontalPadding * 2
+            visible: root.recordingKeyVisible
+            width: root.recordingKeyVisible ? recordingRow.implicitWidth + root.horizontalPadding
+                                              * 2 : 0
             height: parent.height
 
             Ui.ShellBarKey {
@@ -239,14 +245,9 @@ Ui.ShellAction {
                 Ui.ShellIcon {
                     visible: !root.showsRecordingDot
                     theme: root.theme
-                    name: root.activeRecording ? "pause" : "record"
-                    pixelSize: root.activeRecording ? Math.round(root.theme.metrics.iconSmall
-                                                                 * 0.76) : root.theme.metrics.iconSmall
-                    color: root.activeRecording ? root.recordingColor : root.selected
-                                                  || recordingPointer.containsMouse
-                                                  || recordingPointer.pressed
-                                                  ? root.theme.component.bar.clusterActiveText :
-                                                    root.theme.component.bar.clusterText
+                    name: "pause"
+                    pixelSize: Math.round(root.theme.metrics.iconSmall * 0.76)
+                    color: root.recordingColor
                 }
 
                 Ui.ShellText {
@@ -278,8 +279,9 @@ Ui.ShellAction {
         Item {
             id: meetingSegment
 
-            visible: root.showsMeeting
-            width: visible ? meetingRow.implicitWidth + root.horizontalPadding * 2 : 0
+            visible: root.meetingKeyVisible
+            width: root.meetingKeyVisible ? meetingRow.implicitWidth + root.horizontalPadding * 2 :
+                                            0
             height: parent.height
 
             Ui.ShellBarKey {
