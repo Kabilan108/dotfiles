@@ -101,13 +101,68 @@ jq -e '
     and .secondaryColumns == 4 and .secondaryFocusedColumn == 2
     and .inline and .clockServiceInstances == 1
     and .osdViews == 2 and .osdOutputIds[0] != .osdOutputIds[1]
-    and .sharedOsdService and .compactOsdBar
-    and .osdPanelBackground and .osdMediumRadius
-    and .osdBorder and .osdTrack and .osdFillAssignment and .osdText
-    and .audioSignal and .brightnessSignal
-    and .osdIdleHidden and .osdBrightnessShown and .osdVolumeShown
-    and .accessible
+    and .sharedOsdService and .stableOsdBar
+    and .osdPanelBackground and .osdPlateLift and .osdPillRadius
+    and .osdTrack and .osdFillAssignment and .osdText
+    and .osdMutedMeter and .osdZeroMeter and .osdPreciseMeter and .osdClampedMeter
+    and .osdBeaconIcon and .audioIconPlain and .brightnessIconTint
+    and .audioSignal and .brightnessSignal and .microphoneSignal
+    and .osdIdleHidden and .osdBrightnessShown and .osdVolumeShown and .osdMicrophoneShown
+    and .osdPassive and .accessible
 ' >/dev/null <<<"$contracts"
+
+osd_layout() {
+    [[ $(ipc osdScene "$1") == ok ]]
+    sleep 0.2
+    ipc osdLayout
+}
+single=$(osd_layout level)
+jq -e '
+    .shown == ["osd-volume"] and .volumeIcon == "volume-up" and .volumeLabel == "42%"
+    and (.volumeMuted | not) and .volumeTarget == 0.42
+' >/dev/null <<<"$single"
+jq -e '.shown == ["osd-volume"] and .volumeIcon == "volume-down" and .volumeLabel == "0%"
+    and (.volumeMuted | not) and .volumeTarget == 0' >/dev/null <<<"$(osd_layout zero)"
+jq -e '.shown == ["osd-volume"] and .volumeIcon == "volume-mute" and .volumeLabel == "Mute"
+    and .volumeMuted and .volumeTarget == 0' >/dev/null <<<"$(osd_layout muted)"
+jq -e '.shown == ["osd-volume"] and .volumeLabel == "54%" and .volumeTarget == 0.537' \
+    >/dev/null <<<"$(osd_layout precise)"
+jq -e '.shown == ["osd-microphone"] and .microphoneLabel == "41%" and .microphoneTarget == 0.41' \
+    >/dev/null <<<"$(osd_layout micLevel)"
+jq -e '.shown == ["osd-microphone-muted"]' >/dev/null <<<"$(osd_layout micMuted)"
+stacked=$(osd_layout stacked)
+jq -e --argjson single "$(jq .windowHeight <<<"$single")" '
+    .shown == ["osd-volume", "osd-microphone", "osd-brightness"]
+    and .windowHeight > $single
+    and .volumeWidth == .microphoneWidth and .volumeWidth == .brightnessWidth
+    and .brightnessTinted
+' >/dev/null <<<"$stacked"
+jq -e '.shown == ["osd-volume", "osd-microphone-muted", "osd-brightness"]
+    and .beaconCentered and .beaconNarrower' >/dev/null <<<"$(osd_layout stackedMuted)"
+[[ $(ipc osdScene idle) == ok ]]
+
+osd_service() {
+    ipc osdServiceState
+}
+for _ in {1..40}; do
+    jq -e '.settling | not' >/dev/null <<<"$(osd_service)" && break
+    sleep 0.05
+done
+jq -e '(.startupRevealed | not) and (.settling | not) and (.volumeVisible | not)
+    and (.microphoneVisible | not)' >/dev/null <<<"$(osd_service)"
+[[ $(ipc osdReveal volume) == ok ]]
+[[ $(ipc osdReveal microphone) == ok ]]
+jq -e '.volumeVisible and .microphoneVisible and (.brightnessVisible | not)' \
+    >/dev/null <<<"$(osd_service)"
+[[ $(ipc osdReveal sourceChange) == ok ]]
+[[ $(ipc osdReveal microphone) == ok ]]
+jq -e '.volumeVisible and (.microphoneVisible | not) and .microphoneSettling' \
+    >/dev/null <<<"$(osd_service)"
+sleep 0.6
+[[ $(ipc osdReveal microphone) == ok ]]
+jq -e '.microphoneVisible and (.microphoneSettling | not)' >/dev/null <<<"$(osd_service)"
+sleep 2
+jq -e '(.volumeVisible | not) and (.microphoneVisible | not)' >/dev/null <<<"$(osd_service)"
 
 wheel=$(ipc wheel)
 jq -e '

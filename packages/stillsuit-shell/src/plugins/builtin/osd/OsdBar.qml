@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../../../ui" as Ui
+import "OsdPlateTone.js" as OsdPlateTone
 
 Item {
     id: root
@@ -10,85 +11,103 @@ Item {
     required property real value
     required property string signalRole
     property string label: ""
+    property bool muted: false
+    property bool tintIcon: false
     property string accessibleName: label === "" ? signalRole + " level" : signalRole + " level "
                                                    + label
 
-    readonly property real clampedValue: Math.min(Math.max(value, 0), 1)
+    readonly property var theme: context.theme
     readonly property bool reducedMotion: context.settings && context.settings.values
                                           && context.settings.values.reducedMotion === true
     readonly property int motionDuration: reducedMotion ? 0 : context.theme.motion.normal
-    readonly property color backgroundColor: context.theme.semantic.surface.panel
-    readonly property color borderColor: context.theme.component.osd.border
-    readonly property color trackColor: context.theme.component.osd.track
-    readonly property color configuredFillColor: context.theme.component.osd.fill
-    readonly property color textColor: context.theme.component.osd.text
-    readonly property real surfaceRadius: context.theme.metrics.radiusMedium
-    readonly property color signalColor: context.theme.semantic.signal[signalRole] !== undefined
-                                         ? context.theme.semantic.signal[signalRole] :
-                                           configuredFillColor
+    readonly property alias meter: levelMeter
+    readonly property color backgroundColor: plate.bottomColor
+    readonly property color plateTopColor: plate.topColor
+    readonly property color trackColor: levelMeter.trackColor
+    readonly property color configuredFillColor: theme.component.osd.fill
+    readonly property real surfaceRadius: plate.radius
+    readonly property color textColor: theme.component.osd.text
+    readonly property color signalColor: theme.semantic.signal[signalRole] !== undefined
+                                         ? theme.semantic.signal[signalRole] : configuredFillColor
+    readonly property color iconColor: muted ? theme.semantic.status.danger : tintIcon
+                                               ? signalColor : theme.component.osd.text
+    readonly property real sidePadding: theme.metrics.spaceUnit * 4.5
+    readonly property real gap: theme.metrics.spaceUnit * 3.25
+    readonly property real labelSlot: Math.ceil(Math.max(digitsMetrics.advanceWidth,
+                                                         muteMetrics.advanceWidth))
 
-    implicitWidth: 216
+    implicitWidth: sidePadding * 2 + icon.implicitWidth + gap + levelMeter.implicitWidth + gap
+                   + labelSlot
+
     implicitHeight: 44
+    Accessible.role: Accessible.ProgressBar
+    Accessible.name: accessibleName
 
-    Ui.ShellSurface {
-        id: surface
+    TextMetrics {
+        id: digitsMetrics
+
+        font: labelText.font
+        text: "000%"
+    }
+
+    TextMetrics {
+        id: muteMetrics
+
+        font: labelText.font
+        text: "Mute"
+    }
+
+    Ui.ShellPlate {
+        id: plate
 
         anchors.fill: parent
-        theme: root.context.theme
-        kind: "osd"
+        theme: root.theme
+        radius: height / 2
+        topColor: OsdPlateTone.lift(root.theme)
+    }
 
-        RowLayout {
-            anchors {
-                fill: parent
-                leftMargin: root.context.theme.metrics.spaceUnit * 3
-                rightMargin: root.context.theme.metrics.spaceUnit * 3
-            }
-            spacing: root.context.theme.metrics.spaceUnit * 2
+    RowLayout {
+        anchors {
+            fill: parent
+            leftMargin: root.sidePadding
+            rightMargin: root.sidePadding
+        }
+        spacing: root.gap
 
-            Ui.ShellIcon {
-                theme: root.context.theme
-                name: root.iconName
-                role: root.signalRole
-                sizeRole: "medium"
-                accessibleName: root.accessibleName
-            }
+        Ui.ShellIcon {
+            id: icon
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 6
-                radius: height / 2
-                color: root.trackColor
+            theme: root.theme
+            name: root.iconName
+            color: root.iconColor
+            accessibleName: root.accessibleName
+        }
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    color: root.signalColor
-                    transformOrigin: Item.Left
+        OsdMeter {
+            id: levelMeter
 
-                    transform: Scale {
-                        origin.x: 0
-                        origin.y: 0
-                        xScale: root.clampedValue
-                        yScale: 1
+            Layout.alignment: Qt.AlignVCenter
+            theme: root.theme
+            value: root.value
+            tint: root.signalColor
+            muted: root.muted
+            motionDuration: root.motionDuration
+        }
 
-                        Behavior on xScale {
-                            NumberAnimation {
-                                duration: root.motionDuration
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
-                }
-            }
+        Ui.ShellText {
+            id: labelText
 
-            Ui.ShellText {
-                visible: root.label !== ""
-                theme: root.context.theme
-                text: root.label
-                color: root.textColor
-                sizeRole: "caption"
-                monospace: true
-            }
+            Layout.preferredWidth: root.labelSlot
+            visible: root.label !== ""
+            theme: root.theme
+            text: root.label
+            color: root.textColor
+            horizontalAlignment: Text.AlignRight
+            font.weight: root.theme.typography.weightMedium
+            font.letterSpacing: -0.15
+            font.features: ({
+                                "tnum": 1
+                            })
         }
     }
 }

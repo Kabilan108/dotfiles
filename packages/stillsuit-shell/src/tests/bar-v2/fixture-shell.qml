@@ -87,6 +87,39 @@ ShellRoot {
         context.compositor = next
     }
 
+    property bool osdStartupRevealed: true
+    readonly property real osdMeterWidth: 188
+
+    function findOsdItem(item, name) {
+        if (!item)
+            return null
+        if (item.objectName === name)
+            return item
+        for (var i = 0; i < item.children.length; i++) {
+            var found = fixture.findOsdItem(item.children[i], name)
+            if (found)
+                return found
+        }
+        return null
+    }
+
+    function osdItem(name) {
+        return fixture.findOsdItem(primaryOsd.window.contentItem, name)
+    }
+
+    function channelsNear(left, right) {
+        var a = Qt.color(left)
+        var b = Qt.color(right)
+        return Math.abs(a.r - b.r) < 0.004 && Math.abs(a.g - b.g) < 0.004 && Math.abs(a.b - b.b)
+                < 0.004
+    }
+
+    function halfway(left, right) {
+        var a = Qt.color(left)
+        var b = Qt.color(right)
+        return Qt.rgba((a.r + b.r) / 2, (a.g + b.g) / 2, (a.b + b.b) / 2, 1)
+    }
+
     function recordWorkspace(outputId, count) {
         var next = Object.assign({}, productionWorkspaceCounts)
         next[String(outputId)] = count
@@ -100,6 +133,9 @@ ShellRoot {
         property real volume: 0.42
         property bool muted: false
         property bool volumeVisible: false
+        property real microphoneLevel: 0.41
+        property bool microphoneMuted: false
+        property bool microphoneVisible: false
         property real brightness: 0.68
         property bool brightnessVisible: false
     }
@@ -187,6 +223,9 @@ ShellRoot {
         property var theme: ({
                                  schemaVersion: 2,
                                  semantic: {
+                                     background: {
+                                         canvas: "#11111b"
+                                     },
                                      surface: {
                                          bar: "#181825",
                                          panel: "#181825",
@@ -398,9 +437,68 @@ ShellRoot {
             context: context
             iconName: "brightness"
             signalRole: "brightness"
+            tintIcon: true
             value: osdService.brightness
             label: "68%"
         }
+        Osd.OsdBar {
+            id: mutedBar
+            context: context
+            iconName: "volume-mute"
+            signalRole: "audio"
+            value: osdService.volume
+            muted: true
+            label: "Mute"
+        }
+        Osd.OsdBar {
+            id: zeroBar
+            context: context
+            iconName: "volume-down"
+            signalRole: "audio"
+            value: 0
+            label: "0%"
+        }
+        Osd.OsdBar {
+            id: preciseBar
+            context: context
+            iconName: "volume-up"
+            signalRole: "audio"
+            value: 0.537
+            label: "54%"
+        }
+        Osd.OsdBar {
+            id: loudBar
+            context: context
+            iconName: "volume-up"
+            signalRole: "audio"
+            value: 1.12
+            label: "112%"
+        }
+        Osd.OsdBar {
+            id: microphoneBar
+            context: context
+            iconName: "microphone"
+            signalRole: "microphone"
+            value: osdService.microphoneLevel
+            label: "41%"
+        }
+        Osd.OsdBeacon {
+            id: microphoneBeacon
+            context: context
+            iconName: "microphone-off"
+            text: "Microphone muted"
+        }
+    }
+
+    Osd.Service {
+        id: realOsd
+
+        context: context
+        Component.onCompleted: Qt.callLater(function () {
+            realOsd.revealVolume()
+            realOsd.revealMicrophone()
+            fixture.osdStartupRevealed = realOsd.volumeVisible || realOsd.microphoneVisible
+        })
     }
 
     Osd.OsdOverlay {
@@ -435,6 +533,9 @@ ShellRoot {
             osdService.volumeVisible = true
             var osdVolumeShown = primaryOsd.visible && secondaryOsd.visible
             osdService.volumeVisible = false
+            osdService.microphoneVisible = true
+            var osdMicrophoneShown = primaryOsd.visible && secondaryOsd.visible
+            osdService.microphoneVisible = false
             return JSON.stringify({
                                       barHeight: productionBar.barHeight,
                                       outerGap: productionBar.outerGap,
@@ -456,17 +557,46 @@ ShellRoot {
                                       osdViews: 2,
                                       osdOutputIds: [primaryOsd.outputId, secondaryOsd.outputId],
                                       sharedOsdService: primaryOsd.service === secondaryOsd.service,
-                                      compactOsdBar: audioBar.implicitWidth === 216
-                                                     && audioBar.implicitHeight === 44
-                                                     && brightnessBar.implicitWidth === 216
-                                                     && brightnessBar.implicitHeight === 44,
+                                      stableOsdBar: [brightnessBar, mutedBar, zeroBar, preciseBar,
+                                          loudBar, microphoneBar].every(function (bar) {
+                                              return bar.implicitWidth === audioBar.implicitWidth
+                                                      && bar.implicitHeight === 44
+                                                      && bar.meter.width === fixture.osdMeterWidth
+                                          }) && audioBar.implicitHeight === 44,
                                       osdPanelBackground: String(audioBar.backgroundColor)
                                                           === String(
                                                               context.theme.semantic.surface.panel),
-                                      osdMediumRadius: audioBar.surfaceRadius
-                                                       === context.theme.metrics.radiusMedium,
-                                      osdBorder: String(audioBar.borderColor) === String(
-                                                     context.theme.component.osd.border),
+                                      osdPlateLift: fixture.channelsNear(audioBar.plateTopColor,
+                                                                         fixture.halfway(
+                                                                             context.theme.semantic.surface.raised,
+                                                                             context.theme.semantic.surface.panel)),
+                                      osdPillRadius: audioBar.surfaceRadius === audioBar.height / 2
+                                                     && microphoneBeacon.surfaceRadius
+                                                     === microphoneBeacon.height / 2,
+                                      osdMutedMeter: mutedBar.meter.targetValue === 0
+                                                     && mutedBar.meter.fillWidth === 0 && String(
+                                                         mutedBar.iconColor) === String(
+                                                         microphoneBeacon.iconColor),
+                                      osdZeroMeter: zeroBar.meter.targetValue === 0
+                                                    && zeroBar.meter.fillWidth === 0,
+                                      osdPreciseMeter: preciseBar.meter.targetValue === 0.537
+                                                       && Math.abs(preciseBar.meter.fillWidth
+                                                                   - fixture.osdMeterWidth * 0.537)
+                                                       < 0.000001,
+                                      osdClampedMeter: loudBar.meter.targetValue === 1
+                                                       && loudBar.meter.fillWidth
+                                                       === fixture.osdMeterWidth,
+                                      osdBeaconIcon: String(microphoneBeacon.iconColor) === String(
+                                                         context.theme.semantic.status.danger),
+                                      microphoneSignal: String(microphoneBar.signalColor) === String(
+                                                            context.theme.semantic.signal.microphone),
+                                      brightnessIconTint: String(brightnessBar.iconColor) === String(
+                                                              context.theme.semantic.signal.brightness),
+                                      audioIconPlain: String(audioBar.iconColor) === String(
+                                                          context.theme.component.osd.text),
+                                      osdPassive: primaryOsd.window.focusable === false
+                                                  && secondaryOsd.window.focusable === false
+                                                  && primaryOsd.window.mask !== null,
                                       osdTrack: String(audioBar.trackColor) === String(
                                                     context.theme.component.osd.track),
                                       osdFillAssignment: String(audioBar.configuredFillColor)
@@ -481,11 +611,82 @@ ShellRoot {
                                       osdIdleHidden: osdIdleHidden,
                                       osdBrightnessShown: osdBrightnessShown,
                                       osdVolumeShown: osdVolumeShown,
+                                      osdMicrophoneShown: osdMicrophoneShown,
                                       accessible: audioBar.accessibleName !== ""
                                                   && brightnessBar.accessibleName !== ""
+                                                  && microphoneBar.accessibleName !== ""
+                                                  && microphoneBeacon.Accessible.name
+                                                  === "Microphone muted"
                                                   && primaryWorkspaces.accessibleName !== ""
                                                   && clockView.accessibleName !== ""
                                   })
+        }
+
+        function osdScene(scene: string): string {
+            osdService.volume = scene === "zero" ? 0 : scene === "precise" ? 0.537 : 0.42
+            osdService.muted = scene === "muted"
+            var stacked = scene === "stacked" || scene === "stackedMuted"
+            osdService.microphoneMuted = scene === "micMuted" || scene === "stackedMuted"
+            osdService.volumeVisible = scene !== "idle" && scene !== "micMuted" && scene
+                    !== "micLevel"
+
+            osdService.microphoneVisible = stacked || scene === "micMuted" || scene === "micLevel"
+            osdService.brightnessVisible = stacked
+            return "ok"
+        }
+
+        function osdLayout(): string {
+            var volume = fixture.osdItem("osd-volume")
+            var microphone = fixture.osdItem("osd-microphone")
+            var beacon = fixture.osdItem("osd-microphone-muted")
+            var brightness = fixture.osdItem("osd-brightness")
+            var shown = [volume, microphone, beacon, brightness].filter(function (item) {
+                return item && item.visible
+            }).map(function (item) {
+                return item.objectName
+            })
+            return JSON.stringify({
+                                      shown: shown,
+                                      windowHeight: primaryOsd.window.implicitHeight,
+                                      volumeIcon: volume.iconName,
+                                      volumeLabel: volume.label,
+                                      volumeMuted: volume.muted,
+                                      volumeTarget: volume.meter.targetValue,
+                                      volumeWidth: volume.implicitWidth,
+                                      volumeX: volume.x,
+                                      microphoneLabel: microphone.label,
+                                      microphoneTarget: microphone.meter.targetValue,
+                                      microphoneWidth: microphone.implicitWidth,
+                                      beaconCentered: Math.abs(beacon.x + beacon.width / 2
+                                                               - beacon.parent.width / 2) < 1,
+                                      beaconNarrower: beacon.width < volume.width,
+                                      brightnessWidth: brightness.implicitWidth,
+                                      brightnessTinted: String(brightness.iconColor) === String(
+                                                            context.theme.semantic.signal.brightness)
+                                                        && String(volume.iconColor) === String(
+                                                            context.theme.component.osd.text)
+                                  })
+        }
+
+        function osdServiceState(): string {
+            return JSON.stringify({
+                                      startupRevealed: fixture.osdStartupRevealed,
+                                      settling: realOsd.audioSettling,
+                                      microphoneSettling: realOsd.microphoneSettling,
+                                      volumeVisible: realOsd.volumeVisible,
+                                      microphoneVisible: realOsd.microphoneVisible,
+                                      brightnessVisible: realOsd.brightnessVisible
+                                  })
+        }
+
+        function osdReveal(kind: string): string {
+            if (kind === "volume")
+                realOsd.revealVolume()
+            else if (kind === "microphone")
+                realOsd.revealMicrophone()
+            else if (kind === "sourceChange")
+                realOsd.settleMicrophone()
+            return "ok"
         }
 
         function wheel(): string {
