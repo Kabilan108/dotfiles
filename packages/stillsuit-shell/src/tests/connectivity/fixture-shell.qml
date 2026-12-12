@@ -80,6 +80,14 @@ ShellRoot {
         property bool wifiEnabled: true
         property bool wiredConnected: true
         property string wiredName: "Fixture Ethernet"
+        property var wiredConnections: [
+            {
+                device: "enp4s0",
+                name: "Fixture Ethernet",
+                addresses: ["192.0.2.10/24"],
+                carrier: "on"
+            }
+        ]
         property var networks: [root.openNetwork, root.savedNetwork, root.personalNetwork,
             root.enterpriseNetwork]
         property var vpns: [root.mobergVpn, root.otherVpn]
@@ -178,7 +186,8 @@ ShellRoot {
         }
     }
     property Component networkWidget: Qt.createComponent("plugins/builtin/network/Widget.qml")
-    property Component networkPanel: Qt.createComponent("plugins/builtin/network/Panel.qml")
+    property Component networkPanel: Qt.createComponent("file://" + Quickshell.shellDir
+                                                        + "/plugins/builtin/network/Panel.qml")
 
     property var liveWired: QtObject {
         property int type: DeviceType.Wired
@@ -486,6 +495,21 @@ ShellRoot {
 
     property var viewComponents: []
 
+    FloatingWindow {
+        id: panelWindow
+
+        implicitWidth: 400
+        implicitHeight: 900
+        color: "transparent"
+        visible: true
+
+        Item {
+            id: panelHost
+
+            anchors.fill: parent
+        }
+    }
+
     Component.onCompleted: {
         var urls = ["plugins/builtin/network/Widget.qml", "plugins/builtin/bluetooth/Widget.qml",
                     "plugins/builtin/bluetooth/Service.qml"]
@@ -498,6 +522,186 @@ ShellRoot {
         for (var i = 0; i < item.children.length; i++)
             result = result.concat(descendants(item.children[i]))
         return result
+    }
+
+    function visibleTexts(item) {
+        return descendants(item).filter(function (child) {
+            return child.visible && typeof child.text === "string" && child.text !== ""
+        }).map(function (child) {
+            return child.text
+        })
+    }
+
+    function refreshNetworks() {
+        fakeNetwork.networks = fakeNetwork.networks.slice()
+    }
+
+    function runPanelChecks(panel) {
+        var items = descendants(panel)
+        var scrollAreas = items.filter(function (item) {
+            return item.contentY !== undefined && item.contentHeight !== undefined
+        })
+        expect(scrollAreas.length === 1, "network panel must have one list scroll area")
+        var nearbyScroll = scrollAreas[0]
+        var scrollingItems = descendants(nearbyScroll)
+        var fixedItems = items.filter(function (item) {
+            return item.caption === "Tailscale" || item.caption === "VPN" || item.label
+                    === "Airplane mode" || item.text === "Nearby networks"
+        })
+        expect(fixedItems.length >= 4, "fixed network sections were not instantiated")
+        var fixedPositions = fixedItems.map(function (item) {
+            return item.mapToItem(panel, 0, 0).y
+        })
+        nearbyScroll.contentY = 30
+        for (var fixedIndex = 0; fixedIndex < fixedItems.length; fixedIndex++) {
+            expect(scrollingItems.indexOf(fixedItems[fixedIndex]) === -1
+                   && fixedItems[fixedIndex].mapToItem(panel, 0, 0).y === fixedPositions[fixedIndex],
+                   "scrolling nearby networks moved a fixed section")
+        }
+        nearbyScroll.contentY = 0
+
+        expect(network.tailnetName === "fixture.ts.net" && network.tailnetFromDnsName(
+                   "host.tail-net.ts.net.") === "tail-net.ts.net" && network.tailnetFromDnsName(
+                   "host") === "", "the tailnet name was not derived from the device DNS name")
+        expect(network.tailscaleStateFor({
+                                             available: true,
+                                             status: "running"
+                                         }, true) === "connected" && network.tailscaleStateFor({
+                                                                                                   available:
+                                                                                                   true,
+                                                                                                   status: "running"
+                                                                                               }, false)
+               === "offline" && network.tailscaleStateFor({
+                                                              available: true,
+                                                              status: "starting"
+                                                          }, true) === "connecting"
+               && network.tailscaleStateFor({
+                                                available: true,
+                                                status: "needslogin"
+                                            }, true) === "signed-out" && network.tailscaleStateFor({
+                                                                                                       available:
+                                                                                                       true,
+                                                                                                       status: "stopped"
+                                                                                                   }, true)
+               === "off" && network.tailscaleStateFor({
+                                                          available: false
+                                                      }, true) === "unavailable",
+               "Tailscale backend states were not mapped")
+        var tailscaleRows = items.filter(function (item) {
+            return item.caption === "Tailscale"
+        })
+        expect(tailscaleRows.length === 1 && tailscaleRows[0].visible && tailscaleRows[0].value
+               === "fixture.ts.net" && panel.tailscaleState === "connected",
+               "the Tailscale row did not show the tailnet and its status")
+        expect(descendants(tailscaleRows[0]).filter(function (item) {
+            return item.activated !== undefined || item.toggled !== undefined
+        }).length === 0, "the Tailscale row must be informational, never a control")
+        expect(items.filter(function (item) {
+            return item.toggled !== undefined && String(item.accessibleName || item.label
+                                                        || "").toLowerCase().indexOf("tailscale")
+                    !== -1
+        }).length === 0, "a Tailscale toggle appeared in the network panel")
+        expect(visibleTexts(panel).filter(function (text) {
+            return text.indexOf("siren.") !== -1 || text.indexOf("vault.") !== -1 || text.indexOf("100.64.")
+                    !== -1
+        }).length === 0, "Tailscale service URLs or addresses are visible")
+
+        panel.detailsOpen = true
+        expect(panel.detailRows().some(function (row) {
+            return row.value === "192.0.2.10/24"
+        }) && panel.detailRows().some(function (row) {
+            return row.value === "enp4s0"
+        }), "wired connection details are missing")
+        panel.detailsOpen = false
+
+        panel.chooseNetwork(personalNetwork)
+        var passwordInputs = descendants(panel).filter(function (item) {
+            return item.echoMode === TextInput.Password
+        })
+        expect(panel.companionState === "credential" && passwordInputs.length === 1
+               && passwordInputs[0].visible,
+               "an unsaved secured network did not ask for its password")
+        passwordInputs[0].text = secret
+        panel.submitPassword()
+        expect(personalNetwork.connected && passwordInputs[0].text === "" && panel.companionState
+               === "list" && panel.joinNetwork === null,
+               "a successful password join did not return to the nearby list")
+        expect(visibleTexts(panel).join("\n").indexOf(secret) === -1,
+               "the Wi-Fi password is visible after joining")
+        personalNetwork.connected = false
+
+        panel.chooseNetwork(personalNetwork)
+        passwordInputs[0].text = "wrong-" + secret
+        panel.submitPassword()
+        expect(panel.companionState === "failed" && panel.joinError === "wrong password"
+               && passwordInputs[0].text === "" && panel.stageMessage().indexOf(
+                   "Couldn’t join Personal") === 0 && !personalNetwork.connected,
+               "a rejected password did not show the failed state")
+        panel.retryJoin()
+        expect(panel.companionState === "credential" && passwordInputs[0].text === "",
+               "retrying an unsaved secured network did not ask for the password again")
+        panel.cancelStage()
+        expect(panel.companionState === "list" && panel.credentialNetwork === null,
+               "cancelling the password prompt did not return to the list")
+
+        fakeNetwork.failNext = true
+        panel.chooseNetwork(openNetwork)
+        expect(panel.companionState === "failed" && !openNetwork.connected,
+               "a failed open-network join did not show the failed state")
+        panel.retryJoin()
+        expect(openNetwork.connected && panel.companionState === "list",
+               "retrying an open network did not join it")
+        network.activate(openNetwork, "")
+
+        panel.joinNetwork = savedNetwork
+        expect(network._begin("join", "saved-uuid") && panel.companionState === "connecting",
+               "an in-flight join did not show the connecting state")
+        network._finishModel({
+                                 status: "error",
+                                 error: "timed out"
+                             }, "join")
+        expect(panel.companionState === "failed" && panel.joinError === "timed out"
+               && panel.panelError === "", "a join failure did not settle into the failed state")
+        panel.cancelStage()
+        expect(panel.companionState === "list" && panel.joinNetwork === null,
+               "backing out of a failed join did not return to the list")
+
+        var savedNetworks = fakeNetwork.networks
+        fakeNetwork.networks = []
+        expect(panel.nearbyRows.length === 0 && visibleTexts(panel).indexOf("No networks found")
+               !== -1, "an empty scan did not show the empty state")
+        expect(network._begin("scan", "wifi") && visibleTexts(panel).indexOf(
+                   "Looking for networks") !== -1 && visibleTexts(panel).indexOf("Scanning") !== -1,
+               "an empty in-flight scan did not show the scanning state")
+        network._finishModel("ok", "scan")
+        fakeNetwork.networks = savedNetworks
+
+        fakeNetwork.wiredConnected = false
+        savedNetwork.connected = true
+        refreshNetworks()
+        expect(panel.heroState === "wifi" && panel.heroTitle() === "Home" && panel.nearbyRows.every(
+                   function (row) {
+                       return row.name !== "Home"
+                   }) && panel.tailscaleState === "connected",
+               "a connected Wi-Fi network did not lead the network panel")
+        savedNetwork.connected = false
+        refreshNetworks()
+        expect(panel.heroState === "searching" && panel.heroTitle() === "Not connected"
+               && panel.tailscaleState === "offline",
+               "Wi-Fi on without a connection did not show the searching state")
+        fakeNetwork.wifiEnabled = false
+        expect(panel.heroState === "off" && panel.companionState === "hidden",
+               "Wi-Fi off did not hide nearby networks")
+        fakeNetwork.airplaneEnabled = true
+        expect(panel.heroState === "airplane", "airplane mode did not lead the network panel")
+        fakeNetwork.airplaneEnabled = false
+        fakeNetwork.wifiEnabled = true
+        fakeNetwork.wiredConnected = true
+
+        network.lastError = "scan failed"
+        expect(panel.panelError === "scan failed" && visibleTexts(panel).indexOf("scan failed") !==
+               -1, "a network error was not shown in the panel")
+        network.lastError = ""
     }
 
     function expect(condition, message) {
@@ -695,46 +899,47 @@ ShellRoot {
                 expect(!widget.busy, "network widget stayed busy after the operation")
                 widget.destroy()
 
-                var panel = networkPanel.createObject(root, {
+                expect(networkPanel.status === Component.Ready, "network panel failed: "
+                       + networkPanel.errorString())
+                var panel = networkPanel.createObject(panelHost, {
                                                           context: viewContext,
                                                           service: network,
                                                           screen: null,
                                                           outputId: "fixture-output"
                                                       })
-                expect(panel && panel.connectedRows.length === 0 && panel.availableRows.length
-                       === 0 && panel.savedRows.length === 0 && panel.allowlistedVpns.length === 0,
-                       "a closed network panel must not derive network rows")
+                panel.visible = true
+                expect(panel && panel.nearbyRows.length === 0 && panel.wiredRows.length === 0
+                       && panel.allowlistedVpns.length === 0 && panel.activeReadOnlyVpns.length
+                       === 0, "a closed network panel must not derive network rows")
                 panel.open("{}")
-                expect(panel.availableRows.length === 2 && panel.savedRows.length === 2
+                expect(panel.nearbyRows.length === 4 && panel.wiredRows.length === 1
                        && panel.allowlistedVpns.length === 1 && panel.activeReadOnlyVpns.length
                        === 1, "an opened network panel did not derive its rows")
-                var panelItems = descendants(panel)
-                var scrollAreas = panelItems.filter(function (item) {
-                    return item.contentY !== undefined && item.contentHeight !== undefined
-                })
-                expect(scrollAreas.length === 1, "network panel must have one list scroll area")
-                var availableScroll = scrollAreas[0]
-                var scrollingItems = descendants(availableScroll)
-                var fixedItems = panelItems.filter(function (item) {
-                    return item.text === "tailscale" || item.text === "Connected" || item.text
-                            === "VPN" || item.label === "Airplane mode"
-                })
-                expect(fixedItems.length >= 4, "fixed network sections were not instantiated")
-                var fixedPositions = fixedItems.map(function (item) {
-                    return item.mapToItem(panel, 0, 0).y
-                })
-                availableScroll.contentY = 30
-                for (var fixedIndex = 0; fixedIndex < fixedItems.length; fixedIndex++) {
-                    expect(scrollingItems.indexOf(fixedItems[fixedIndex]) === -1
-                           && fixedItems[fixedIndex].mapToItem(panel, 0, 0).y
-                           === fixedPositions[fixedIndex],
-                           "scrolling available networks moved a fixed section")
-                }
-                availableScroll.contentY = 0
+                expect(panel.heroState === "wired" && panel.heroTitle() === "Ethernet"
+                       && panel.companionState === "list",
+                       "wired connection did not lead the network panel")
+                runPanelChecks(panel)
                 panel.close()
-                expect(panel.availableRows.length === 0 && panel.allowlistedVpns.length === 0,
-                       "a closed network panel kept deriving rows")
+                expect(panel.nearbyRows.length === 0 && panel.allowlistedVpns.length === 0
+                       && panel.credentialNetwork === null && panel.joinNetwork === null,
+                       "a closed network panel kept deriving rows or join state")
                 panel.destroy()
+                var offline = networkServiceComponent.createObject(root, {
+                                                                       forceUnavailable: true
+                                                                   })
+                var offlinePanel = networkPanel.createObject(panelHost, {
+                                                                 context: viewContext,
+                                                                 service: offline,
+                                                                 screen: null,
+                                                                 outputId: "fixture-output"
+                                                             })
+                offlinePanel.visible = true
+                offlinePanel.open("{}")
+                expect(offlinePanel.heroState === "unavailable" && offlinePanel.companionState
+                       === "hidden" && offlinePanel.tailscaleState === "unavailable",
+                       "an unavailable network service did not show the unavailable state")
+                offlinePanel.destroy()
+                offline.destroy()
                 expect(network.airplaneAvailable && !network.airplaneEnabled,
                        "airplane mode initial state is wrong")
                 expect(network.setAirplaneEnabled(true) === "ok" && network.airplaneEnabled &&

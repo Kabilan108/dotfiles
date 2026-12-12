@@ -1,13 +1,14 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import "../../../ui" as Ui
 
 Item {
     id: root
     readonly property bool hostedPanel: true
     implicitWidth: root.context.theme.metrics.panelWidth
-    implicitHeight: panelContent.implicitHeight + root.context.theme.metrics.panelPadding * 2
+    implicitHeight: plates.implicitHeight
     visible: false
     property bool opened: false
 
@@ -15,600 +16,1056 @@ Item {
     required property var service
     required property var screen
     required property string outputId
+
     property var credentialNetwork: null
-    property bool tailscaleExpanded: false
+    property var joinNetwork: null
+    property bool joinFailed: false
+    property string joinError: ""
+    property bool detailsOpen: false
 
-    readonly property var connectedRows: opened && service ? service.networks.filter(function (
-        network) {
-        return network && network.connected
-    }) : []
-    readonly property var availableRows: opened && service ? service.networks.filter(function (
-        network) {
-        return network && !network.connected && !network.known
-    }) : []
-    readonly property var savedRows: opened && service ? service.networks.filter(function (
-        network) {
-        return network && !network.connected && network.known
-    }) : []
-    readonly property var allowlistedVpns: opened && service ? service.vpns.filter(function (vpn) {
-        return vpn && vpn.name === "MobergAnalytics" && vpn.toggleAllowed !== false
-    }) : []
-    readonly property var activeReadOnlyVpns: opened && service ? service.vpns.filter(function (
-        vpn) {
-        return vpn && vpn.active && (vpn.name !== "MobergAnalytics" || vpn.readOnly === true)
-    }) : []
+    readonly property var theme: root.context.theme
+    readonly property bool reducedMotion: Boolean(root.context.settings
+                                                  && root.context.settings.values
+                                                  && root.context.settings.values.reducedMotion)
+    readonly property bool ready: Boolean(root.service && root.service.available)
+    readonly property bool wired: root.ready && root.service.wiredConnected
+    readonly property bool wifiOn: root.ready && root.service.wifiEnabled
+    readonly property bool airplane: root.ready && root.service.airplaneEnabled
+    readonly property bool idle: root.ready && root.service.operation === "idle"
+    readonly property var currentWifi: root.ready ? root.service.connectedNetwork : null
 
-    Ui.ShellSurface {
-        id: panelSurface
+    readonly property var nearbyRows: root.opened && root.service ? root.service.networks.filter(
+                                                                        root.isNearby) : []
+    readonly property var wiredRows: root.opened && root.service ? root.service.wiredConnections.filter(
+                                                                       Boolean) : []
+    readonly property var allowlistedVpns: root.opened && root.service ? root.service.vpns.filter(
+                                                                             root.isAllowlistedVpn) :
+                                                                         []
+    readonly property var activeReadOnlyVpns: root.opened && root.service ? root.service.vpns.filter(
+                                                                                root.isActiveReadOnlyVpn) :
+                                                                            []
 
-        anchors.fill: parent
+    readonly property string heroState: !root.ready ? "unavailable" : root.wired ? "wired" :
+                                                                                   root.currentWifi
+                                                                                   ? "wifi" :
+                                                                                     root.airplane
+                                                                                     ? "airplane" :
+                                                                                       root.wifiOn
+                                                                                       ? "searching" :
+                                                                                         "off"
+    readonly property string companionState: !root.wifiOn || root.airplane ? "hidden" :
+                                                                             root.credentialNetwork
+                                                                             ? "credential" :
+                                                                               root.joinNetwork
+                                                                               && root.joinFailed
+                                                                               ? "failed" :
+                                                                                 root.joinNetwork
+                                                                                 && root.service.joining
+                                                                                 ? "connecting" :
+                                                                                   "list"
+    readonly property bool hasDetails: root.heroState === "wired" || root.heroState === "wifi"
+    readonly property string tailscaleState: root.ready ? root.service.tailscaleState :
+                                                          "unavailable"
+    readonly property string panelError: root.ready && root.service.lastError !== ""
+                                         && root.companionState !== "failed"
+                                         ? root.service.lastError : ""
+    readonly property var stageNetwork: root.credentialNetwork || root.joinNetwork
 
-        theme: root.context.theme
-        kind: "panel"
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: function (mouse) {
-                mouse.accepted = true
-            }
+    Connections {
+        target: root.service
+        function onOperationChanged() {
+            if (root.service.operation === "idle")
+                root.settleJoin()
         }
+    }
 
-        ColumnLayout {
-            id: panelContent
+    ColumnLayout {
+        id: plates
 
-            anchors.fill: parent
-            anchors.margins: root.context.theme.metrics.panelPadding
-            spacing: 10
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: parent.top
+        }
+        spacing: 10
 
-            Ui.ShellPanelHeader {
-                Layout.fillWidth: true
-                theme: root.context.theme
-                title: "Network"
-                Ui.ShellButton {
-                    theme: root.context.theme
-                    label: ""
-                    iconName: "settings"
-                    compact: true
-                    ghost: true
-                    accessibleName: "Open network settings"
-                    onClicked: root.service.openManager()
+        Ui.ShellPlate {
+            id: mainPlate
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: mainColumn.implicitHeight
+            theme: root.theme
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: function (mouse) {
+                    mouse.accepted = true
                 }
             }
 
             ColumnLayout {
-                visible: Boolean(root.service && root.service.wiredConnected)
-                Layout.fillWidth: true
-                spacing: 4
-                Ui.ShellSectionLabel {
-                    theme: root.context.theme
-                    text: "Ethernet"
+                id: mainColumn
+
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
                 }
-                Repeater {
-                    model: root.service ? root.service.wiredConnections : []
-                    ColumnLayout {
-                        id: ethernetEntry
-                        required property var modelData
-                        property bool expanded: false
-                        Layout.fillWidth: true
-                        Ui.ShellRow {
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            label: ethernetEntry.modelData.name
-                            description: "Connected"
-                            iconName: "ethernet"
-                            trailingIconName: ethernetEntry.expanded ? "expand-less" : "expand-more"
-                            onClicked: ethernetEntry.expanded = !ethernetEntry.expanded
-                        }
-                        Ui.ShellText {
-                            visible: ethernetEntry.expanded
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            text: ethernetEntry.modelData.device + (ethernetEntry.modelData.carrier
-                                                                    ? " · Link "
-                                                                      + ethernetEntry.modelData.carrier :
-                                                                      "") + "\n" + (
-                                      ethernetEntry.modelData.addresses.length
-                                      ? ethernetEntry.modelData.addresses.join("\n") :
-                                        "IP address unavailable")
-                            sizeRole: "caption"
-                            role: "secondary"
-                            wrapMode: Text.WrapAnywhere
-                        }
-                    }
-                }
-            }
+                spacing: 0
 
-            Ui.ShellToggle {
-                Layout.fillWidth: true
-                theme: root.context.theme
-                label: "Wi-Fi"
-                description: root.service && root.service.wifiEnabled
-                             ? "NetworkManager radio is enabled" :
-                               "NetworkManager radio is disabled"
-                checked: Boolean(root.service && root.service.wifiEnabled)
-                busy: Boolean(root.service && root.service.wifiChanging)
-                interactive: Boolean(root.service && root.service.available &&
-                                     !root.service.airplaneEnabled && root.service.operation
-                                     === "idle")
-                onToggled: function (requested) {
-                    root.service.setWifiEnabled(requested)
-                }
-            }
+                Item {
+                    id: hero
 
-            Ui.ShellStatus {
-                Layout.fillWidth: true
-                visible: root.service && root.service.lastError !== ""
-                theme: root.context.theme
-                status: "danger"
-                iconName: "danger"
-                label: root.service ? root.service.lastError : ""
-                wrap: true
-                maximumLines: 3
-            }
-
-            Ui.ShellStateView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: !root.service || !root.service.available
-                theme: root.context.theme
-                mode: "error"
-                title: "NetworkManager unavailable"
-                message: "The fixed Stillsuit network helper is not configured or running."
-                iconName: "wifi-off"
-            }
-
-            ColumnLayout {
-                id: panelBody
-
-                Layout.fillWidth: true
-                visible: root.service && root.service.available
-                spacing: 6
-
-                GridLayout {
                     Layout.fillWidth: true
-                    visible: root.service && root.service.tailscale.available
-                    columns: 2
-                    columnSpacing: 12
-                    rowSpacing: 0
-
-                    Ui.ShellText {
-                        Layout.rowSpan: 2
-                        theme: root.context.theme
-                        text: "tailscale"
-                        sizeRole: "label"
-                    }
+                    implicitHeight: 76
 
                     Ui.ShellAction {
-                        Layout.fillWidth: true
-                        implicitHeight: 16
-                        accessibleName: "Copy Tailscale DNS name"
-                        onActivated: root.service.copyTailscale("dns")
-
-                        Ui.ShellText {
-                            anchors.fill: parent
-                            theme: root.context.theme
-                            text: String(root.service.tailscale.dnsName || "")
-                            sizeRole: "caption"
-                            role: "muted"
-                            elide: Text.ElideLeft
-                            horizontalAlignment: Text.AlignRight
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.service.copyTailscale("dns")
-                        }
-                    }
-
-                    Ui.ShellAction {
-                        Layout.fillWidth: true
-                        implicitHeight: 16
-                        accessibleName: "Copy Tailscale IPv4 address"
-                        onActivated: root.service.copyTailscale("ip")
-
-                        Ui.ShellText {
-                            anchors.fill: parent
-                            theme: root.context.theme
-                            text: String(root.service.tailscale.ip || "")
-                            sizeRole: "caption"
-                            role: "muted"
-                            monospace: true
-                            elide: Text.ElideLeft
-                            horizontalAlignment: Text.AlignRight
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.service.copyTailscale("ip")
-                        }
-                    }
-                }
-
-                Ui.ShellAction {
-                    Layout.fillWidth: true
-                    implicitHeight: 14
-                    visible: root.service && root.service.tailscale.available
-                             && root.service.tailscale.services.length > 0
-                    accessibleName: root.tailscaleExpanded ? "Collapse Tailscale services" :
-                                                             "Expand Tailscale services"
-                    onActivated: root.tailscaleExpanded = !root.tailscaleExpanded
-
-                    Ui.ShellIcon {
-                        anchors.centerIn: parent
-                        theme: root.context.theme
-                        name: "chevron-right"
-                        sizeRole: "small"
-                        role: "muted"
-                        rotation: root.tailscaleExpanded ? -90 : 90
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: root.tailscaleExpanded && root.service.tailscale.services.length > 0
-                    Layout.leftMargin: 0
-                    Layout.rightMargin: 12
-                    spacing: 8
-
-                    Rectangle {
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 1
-                        color: root.context.theme.semantic.outline.subtle
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Repeater {
-                            model: root.service.tailscale.services
-
-                            delegate: Ui.ShellAction {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: 16
-                                accessibleName: "Copy Tailscale service URL " + String(modelData)
-                                onActivated: root.service.copyTailscale("service", String(
-                                                                            modelData))
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    spacing: 0
-
-                                    Ui.ShellText {
-                                        theme: root.context.theme
-                                        text: root.tailscaleServiceName(modelData)
-                                        sizeRole: "caption"
-                                        role: "secondary"
-                                    }
-
-                                    Ui.ShellText {
-                                        Layout.fillWidth: true
-                                        theme: root.context.theme
-                                        text: root.tailscaleServiceSuffix(modelData)
-                                        sizeRole: "caption"
-                                        role: "muted"
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.service.copyTailscale("service", String(
-                                                                              modelData))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Ui.ShellSectionLabel {
-                    visible: root.connectedRows.length > 0
-                    Layout.fillWidth: true
-                    theme: root.context.theme
-                    text: "Connected"
-                }
-
-                Repeater {
-                    model: root.connectedRows
-
-                    delegate: NetworkRow {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        network: modelData
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: root.service && root.service.wifiEnabled
-
-                    Ui.ShellSectionLabel {
-                        Layout.fillWidth: true
-                        theme: root.context.theme
-                        text: "Available"
-                    }
-
-                    Ui.ShellButton {
-                        theme: root.context.theme
-                        label: "Scan"
-                        iconName: "refresh"
-                        compact: true
-                        ghost: true
-                        busy: Boolean(root.service && root.service.scanning)
-                        accessibleName: "Scan for Wi-Fi networks"
-                        onClicked: root.service.scan()
-                    }
-                }
-
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    visible: root.availableRows.length === 0
-                    spacing: 8
-
-                    Ui.ShellBusyIndicator {
-                        visible: root.service && root.service.scanning
-                        theme: root.context.theme
-                        sizeRole: "small"
-                        role: "muted"
-                    }
-
-                    Ui.ShellIcon {
-                        visible: !root.service || !root.service.scanning
-                        theme: root.context.theme
-                        name: "wifi"
-                        sizeRole: "small"
-                        role: "muted"
-                    }
-
-                    Ui.ShellText {
-                        theme: root.context.theme
-                        text: root.service && root.service.scanning ? "Scanning" :
-                                                                      "No available networks"
-                        sizeRole: "caption"
-                        role: "muted"
-                    }
-                }
-
-                Ui.ShellScrollArea {
-                    id: availableList
-                    theme: root.context.theme
-                    Layout.fillWidth: true
-                    maximumHeight: 300
-                    visible: root.availableRows.length > 0
-                    contentHeight: availableContent.implicitHeight
-
-                    ColumnLayout {
-                        id: availableContent
-                        width: availableList.width
-                        spacing: 6
-
-                        Repeater {
-                            model: root.availableRows
-
-                            delegate: NetworkRow {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                network: modelData
-                            }
-                        }
-                    }
-                }
-
-                Ui.ShellSectionLabel {
-                    visible: root.savedRows.length > 0
-                    Layout.fillWidth: true
-                    theme: root.context.theme
-                    text: "Saved"
-                }
-
-                Repeater {
-                    model: root.savedRows
-
-                    delegate: NetworkRow {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        network: modelData
-                    }
-                }
-
-                Ui.ShellSurface {
-                    visible: root.credentialNetwork !== null
-                    Layout.fillWidth: true
-                    implicitHeight: credentialColumn.implicitHeight + 20
-                    theme: root.context.theme
-                    kind: "raised"
-
-                    ColumnLayout {
-                        id: credentialColumn
+                        id: heroAction
 
                         anchors {
                             left: parent.left
-                            right: parent.right
-                            verticalCenter: parent.verticalCenter
-                            margins: 10
+                            right: heroControl.left
+                            top: parent.top
+                            bottom: parent.bottom
+                            margins: 6
+                            rightMargin: 8
                         }
-                        spacing: 7
-
-                        Ui.ShellText {
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            text: "Password for " + (root.credentialNetwork
-                                                     ? root.credentialNetwork.name || "network" :
-                                                       "network")
-                            sizeRole: "label"
-                        }
+                        interactive: root.hasDetails
+                        accessibleName: root.detailsOpen ? "Hide connection details" :
+                                                           "Show connection details"
+                        onActivated: root.detailsOpen = !root.detailsOpen
 
                         Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 34
-                            radius: root.context.theme.metrics.radiusSmall
-                            color: root.context.theme.component.control.background
-                            border.width: 1
-                            border.color: root.context.theme.component.control.outline
+                            anchors.fill: parent
+                            radius: root.theme.metrics.radiusMedium + 3
+                            color: root.theme.semantic.surface.hover
+                            opacity: !heroAction.canActivate ? 0 : heroAction.pressed ? 0.7 :
+                                                                                        heroAction.hovered
+                                                                                        || heroAction.focusVisible
+                                                                                        ? 0.4 : root.detailsOpen
+                                                                                          ? 0.25 : 0
+                        }
+                    }
 
-                            TextInput {
-                                id: passwordInput
+                    RowLayout {
+                        anchors {
+                            left: parent.left
+                            right: heroControl.left
+                            verticalCenter: parent.verticalCenter
+                            leftMargin: 16
+                            rightMargin: 12
+                        }
+                        spacing: 14
 
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                color: root.context.theme.semantic.content.primary
-                                selectionColor: root.context.theme.semantic.accent.primary
-                                selectedTextColor: root.context.theme.semantic.accent.onAccent
-                                font.family: root.context.theme.typography.bodyFamily
-                                font.pixelSize: root.context.theme.typography.baseSize
-                                echoMode: TextInput.Password
-                                passwordCharacter: "•"
-                                clip: true
-                                Keys.onReturnPressed: root.submitPassword()
-                                Keys.onEnterPressed: root.submitPassword()
+                        Item {
+                            implicitWidth: 44
+                            implicitHeight: 44
+
+                            Ui.ShellIcon {
+                                anchors.centerIn: parent
+                                theme: root.theme
+                                name: root.heroIcon()
+                                role: root.heroState === "unavailable" ? "danger" : root.heroState
+                                                                         === "off"
+                                                                         || root.heroState
+                                                                         === "airplane"
+                                                                         ? "secondary" : "primary"
+                                pixelSize: 30
                             }
                         }
 
-                        RowLayout {
-                            Layout.alignment: Qt.AlignRight
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
 
-                            Ui.ShellButton {
-                                theme: root.context.theme
-                                label: "Cancel"
-                                compact: true
-                                ghost: true
-                                onClicked: {
-                                    passwordInput.text = ""
-                                    root.credentialNetwork = null
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Ui.ShellText {
+                                    Layout.maximumWidth: Math.max(0, hero.width - heroControl.width
+                                                                  - 132)
+                                    theme: root.theme
+                                    text: root.heroTitle()
+                                    sizeRole: "heading"
+                                    elide: Text.ElideRight
+                                }
+
+                                Ui.ShellIcon {
+                                    visible: root.hasDetails
+                                    theme: root.theme
+                                    name: root.detailsOpen ? "chevron-up" : "chevron-down"
+                                    role: "secondary"
+                                    pixelSize: 14
+                                }
+
+                                Item {
+                                    Layout.fillWidth: true
                                 }
                             }
 
-                            Ui.ShellButton {
-                                theme: root.context.theme
-                                label: "Connect"
-                                iconName: "lock"
-                                compact: true
-                                active: true
-                                interactive: passwordInput.text.length > 0
-                                onClicked: root.submitPassword()
+                            Ui.ShellText {
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                text: root.heroDetail()
+                                sizeRole: "caption"
+                                role: "secondary"
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    Ui.ShellToggle {
+                        id: heroControl
+
+                        anchors {
+                            right: parent.right
+                            rightMargin: 18
+                            verticalCenter: parent.verticalCenter
+                        }
+                        visible: root.ready
+                        width: root.wired ? wifiMetrics.advanceWidth + 50 : 38
+                        theme: root.theme
+                        label: root.wired ? "Wi-Fi" : ""
+                        accessibleName: root.wifiOn ? "Turn Wi-Fi off" : "Turn Wi-Fi on"
+                        reducedMotion: root.reducedMotion
+                        checked: root.wifiOn
+                        busy: Boolean(root.ready && root.service.wifiChanging)
+                        interactive: root.idle && !root.airplane
+                        onToggled: function (requested) {
+                            root.service.setWifiEnabled(requested)
+                        }
+                    }
+
+                    TextMetrics {
+                        id: wifiMetrics
+                        font.family: root.theme.typography.bodyFamily
+                        font.pixelSize: root.theme.typography.baseSize
+                        font.weight: root.theme.typography.weightMedium
+                        text: "Wi-Fi"
+                    }
+                }
+
+                ColumnLayout {
+                    id: details
+
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 18
+                    Layout.rightMargin: 18
+                    Layout.bottomMargin: 10
+                    visible: root.detailsOpen && root.hasDetails
+                    spacing: 6
+
+                    Repeater {
+                        model: root.detailsOpen ? root.detailRows() : []
+
+                        RowLayout {
+                            id: detailRow
+
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            Ui.ShellText {
+                                theme: root.theme
+                                text: detailRow.modelData.label
+                                sizeRole: "caption"
+                                role: "secondary"
+                            }
+
+                            Ui.ShellText {
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                text: detailRow.modelData.value
+                                sizeRole: "caption"
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                    }
+
+                    PlainAction {
+                        Layout.leftMargin: -9
+                        visible: root.heroState === "wifi"
+                        theme: root.theme
+                        label: root.service && root.currentWifi && root.service.statusFor(
+                                   root.currentWifi) === "disconnecting" ? "Disconnecting…" :
+                                                                           "Disconnect"
+                        iconName: "close"
+                        interactive: root.idle
+                        accessibleName: root.currentWifi ? "Disconnect from "
+                                                           + root.currentWifi.name : "Disconnect"
+                        onActivated: root.service.activate(root.currentWifi, "")
+                    }
+                }
+
+                LinkRow {
+                    id: tailscaleRow
+
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 18
+                    Layout.rightMargin: 18
+                    visible: root.tailscaleState !== "unavailable"
+                    theme: root.theme
+                    iconName: "tailscale"
+                    iconRole: root.tailscaleState === "connected" ? "primary" : "muted"
+                    caption: "Tailscale"
+                    value: root.ready && root.service.tailnetName !== "" ? root.service.tailnetName :
+                                                                           "Tailnet unavailable"
+                    accessibleName: "Tailscale, " + value + ", " + root.tailscaleLabel()
+
+                    ActivitySweep {
+                        visible: root.tailscaleState === "connecting"
+                        theme: root.theme
+                        reducedMotion: root.reducedMotion
+                    }
+
+                    StatusLight {
+                        visible: root.tailscaleState !== "connecting"
+                        theme: root.theme
+                        glowing: root.tailscaleState === "connected"
+                        color: root.tailscaleState === "connected"
+                               ? root.theme.semantic.status.success : root.tailscaleState
+                                 === "signed-out" ? root.theme.semantic.status.warning :
+                                                    root.theme.semantic.content.muted
+                    }
+
+                    Ui.ShellText {
+                        theme: root.theme
+                        text: root.tailscaleLabel()
+                        sizeRole: "caption"
+                        role: "secondary"
+                    }
+                }
+
+                Repeater {
+                    model: root.allowlistedVpns
+
+                    LinkRow {
+                        id: vpnRow
+
+                        required property var modelData
+                        readonly property bool working: root.service.operation === "vpn-toggle"
+                                                        && root.service.operationTarget === String(
+                                                            modelData.uuid || modelData.name)
+
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 18
+                        Layout.rightMargin: 18
+                        theme: root.theme
+                        iconName: "vpn"
+                        iconRole: modelData.active ? "primary" : "muted"
+                        caption: "VPN"
+                        value: String(modelData.name)
+                        accessibleName: "VPN " + value + (modelData.active ? ", connected" :
+                                                                             ", disconnected")
+
+                        Ui.ShellText {
+                            theme: root.theme
+                            text: vpnRow.modelData.active ? "Connected" : "Off"
+                            sizeRole: "caption"
+                            role: "secondary"
+                        }
+
+                        Ui.ShellToggle {
+                            Layout.preferredWidth: 38
+                            theme: root.theme
+                            label: ""
+                            accessibleName: (vpnRow.modelData.active ? "Disconnect " : "Connect ")
+                                            + vpnRow.value
+                            reducedMotion: root.reducedMotion
+                            checked: Boolean(vpnRow.modelData.active)
+                            busy: vpnRow.working
+                            interactive: root.idle
+                            onToggled: root.service.toggleVpn(vpnRow.modelData)
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: root.activeReadOnlyVpns
+
+                    LinkRow {
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 18
+                        Layout.rightMargin: 18
+                        theme: root.theme
+                        iconName: "vpn"
+                        caption: String(modelData.type || "VPN")
+                        value: String(modelData.name)
+                        accessibleName: caption + " " + value + ", connected, read-only"
+
+                        StatusLight {
+                            theme: root.theme
+                        }
+
+                        Ui.ShellText {
+                            theme: root.theme
+                            text: "Managed elsewhere"
+                            sizeRole: "caption"
+                            role: "secondary"
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 18
+                    Layout.rightMargin: 18
+                    Layout.topMargin: 2
+                    Layout.bottomMargin: 12
+                    visible: root.panelError !== ""
+                    spacing: 9
+
+                    Ui.ShellIcon {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 1
+                        theme: root.theme
+                        name: "danger"
+                        role: "danger"
+                        pixelSize: 15
+                    }
+
+                    Ui.ShellText {
+                        Layout.fillWidth: true
+                        theme: root.theme
+                        text: root.panelError
+                        sizeRole: "caption"
+                        role: "danger"
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 18
+                    Layout.rightMargin: 18
+                    implicitHeight: 46
+                    visible: root.ready
+
+                    Rectangle {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: parent.top
+                        }
+                        height: 1
+                        color: root.theme.semantic.outline.subtle
+                    }
+
+                    PlainAction {
+                        anchors {
+                            left: parent.left
+                            leftMargin: -9
+                            verticalCenter: parent.verticalCenter
+                        }
+                        theme: root.theme
+                        label: "Settings"
+                        iconName: "settings"
+                        role: "secondary"
+                        interactive: root.idle
+                        accessibleName: "Open network settings"
+                        onActivated: root.service.openManager()
+                    }
+
+                    Ui.ShellToggle {
+                        id: airplaneToggle
+
+                        anchors {
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                        }
+                        visible: root.ready && root.service.airplaneAvailable
+                        width: airplaneMetrics.advanceWidth + 50
+                        theme: root.theme
+                        label: "Airplane mode"
+                        reducedMotion: root.reducedMotion
+                        checked: root.airplane
+                        busy: Boolean(root.ready && root.service.airplaneChanging)
+                        interactive: root.idle
+                        onToggled: function (requested) {
+                            root.service.setAirplaneEnabled(requested)
+                        }
+                    }
+
+                    TextMetrics {
+                        id: airplaneMetrics
+                        font: wifiMetrics.font
+                        text: "Airplane mode"
+                    }
+                }
+            }
+        }
+
+        Ui.ShellPlate {
+            id: companionPlate
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: companionColumn.implicitHeight
+            visible: root.ready && root.companionState !== "hidden"
+            theme: root.theme
+            companion: true
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: function (mouse) {
+                    mouse.accepted = true
+                }
+            }
+
+            ColumnLayout {
+                id: companionColumn
+
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                }
+                spacing: 0
+
+                ColumnLayout {
+                    id: nearbyList
+
+                    Layout.fillWidth: true
+                    Layout.margins: 8
+                    visible: root.companionState === "list"
+                    spacing: 0
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 11
+                        Layout.rightMargin: 2
+                        Layout.preferredHeight: 30
+                        spacing: 9
+
+                        Ui.ShellText {
+                            Layout.fillWidth: true
+                            theme: root.theme
+                            text: "Nearby networks"
+                            sizeRole: "caption"
+                            role: "secondary"
+                            font.weight: root.theme.typography.weightMedium
+                        }
+
+                        ActivitySweep {
+                            visible: root.ready && root.service.scanning
+                            theme: root.theme
+                            reducedMotion: root.reducedMotion
+                        }
+
+                        Ui.ShellText {
+                            Layout.rightMargin: 9
+                            visible: root.ready && root.service.scanning
+                            theme: root.theme
+                            text: "Scanning"
+                            sizeRole: "caption"
+                            role: "secondary"
+                        }
+
+                        PlainAction {
+                            visible: !root.ready || !root.service.scanning
+                            theme: root.theme
+                            label: "Scan"
+                            iconName: "refresh"
+                            interactive: root.idle
+                            accessibleName: "Scan for Wi-Fi networks"
+                            onActivated: root.service.scan()
+                        }
+                    }
+
+                    Ui.ShellScrollArea {
+                        id: nearbyScroll
+
+                        Layout.fillWidth: true
+                        visible: root.nearbyRows.length > 0
+                        theme: root.theme
+                        maximumHeight: root.theme.metrics.rowHeight * 5
+                        contentHeight: nearbyContent.implicitHeight
+
+                        ColumnLayout {
+                            id: nearbyContent
+
+                            width: nearbyScroll.width
+                            spacing: 0
+
+                            Repeater {
+                                model: root.nearbyRows
+
+                                NearbyRow {
+                                    id: nearbyRow
+
+                                    required property var modelData
+                                    readonly property string status: root.service.statusFor(
+                                                                         modelData)
+                                    readonly property string kind: root.service.networkKind(
+                                                                       modelData)
+
+                                    Layout.fillWidth: true
+                                    theme: root.theme
+                                    reducedMotion: root.reducedMotion
+                                    iconName: root.signalIcon(modelData)
+                                    label: String(modelData.name || "Unnamed network")
+                                    picked: Boolean(modelData.connected)
+                                    working: status === "joining" || status === "disconnecting"
+                                    tip: modelData.connected ? "Connected" : modelData.known
+                                                               ? "Saved" : kind === "open" ? "Open" :
+                                                                                             ""
+                                    tipIconName: modelData.connected ? "check" : !modelData.known
+                                                                       && kind !== "open" ? "lock" :
+                                                                                            ""
+                                    interactive: root.idle
+                                    accessibleName: (modelData.connected ? "Disconnect from " :
+                                                                           "Connect to ") + label + (
+                                                        kind === "enterprise"
+                                                        ? ", opens the network editor" : tip !== ""
+                                                          ? ", " + tip.toLowerCase() : ", secured")
+                                    onActivated: root.chooseNetwork(modelData)
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 11
+                        Layout.rightMargin: 11
+                        Layout.topMargin: 10
+                        Layout.bottomMargin: 11
+                        visible: root.nearbyRows.length === 0
+                        spacing: 12
+
+                        Ui.ShellIcon {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 2
+                            theme: root.theme
+                            name: "wifi"
+                            role: "secondary"
+                            pixelSize: 18
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+
+                            Ui.ShellText {
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                text: root.ready && root.service.scanning ? "Looking for networks" :
+                                                                            "No networks found"
+                                sizeRole: "label"
+                            }
+
+                            Ui.ShellText {
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                text: root.ready && root.service.scanning ? (root.currentWifi
+                                                                             ? "You can keep using "
+                                                                               + root.currentWifi.name
+                                                                               + "." : "This can take a few seconds.") :
+                                                                            "Move closer to the access point, then scan again."
+                                sizeRole: "caption"
+                                role: "secondary"
+                                wrapMode: Text.Wrap
                             }
                         }
                     }
                 }
-            }
 
-            Ui.ShellSectionLabel {
-                visible: root.allowlistedVpns.length > 0 || root.activeReadOnlyVpns.length > 0
-                Layout.fillWidth: true
-                theme: root.context.theme
-                text: "VPN"
-            }
+                ColumnLayout {
+                    id: stage
 
-            Repeater {
-                model: root.allowlistedVpns
-
-                delegate: Ui.ShellToggle {
-                    required property var modelData
                     Layout.fillWidth: true
-                    theme: root.context.theme
-                    label: modelData.name
-                    description: modelData.active ? "Connected" : "Disconnected"
-                    checked: Boolean(modelData.active)
-                    busy: root.service.operation === "vpn-toggle" && root.service.operationTarget
-                          === String(modelData.uuid || modelData.name)
-                    onToggled: root.service.toggleVpn(modelData)
-                }
-            }
+                    Layout.margins: 18
+                    Layout.topMargin: 16
+                    visible: root.companionState === "credential" || root.companionState
+                             === "connecting" || root.companionState === "failed"
+                    spacing: 0
 
-            Repeater {
-                model: root.activeReadOnlyVpns
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
 
-                delegate: Ui.ShellRow {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    theme: root.context.theme
-                    label: modelData.name
-                    description: "Active " + String(modelData.type || "VPN")
-                                 + ", managed outside Stillsuit"
-                    iconName: "vpn"
-                    trailingText: "read-only"
-                    selected: true
-                    interactive: false
-                }
-            }
+                        Ui.ShellIcon {
+                            theme: root.theme
+                            name: root.stageNetwork ? root.signalIcon(root.stageNetwork) : "wifi"
+                            role: "primary"
+                            pixelSize: 19
+                        }
 
-            Ui.ShellToggle {
-                Layout.fillWidth: true
-                theme: root.context.theme
-                label: "Airplane mode"
-                description: "Disable Wi-Fi, Bluetooth and cellular radios"
-                checked: Boolean(root.service && root.service.airplaneEnabled)
-                busy: Boolean(root.service && root.service.airplaneChanging)
-                interactive: Boolean(root.service && root.service.airplaneAvailable
-                                     && root.service.operation === "idle")
-                onToggled: function (requested) {
-                    root.service.setAirplaneEnabled(requested)
+                        Ui.ShellText {
+                            Layout.fillWidth: true
+                            theme: root.theme
+                            text: root.stageNetwork ? String(root.stageNetwork.name || "Network") :
+                                                      ""
+                            sizeRole: "label"
+                            font.pixelSize: root.theme.typography.baseSize + 1
+                            elide: Text.ElideRight
+                        }
+
+                        ActivitySweep {
+                            visible: root.companionState === "connecting"
+                            theme: root.theme
+                            reducedMotion: root.reducedMotion
+                        }
+
+                        Ui.ShellText {
+                            visible: root.companionState !== "connecting"
+                            theme: root.theme
+                            text: root.stageNetwork && root.service.networkKind(root.stageNetwork)
+                                  === "open" ? "Open" : "Secured"
+                            sizeRole: "caption"
+                            role: "secondary"
+                        }
+                    }
+
+                    Ui.ShellText {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        theme: root.theme
+                        text: root.stageMessage()
+                        sizeRole: "caption"
+                        role: "secondary"
+                        wrapMode: Text.Wrap
+                    }
+
+                    Ui.ShellText {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 2
+                        visible: root.companionState === "failed" && root.joinError !== ""
+                        theme: root.theme
+                        text: root.joinError
+                        sizeRole: "caption"
+                        role: "muted"
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
+
+                    Rectangle {
+                        id: passwordField
+
+                        Layout.fillWidth: true
+                        Layout.topMargin: 10
+                        visible: root.companionState === "credential"
+                        implicitHeight: 36
+                        radius: root.theme.metrics.radiusMedium
+                        color: root.theme.component.control.background
+                        border.width: 1
+                        border.color: passwordInput.activeFocus ? root.theme.semantic.outline.focus :
+                                                                  root.theme.component.control.outline
+
+                        TextInput {
+                            id: passwordInput
+
+                            anchors {
+                                left: parent.left
+                                right: passwordLock.left
+                                verticalCenter: parent.verticalCenter
+                                leftMargin: 10
+                                rightMargin: 8
+                            }
+                            color: root.theme.semantic.content.primary
+                            selectionColor: root.theme.semantic.accent.primary
+                            selectedTextColor: root.theme.semantic.accent.onAccent
+                            font.family: root.theme.typography.bodyFamily
+                            font.pixelSize: root.theme.typography.baseSize
+                            echoMode: TextInput.Password
+                            passwordCharacter: "•"
+                            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                                              | Qt.ImhNoAutoUppercase
+                            clip: true
+                            Accessible.name: root.credentialNetwork ? "Password for "
+                                                                      + root.credentialNetwork.name :
+                                                                      "Password"
+                            Keys.onReturnPressed: root.submitPassword()
+                            Keys.onEnterPressed: root.submitPassword()
+                            Keys.onEscapePressed: function (event) {
+                                event.accepted = true
+                                root.cancelStage()
+                            }
+                        }
+
+                        Ui.ShellText {
+                            anchors.fill: passwordInput
+                            visible: passwordInput.text.length === 0
+                            theme: root.theme
+                            text: "Password"
+                            role: "muted"
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        Ui.ShellIcon {
+                            id: passwordLock
+
+                            anchors {
+                                right: parent.right
+                                rightMargin: 11
+                                verticalCenter: parent.verticalCenter
+                            }
+                            theme: root.theme
+                            name: "lock"
+                            role: "secondary"
+                            pixelSize: 15
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 13
+                        visible: root.companionState !== "connecting"
+                        spacing: 8
+
+                        ChoiceButton {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            theme: root.theme
+                            label: root.companionState === "failed" ? "Back" : "Cancel"
+                            onActivated: root.cancelStage()
+                        }
+
+                        ChoiceButton {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            theme: root.theme
+                            primary: true
+                            label: root.companionState === "failed" ? "Try again" : "Connect"
+                            iconName: root.companionState === "failed" ? "refresh" : ""
+                            interactive: root.idle && (root.companionState === "failed"
+                                                       || passwordInput.text.length > 0)
+                            onActivated: root.companionState === "failed" ? root.retryJoin() :
+                                                                            root.submitPassword()
+                        }
+                    }
                 }
             }
         }
     }
 
-    component NetworkRow: Ui.ShellRow {
-        id: row
+    function isNearby(network) {
+        return Boolean(network) && (!network.connected || root.wired)
+    }
 
-        required property var network
-        readonly property string kind: root.service.networkKind(network)
-        readonly property string status: root.service.statusFor(network)
+    function isAllowlistedVpn(vpn) {
+        return Boolean(vpn) && vpn.name === "MobergAnalytics" && vpn.toggleAllowed !== false
+                && vpn.readOnly !== true
+    }
 
-        theme: root.context.theme
-        label: String(network.name || "Unnamed network")
-        description: row.status === "joining" ? "Joining with NetworkManager" : row.status
-                                                === "disconnecting"
-                                                ? "Disconnecting with NetworkManager" : row.kind
-                                                  === "enterprise"
-                                                  ? "Enterprise Wi-Fi, opens NetworkManager editor" :
-                                                    row.network.connected
-                                                    ? root.service.signalPercentage(network)
-                                                      + "% signal" : row.network.known
-                                                      ? "Saved network" : row.kind === "open"
-                                                        ? "Open network" :
-                                                          "Personal secured network"
-        iconName: row.kind === "open" ? "wifi" : "lock"
-        trailingText: row.status
-        selected: Boolean(network.connected)
-        busy: row.status === "joining" || row.status === "disconnecting"
-        interactive: root.service.operation === "idle"
-        accessibleName: label + ", " + description
-        onClicked: {
-            if (row.kind === "personal" && !row.network.known && !row.network.connected) {
-                root.credentialNetwork = row.network
-                passwordInput.forceActiveFocus()
-            } else {
-                root.service.activate(row.network, "")
+    function isActiveReadOnlyVpn(vpn) {
+        return Boolean(vpn) && vpn.active && (vpn.name !== "MobergAnalytics" || vpn.readOnly
+                                              === true)
+    }
+
+    function signalIcon(network) {
+        const percent = root.service ? root.service.signalPercentage(network) : 0
+        return percent >= 67 ? "wifi" : percent >= 34 ? "wifi-medium" : "wifi-low"
+    }
+
+    function signalWord(network) {
+        const percent = root.service ? root.service.signalPercentage(network) : 0
+        return percent >= 67 ? "Strong signal" : percent >= 34 ? "Fair signal" : "Weak signal"
+    }
+
+    function heroIcon() {
+        switch (heroState) {
+        case "wired":
+            return "ethernet"
+        case "wifi":
+            return signalIcon(currentWifi)
+        case "searching":
+            return "wifi"
+        default:
+            return "wifi-off"
+        }
+    }
+
+    function heroTitle() {
+        switch (heroState) {
+        case "unavailable":
+            return "Network unavailable"
+        case "wired":
+            return "Ethernet"
+        case "wifi":
+            return String(currentWifi.name || "Wi-Fi")
+        case "airplane":
+            return "Airplane mode"
+        case "searching":
+            return "Not connected"
+        default:
+            return "Wi-Fi off"
+        }
+    }
+
+    function heroDetail() {
+        switch (heroState) {
+        case "unavailable":
+            return "The network helper isn’t running"
+        case "wired":
+            return "Connected"
+        case "wifi":
+            return "Connected · " + signalWord(currentWifi)
+        case "airplane":
+            return "Wireless radios are off"
+        case "searching":
+            return "Wi-Fi on"
+        default:
+            return "No network connection"
+        }
+    }
+
+    function detailRows() {
+        const rows = []
+        if (heroState === "wired") {
+            for (let index = 0; index < wiredRows.length; index++) {
+                const connection = wiredRows[index]
+                rows.push({
+                              label: "Connection",
+                              value: String(connection.name || connection.device || "Ethernet")
+                          })
+                rows.push({
+                              label: "Interface",
+                              value: String(connection.device || "")
+                          })
+                const addresses = connection.addresses || []
+                for (let addressIndex = 0; addressIndex < addresses.length; addressIndex++)
+                    rows.push({
+                                  label: addressIndex === 0 ? "Address" : "",
+                                  value: String(addresses[addressIndex])
+                              })
             }
+        } else if (heroState === "wifi" && currentWifi) {
+            rows.push({
+                          label: "Signal",
+                          value: service.signalPercentage(currentWifi) + "%"
+                      })
+            const security = String(currentWifi.security || "")
+            if (security !== "" && security !== "--")
+                rows.push({
+                              label: "Security",
+                              value: security
+                          })
+        }
+        return rows.filter(function (row) {
+            return row.value !== ""
+        })
+    }
+
+    function tailscaleLabel() {
+        switch (tailscaleState) {
+        case "connected":
+            return "Connected"
+        case "connecting":
+            return "Connecting"
+        case "offline":
+            return "Offline"
+        case "off":
+            return "Off"
+        case "signed-out":
+            return "Signed out"
+        default:
+            return "Unknown"
+        }
+    }
+
+    function stageMessage() {
+        if (!stageNetwork)
+            return ""
+        if (companionState === "credential")
+            return "Enter the password to join this network."
+        if (companionState === "connecting")
+            return "Connecting…"
+        const name = String(stageNetwork.name || "the network")
+        const fallback = currentWifi ? "Still connected to " + currentWifi.name + "." : wired
+                                       ? "Ethernet is still connected." : service.networkKind(
+                                             stageNetwork) === "personal"
+                                         ? "Check the password and try again." :
+                                           "Check the network and try again."
+        return "Couldn’t join " + name + ". " + fallback
+    }
+
+    function chooseNetwork(network) {
+        if (!network || !service)
+            return
+        if (network.connected) {
+            service.activate(network, "")
+            return
+        }
+        if (service.networkKind(network) === "personal" && !network.known) {
+            openCredential(network)
+            return
+        }
+        startJoin(network, "")
+    }
+
+    function openCredential(network) {
+        passwordInput.text = ""
+        joinNetwork = null
+        joinFailed = false
+        joinError = ""
+        credentialNetwork = network
+        passwordInput.forceActiveFocus()
+    }
+
+    function startJoin(network, password) {
+        const kind = service.networkKind(network)
+        credentialNetwork = null
+        if (kind === "enterprise" || kind === "hidden") {
+            joinNetwork = null
+            service.activate(network, "")
+            return
+        }
+        joinFailed = false
+        joinError = ""
+        joinNetwork = network
+        const result = service.activate(network, password)
+        if (result === "busy" || result === "unavailable")
+            joinNetwork = null
+        else
+            settleJoin()
+    }
+
+    function settleJoin() {
+        if (!joinNetwork || joinFailed || !service || service.operation !== "idle")
+            return
+        if (service.lastResult === "failed") {
+            joinFailed = true
+            joinError = service.lastError
+        } else {
+            joinNetwork = null
+        }
+    }
+
+    function retryJoin() {
+        const network = joinNetwork
+        if (!network)
+            return
+        if (service.networkKind(network) === "personal" && !network.known)
+            openCredential(network)
+        else
+            startJoin(network, "")
+    }
+
+    function cancelStage() {
+        passwordInput.text = ""
+        credentialNetwork = null
+        if (!service || !service.joining) {
+            joinNetwork = null
+            joinFailed = false
+            joinError = ""
         }
     }
 
     function submitPassword() {
         if (!credentialNetwork || passwordInput.text.length === 0)
             return
-        var password = passwordInput.text
+        let password = passwordInput.text
         passwordInput.text = ""
-        var network = credentialNetwork
-        credentialNetwork = null
-        service.activate(network, password)
+        const network = credentialNetwork
+        startJoin(network, password)
         password = ""
-    }
-
-    function tailscaleServiceName(serviceName) {
-        var value = String(serviceName || "")
-        var separator = value.indexOf(".")
-        return separator === -1 ? value : value.slice(0, separator)
-    }
-
-    function tailscaleServiceSuffix(serviceName) {
-        var value = String(serviceName || "")
-        var separator = value.indexOf(".")
-        return separator === -1 ? "" : value.slice(separator)
     }
 
     function open(payloadJson) {
@@ -620,6 +1077,10 @@ Item {
     function close() {
         passwordInput.text = ""
         credentialNetwork = null
+        joinNetwork = null
+        joinFailed = false
+        joinError = ""
+        detailsOpen = false
         root.opened = false
     }
 }

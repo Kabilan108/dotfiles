@@ -58,7 +58,7 @@ if rg -x '\s*running: root\.helperReady' "$source_root/services/NetworkService.q
     printf 'network helper snapshot polling is unconditional\n' >&2
     exit 1
 fi
-if [ "$(rg -c -F 'opened && service ? service.' "$source_root/plugins/builtin/network/Panel.qml")" != 5 ]; then
+if [ "$(rg -c -F 'root.opened && root.service ? root.service.' "$source_root/plugins/builtin/network/Panel.qml")" != 4 ]; then
     printf 'network panel derives rows while closed\n' >&2
     exit 1
 fi

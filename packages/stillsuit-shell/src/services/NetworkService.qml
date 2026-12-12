@@ -95,6 +95,10 @@ QtObject {
                                                      services: []
                                                  })
     readonly property var connectedNetwork: _connected()
+    readonly property bool linkUp: wiredConnected || connectedNetwork !== null || Boolean(!model
+                                                                                          && effectiveSnapshot.wifiConnected)
+    readonly property string tailnetName: tailnetFromDnsName(tailscale.dnsName)
+    readonly property string tailscaleState: tailscaleStateFor(tailscale, linkUp)
     readonly property bool scanning: operation === "scan"
     readonly property bool joining: operation === "join"
     readonly property bool wifiChanging: operation === "wifi-enabled"
@@ -400,6 +404,31 @@ QtObject {
                 return networks[index]
         }
         return null
+    }
+
+    function tailnetFromDnsName(dnsName) {
+        var labels = String(dnsName || "").replace(/\.$/, "").split(".").filter(function (label) {
+            return label !== ""
+        })
+        return labels.length > 2 ? labels.slice(1).join(".") : ""
+    }
+
+    function tailscaleStateFor(status, online) {
+        if (!status || !status.available)
+            return "unavailable"
+        switch (String(status.status || "").toLowerCase()) {
+        case "running":
+            return online ? "connected" : "offline"
+        case "starting":
+            return "connecting"
+        case "stopped":
+            return "off"
+        case "needslogin":
+        case "needsmachineauth":
+            return "signed-out"
+        default:
+            return "unknown"
+        }
     }
 
     function _networkId(network) {
