@@ -74,9 +74,9 @@ fi
 test -f "$source_root/plugins/builtin/agent-usage/assets/codex.svg"
 test -f "$source_root/plugins/builtin/agent-usage/assets/claude.svg"
 test -f "$source_root/plugins/builtin/agent-usage/assets/antigravity.svg"
-jq -e '.barWidget.defaultSection == "right" and .barWidget.order == 0' \
+jq -e '.barWidget.defaultSection == "right" and .barWidget.order == 1' \
     "$source_root/plugins/builtin/agent-usage/manifest.json" >/dev/null
-jq -e '.barWidget.order > 0' \
+jq -e '.barWidget.order > 1' \
     "$source_root/plugins/builtin/resources/manifest.json" >/dev/null
 
 fixture_config="$XDG_CONFIG_HOME/quickshell/$STILLSUIT_CONFIG_ID"
