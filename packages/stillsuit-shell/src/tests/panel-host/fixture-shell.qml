@@ -53,12 +53,21 @@ ShellRoot {
         id: fixtureBar
         context: root.barContext
         outputScreens: root.testScreens
+        panelAnchors: testRouter.barAnchorFacade
         widgetRegistrations: [
             {
                 component: barWidget,
                 context: root.barContext,
                 manifest: {
                     id: "fixture.switch"
+                },
+                defaultSection: "left"
+            },
+            {
+                component: barWidget,
+                context: root.barContext,
+                manifest: {
+                    id: "fixture.next"
                 },
                 defaultSection: "left"
             }
@@ -166,11 +175,11 @@ ShellRoot {
                 var host = testRouter.panelHosts[testCompositor.focusedOutputId]
                 root.verify(host.height === host.screen.height,
                             "host uses the full output despite the production bar's exclusive zone")
-                root.verify(batteryPanel.parent.y === root.theme.metrics.barHeight
-                            + root.theme.metrics.barOuterGap + root.theme.metrics.spaceUnit,
-                            "panel sits one theme space below the bar")
+                root.verify(batteryPanel.mapToItem(null, 0, 0).y === root.theme.metrics.barHeight
+                            + root.theme.metrics.barOuterGap + 3 * root.theme.metrics.spaceUnit,
+                            "panel sits three theme spaces below the bar")
                 var content = batteryPanel.parent
-                var edge = root.theme.metrics.spaceUnit
+                var edge = 3 * root.theme.metrics.spaceUnit
                 root.verify(content.x === host.width - content.width - edge,
                             "anchorless panel keeps the right-edge fallback")
                 host.present(batteryPanel, host.width / 2)
@@ -182,6 +191,19 @@ ShellRoot {
                 root.verify(content.x === host.width - content.width - edge,
                             "right-edge anchor clamps inside the output")
                 host.dismiss(batteryPanel)
+                root.verify(host.visible && !host.shown && host.mask === host.emptyRegion,
+                            "empty host has no input region")
+                var area = root.barPressAreas.find(function (item) {
+                    return item && item.visible
+                })
+                var first = root.named(area.parent, "fixture-switch")
+                var nextAnchor = testRouter.panelAnchorX("fixture.next",
+                                                         testCompositor.focusedOutputId)
+                var start = first.mapToItem(area, 0, 0)
+                var end = first.mapToItem(area, first.width, first.height)
+                root.verify(start.y === 0 && end.y === area.height, "widget reaches both bar edges")
+                root.verify(Math.abs(end.x + first.width / 2 + root.theme.metrics.barOuterGap - nextAnchor)
+                            < 0.01, "adjacent widget targets meet without a gap")
                 testRouter.open("a", "")
                 root.pointerPhase = "ready"
             } catch (error) {
@@ -248,7 +270,8 @@ ShellRoot {
     }
     Component {
         id: panelComponent
-        Item {
+        Rectangle {
+            color: "#ff9995"
             required property var context
             required property var screen
             required property string outputId
@@ -271,7 +294,14 @@ ShellRoot {
         compositor: testCompositor
         screens: root.testScreens
         componentFactory: function (url, mode) {
-            return url === "b" ? delayedComponent : panelComponent
+            if (url === "b" && delayedComponent && delayedComponent.status === Component.Loading)
+                return delayedComponent
+            return {
+                status: Component.Ready,
+                createObject: function (parent, properties) {
+                    return panelComponent.createObject(parent, properties)
+                }
+            }
         }
     }
     Variants {
@@ -308,10 +338,11 @@ ShellRoot {
             try {
                 var host = testRouter.panelHosts[testCompositor.focusedOutputId]
                 if (step === "widget") {
-                    root.verify(testRouter.isOpen("b") && host.visible,
+                    root.verify(testRouter.isOpen("b") && testRouter.presentedId === "b"
+                                && host.shown && host.mask === host.panelRegion,
                                 "real widget click switches panels without background dismissal")
                 } else {
-                    root.verify(!host.visible && root.publicPanels.selectedId === ""
+                    root.verify(!host.shown && root.publicPanels.selectedId === ""
                                 && testRouter.activeId === "" && testRouter.pendingCount("b") === 0,
                                 "real bar background press clears the panel and pending routing")
                     console.log("PANEL_HOST_OK", root.checks)
@@ -333,7 +364,7 @@ ShellRoot {
                 var host = testRouter.panelHosts[testCompositor.focusedOutputId]
                 root.verify(Object.keys(testRouter.panelHosts).length === 1,
                             "removed output releases host")
-                root.verify(host.visible && testRouter.placementOutputId("a")
+                root.verify(host.shown && testRouter.placementOutputId("a")
                             === testCompositor.focusedOutputId,
                             "open panel moves to surviving output")
                 testRouter.dismissPanels()
@@ -358,7 +389,7 @@ ShellRoot {
                 verify(host.exclusionMode === ExclusionMode.Ignore,
                        "panel geometry is in output coordinates")
                 var first = host.panelContent
-                verify(first && first.opened && host.visible, "first panel displayed")
+                verify(first && first.opened && host.shown, "first panel displayed")
                 verify(testRouter.open("b", "") === "ok", "request delayed replacement")
                 verify(host.panelContent === first && first.opened,
                        "outgoing stays during compilation")
@@ -367,8 +398,13 @@ ShellRoot {
                 testRouter.toggle("b", "")
                 verify(testRouter.activeId === "a" && first.opened,
                        "canceling replacement retains active outgoing panel")
+                var trace = testRouter.trace
+                verify(!trace.enabled && trace.count === 0, "tracing starts disabled")
+                trace.start()
                 testRouter.open("b", "")
+                trace.start()
                 delayedComponent.status = Component.Ready
+                verify(trace.count === 0, "a delayed open cannot leak across tracing sessions")
                 var second = host.panelContent
                 verify(second !== first && second.opened && !first.opened, "atomic replacement")
                 verify(root.publicPanels.selectedId === "b",
@@ -379,25 +415,23 @@ ShellRoot {
                 testRouter.interruptForBanner(Quickshell.screens[1].name)
                 verify(first.opened, "other-output toast does not dismiss")
                 testRouter.interruptForBanner(testCompositor.focusedOutputId)
-                verify(!host.visible && !first.opened, "same-output toast dismisses")
+                verify(!host.shown && !first.opened, "same-output toast dismisses")
                 testRouter.open("a", "")
                 var otherId = Quickshell.screens[1].name
                 var otherHost = testRouter.panelHosts[otherId]
                 testRouter.toggle("a", JSON.stringify({
                                                           outputId: otherId
                                                       }))
-                verify(!host.visible && otherHost.visible,
-                       "same plugin transfers outputs on one click")
+                verify(!host.shown && otherHost.shown, "same plugin transfers outputs on one click")
                 verify(testRouter.placementOutputId("a") === otherId,
                        "clicked output owns placement")
                 testRouter.toggle("a", JSON.stringify({
                                                           outputId: testCompositor.focusedOutputId
                                                       }))
-                verify(host.visible && !otherHost.visible,
-                       "cross-output return closes previous host")
+                verify(host.shown && !otherHost.shown, "cross-output return closes previous host")
                 testRouter.open("a", "")
                 testRouter.dismissPanels()
-                verify(!host.visible && testRouter.pendingCount("a") === 0,
+                verify(!host.shown && testRouter.pendingCount("a") === 0,
                        "outside dismissal clears routing")
                 testRouter.barAnchorFacade.set("a", testCompositor.focusedOutputId, function () {
                     return 640
@@ -429,8 +463,15 @@ ShellRoot {
                 verify(host.anchorCenterX === -1, "cleared anchor falls back")
                 testRouter.dismissPanels()
                 testRouter.open("b", "")
+                verify(trace.presented > 0, "trace follows the presented route")
+                trace.service = testRouter
                 testRouter.unload("b")
-                verify(!host.visible, "unload removes host content")
+                verify(!host.shown, "unload removes host content")
+                verify(!trace.presented && !trace.service && !trace.panel.subject,
+                       "unload drops the frame and service observers")
+                var countAfterUnload = trace.count
+                trace.updated("snapshot")
+                verify(trace.count === countAfterUnload, "unloaded panels cannot receive updates")
                 testRouter.open("transient", "")
                 testRouter.close("transient")
                 verify(testRouter.contributionState("transient", "panel") === "unloaded",

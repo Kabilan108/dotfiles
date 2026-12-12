@@ -7,6 +7,7 @@ sway_pid=""
 shell_pid=""
 cleanup() {
     local status=$?
+    if [[ $status -ne 0 && -f $fixture_dir/trace.json ]]; then cat "$fixture_dir/trace.json"; fi
     if [[ $status -ne 0 && -f $fixture_dir/test.log ]]; then cat "$fixture_dir/test.log"; fi
     if [[ -n $shell_pid ]]; then kill -TERM "$shell_pid" 2>/dev/null || true; wait "$shell_pid" || true; fi
     if [[ -n $sway_pid ]]; then kill -TERM "$sway_pid" 2>/dev/null || true; wait "$sway_pid" || true; fi
@@ -24,7 +25,7 @@ if [[ -z $sway_bin ]]; then
     sway_store=$(nix build --no-link --print-out-paths nixpkgs#sway)
     sway_bin="$sway_store/bin/sway"
 fi
-env XDG_RUNTIME_DIR="$fixture_dir/runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$fixture_dir/no-bus" \
+env -u DISPLAY XDG_RUNTIME_DIR="$fixture_dir/runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$fixture_dir/no-bus" \
     WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
     "$sway_bin" -c "$fixture_dir/sway.conf" > "$fixture_dir/sway.log" 2>&1 &
 sway_pid=$!
@@ -41,7 +42,7 @@ export HOME="$fixture_dir/home" XDG_RUNTIME_DIR="$fixture_dir/runtime" \
     XDG_CONFIG_HOME="$fixture_dir/config" XDG_DATA_HOME="$fixture_dir/data" \
     XDG_STATE_HOME="$fixture_dir/state" XDG_CACHE_HOME="$fixture_dir/cache" \
     WAYLAND_DISPLAY="$socket" QT_QPA_PLATFORM=wayland
-unset DBUS_SESSION_BUS_ADDRESS
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$fixture_dir/no-bus"
 quickshell --no-color -p "$fixture_dir/shell" > "$fixture_dir/test.log" 2>&1 &
 shell_pid=$!
 ipc() { quickshell ipc --pid "$shell_pid" call panel-host-test "$@"; }
@@ -55,9 +56,27 @@ click() {
     [[ $(ipc press "$1") == ok ]]
     sleep 0.1
 }
+trace() { quickshell ipc --pid "$shell_pid" call stillsuit-trace "$@"; }
+[[ $(trace start) == ok ]]
 click 20
 [[ $(ipc checkPointer widget) == ok ]]
+for ((attempt = 0; attempt < 40; attempt++)); do
+    trace dump > "$fixture_dir/trace.json"
+    if jq -e '.events | any(.kind == "swap")' "$fixture_dir/trace.json" > /dev/null; then break; fi
+    sleep 0.05
+done
+[[ $(trace stop) == ok ]]
+trace dump > "$fixture_dir/trace.json"
+jq -e '.enabled == false and .dropped == 0 and
+       (.events | map(.kind) == ["switch", "deliver", "present", "sync", "swap"]) and
+       (.events | map(.serial) | unique | length == 1) and
+       (.events | map(.us) | . == sort)' "$fixture_dir/trace.json" > /dev/null
 click 640
+trace dump > "$fixture_dir/stopped.json"
+cmp "$fixture_dir/trace.json" "$fixture_dir/stopped.json"
+[[ $(trace clear) == ok ]]
+trace dump > "$fixture_dir/cleared.json"
+jq -e '.enabled == false and .dropped == 0 and .events == []' "$fixture_dir/cleared.json" > /dev/null
 [[ $(ipc checkPointer background) == ok ]]
 for ((attempt = 0; attempt < 100; attempt++)); do
     kill -0 "$shell_pid" 2>/dev/null || break

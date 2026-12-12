@@ -71,9 +71,19 @@ QtObject {
     }
     property QtObject surfaceHost: QtObject {}
 
+    readonly property PanelTrace trace: PanelTrace {}
     property var panelAnchors: ({})
 
     readonly property QtObject barAnchorFacade: QtObject {
+        readonly property bool tracing: root.trace.enabled
+        function observePress(item, target, edge) {
+            return root.trace.press(item, target, edge)
+        }
+        function observeRelease(serial) {
+            if (serial >= root.trace.firstSerial)
+                root.trace.note("release", "bar", serial)
+        }
+
         function set(pluginId, outputId, resolver) {
             if (typeof resolver !== "function")
                 return
@@ -306,6 +316,7 @@ QtObject {
         if (contributionState(key, kind) === "error")
             return "error"
 
+        var traceRoute = trace.enabled && kind === "panel" ? trace.request(key, presentedId) : 0
         if (internalActiveId !== "" && internalActiveId !== key && internalActiveId !== presentedId)
             close(internalActiveId)
         _setSessionOpen(key, true)
@@ -322,10 +333,10 @@ QtObject {
 
         if (contributionState(key, kind) === "loaded") {
             _applyPlacement(key)
-            return _deliverOne(key, kind, String(payloadJson || "")) ? "ok" : "error"
+            return _deliverOne(key, kind, String(payloadJson || ""), traceRoute) ? "ok" : "error"
         }
 
-        _enqueue(key, kind, String(payloadJson || ""))
+        _enqueue(key, kind, String(payloadJson || ""), traceRoute)
         var loadResult = _startLoadAll(key)
         if (loadResult === "started" || loadResult === "wait")
             return "ok"
@@ -343,17 +354,7 @@ QtObject {
         if (!catalog || !catalog.has(key) || catalog.primarySurfaceKind(key) === "")
             return "unknown"
 
-        if (presentedId === key)
-            presentedId = ""
-        if (presentedMenuId === key)
-            presentedMenuId = ""
-
-        _clearQueue(key)
-        _setSessionOpen(key, false)
-        _setPlacement(key, "")
-        if (internalActiveId === key)
-            internalActiveId = presentedId
-
+        _endRoute(key)
         var primaryKind = catalog.primarySurfaceKind(key)
         var primaryState = contributionState(key, primaryKind)
         var generation = _routeGeneration(key)
@@ -403,15 +404,7 @@ QtObject {
 
     function unload(pluginId) {
         var key = String(pluginId)
-        if (presentedId === key)
-            presentedId = ""
-        if (presentedMenuId === key)
-            presentedMenuId = ""
-        _clearQueue(key)
-        _setSessionOpen(key, false)
-        _setPlacement(key, "")
-        if (internalActiveId === key)
-            internalActiveId = presentedId
+        _endRoute(key)
         _unloadObjects(key)
         _clearErrors(key)
     }
@@ -650,8 +643,11 @@ QtObject {
     }
 
     function _endRoute(pluginId) {
-        if (presentedId === pluginId)
+        if (presentedId === pluginId) {
+            if (trace.enabled && trace.presented)
+                trace.dismiss(pluginId)
             presentedId = ""
+        }
         if (presentedMenuId === pluginId)
             presentedMenuId = ""
         _clearQueue(pluginId)
@@ -689,7 +685,7 @@ QtObject {
         for (var index = 0; index < queue.length; index++) {
             if (queue[index].kind !== primaryKind)
                 continue
-            if (!_deliverOne(pluginId, primaryKind, queue[index].payload))
+            if (!_deliverOne(pluginId, primaryKind, queue[index].payload, queue[index].traceRoute))
                 return false
             if (_routeGeneration(pluginId) !== generation)
                 return true
@@ -697,7 +693,7 @@ QtObject {
         return true
     }
 
-    function _deliverOne(pluginId, kind, payloadJson) {
+    function _deliverOne(pluginId, kind, payloadJson, traceRoute = 0) {
         if (!isOpen(pluginId))
             return true
         var instance = _placedInstance(pluginId, kind)
@@ -725,6 +721,8 @@ QtObject {
                 _releaseMenuFromOtherHosts(pluginId, kind, instance)
             if (!_routeCurrent(pluginId, kind, instance, generation))
                 return true
+            if (trace.enabled && traceRoute >= trace.firstSerial)
+                trace.note("deliver", pluginId, traceRoute)
             if (typeof instance.open === "function")
                 instance.open(payloadJson)
             else if ("visible" in instance)
@@ -739,6 +737,8 @@ QtObject {
                 host.present(instance, panelAnchorX(pluginId, placementOutputId(pluginId)))
                 if (!_routeCurrent(pluginId, kind, instance, generation))
                     return true
+                if (trace.enabled && traceRoute >= trace.firstSerial)
+                    trace.present(instance, pluginId, traceRoute)
                 presentedId = pluginId
                 if (outgoingId !== "" && outgoingId !== pluginId)
                     close(outgoingId)
@@ -1043,15 +1043,7 @@ QtObject {
 
     function _failPlugin(pluginId, kind, message) {
         var key = String(pluginId)
-        _clearQueue(key)
-        _setSessionOpen(key, false)
-        _setPlacement(key, "")
-        if (internalActiveId === key)
-            internalActiveId = presentedId !== key ? presentedId : ""
-        if (presentedId === key)
-            presentedId = ""
-        if (presentedMenuId === key)
-            presentedMenuId = ""
+        _endRoute(key)
         _unloadObjects(key)
         var errorsNext = _copy(errors)
         errorsNext[_routeKey(key, kind)] = String(message || "unknown surface error")
@@ -1075,12 +1067,13 @@ QtObject {
         errors = errorsNext
     }
 
-    function _enqueue(pluginId, kind, payloadJson) {
+    function _enqueue(pluginId, kind, payloadJson, traceRoute) {
         var queuesNext = _copyQueues(queues)
         var queue = queuesNext[pluginId] || []
         queue.push({
                        kind: kind,
-                       payload: payloadJson
+                       payload: payloadJson,
+                       traceRoute: traceRoute
                    })
         queuesNext[pluginId] = queue
         queues = queuesNext

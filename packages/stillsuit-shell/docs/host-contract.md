@@ -22,6 +22,11 @@ Production panel entry points are `Item` content with `hostedPanel: true`,
 `implicitWidth`, `implicitHeight`, and `open(payload)` / `close()` methods.
 They do not create a window or implement outside-click dismissal. The core
 keeps one `PanelHost` per output and one selected bar panel shell-wide.
+The host stays mapped at output size so reopening a panel skips the Wayland
+configure round trip and buffer allocation. When closed it is transparent,
+with an empty input region and no keyboard focus. Check `shown`, not `visible`,
+to tell whether it has a panel. This costs graphics memory on each output.
+
 Cached content switches in the existing host; while new content compiles the
 previous panel remains visible. Outside press, outside wheel, and Escape
 dismiss through `SurfaceRouter`. The bar remains outside the host input mask.
@@ -32,7 +37,7 @@ A panel opens horizontally centered under its bar entry. The bar reports each
 entry's center x per output through the host-injected `panelAnchors` facade
 (`set(pluginId, outputId, resolver)` / `clear(pluginId, outputId)`, same
 injection pattern as `widgetRegistrations`); the router queries the resolver at
-present time. The position clamps to one `spaceUnit` from either output edge so
+present time. The position clamps to three spacing units from either output edge so
 a panel near an edge is never cut off. Without an anchor — no bar entry, or a
 surface opened purely via IPC — the panel falls back to the right edge.
 
@@ -482,6 +487,10 @@ or whole-shell kill endpoint.
 | `stillsuit` | `ping` | none | literal `ok` when the registry is ready |
 | `stillsuit` | `status` | none | JSON with config ID, `instanceId`, readiness, catalog and profile state, and plugin states |
 | `stillsuit` | `theme` | none | public effective theme JSON without the raw palette |
+| `stillsuit-trace` | `start` | none | `ok`, starts a new trace and discards the previous one |
+| `stillsuit-trace` | `stop` | none | `ok`, stops collection without discarding events |
+| `stillsuit-trace` | `dump` | none | JSON with `enabled`, `dropped` and `events` |
+| `stillsuit-trace` | `clear` | none | `ok`, stops collection and clears the buffer |
 | `stillsuit-surface` | `open` | plugin ID, payload JSON | `ok`, `unknown`, `disabled`, or `error` |
 | `stillsuit-surface` | `close` | plugin ID | `ok`, `unknown`, or `error` |
 | `stillsuit-surface` | `toggle` | plugin ID, payload JSON | `ok`, `unknown`, `disabled`, or `error` |
@@ -509,6 +518,40 @@ output placement, and interaction state. It does not expose notification text,
 URLs, images, raw hints, sender PIDs, action labels, or persistence paths. The
 only mutation is the quiet switch; nothing over IPC dismisses, invokes, or
 reads a notification.
+
+### Measuring panel openings
+
+Tracing is off by default. Start it, interact with the bar, then stop it and
+save the buffer before restarting the shell:
+
+```sh
+qs ipc -c stillsuit-next call stillsuit-trace start
+```
+
+```sh
+qs ipc -c stillsuit-next call stillsuit-trace stop
+trace=$(mktemp -t stillsuit-trace.XXXXXXXX)
+qs ipc -c stillsuit-next call stillsuit-trace dump > "$trace" && printf '%s\n' "$trace"
+```
+
+The shell keeps the last 4096 events in memory. `dropped` counts overwritten
+events. Each event has a monotonic timestamp in microseconds since `start`
+(`us`), a `kind`, a `name` (plugin ID or fixed label) and a `serial`. There
+are no payloads, network names, window titles or typed text.
+
+- A left `press` or `press-edge` names the bar slot under the pointer, or an
+  empty string for the background. The outer three pixels at the top and
+  bottom count as edges. `release` and the bar frame use the press serial.
+  The passive observer can receive the release after the action ran.
+- The router assigns a separate serial to each `open`, `switch` or `repeat`.
+  Match `deliver`, `present`, and the panel's `sync` and `swap` by that serial.
+  Measure from the route request to `swap`, not from the press, to exclude
+  button dwell. `sync` is Qt's pre-sync callback. `swap` means Qt submitted a
+  frame, not that the compositor displayed it. Exclude incomplete, superseded
+  or ambiguous samples and report how many you excluded.
+- `update` marks the first output-list or network-snapshot change observed
+  after presentation. It does not prove the data is fresh. `dismiss` ends the
+  displayed route without promising a frame for the closed state.
 
 ## Failure containment and fallback
 
