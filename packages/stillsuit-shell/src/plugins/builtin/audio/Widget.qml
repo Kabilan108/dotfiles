@@ -11,8 +11,11 @@ Ui.ShellBarCluster {
     theme: context.theme
     iconName: !service || !service.available || service.muted ? "volume-mute" : service.volume
                                                                 < 0.5 ? "volume-down" : "volume-up"
-    label: service && service.available && !service.muted ? Math.round(Math.min(1, service.volume)
-                                                                       * 100) + "%" : ""
+    contentColor: !service || !service.available ? theme.semantic.content.muted : service.muted
+                                                   ? theme.semantic.status.danger : selected
+                                                     || hovered || pressed
+                                                     ? theme.component.bar.clusterActiveText :
+                                                       theme.component.bar.clusterText
     accessibleName: !service || !service.available ? "Audio unavailable" : service.muted
                                                      ? "Audio muted, open audio and media panel" :
                                                        "Volume " + Math.round(Math.min(1,

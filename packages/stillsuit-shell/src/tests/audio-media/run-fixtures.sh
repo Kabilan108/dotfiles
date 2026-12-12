@@ -87,39 +87,33 @@ rg -F 'Math.max(0, Math.min(1, number))' "$audio_service" >/dev/null
 rg -F 'selectOutputProcess.command = ["pactl", "set-default-sink", selectedName]' \
     "$audio_service" >/dev/null
 rg -F 'command: root.managerPath !== "" ? [root.managerPath] : []' "$audio_service" >/dev/null
-rg -F 'onClicked: root.openManager()' \
+rg -F 'onSettingsRequested: root.openManager()' \
     "$audio_plugin/Panel.qml" >/dev/null
 rg -F 'readonly property var player: _selectedPlayer()' "$media_service" >/dev/null
 rg -F 'running: root.model === null && root.isPlaying && root.positionTracking' \
     "$media_service" >/dev/null
-rg -F 'source: root.opened && root.media ? root.media.artUrl : ""' \
+rg -F 'model: root.mediaModel' "$audio_service" >/dev/null
+rg -F 'source: root.loadArt && root.media ? root.media.artUrl : ""' \
+    "$audio_plugin/MediaPlate.qml" >/dev/null
+rg -F 'loadArt: root.opened' "$audio_plugin/Panel.qml" >/dev/null
+rg -F 'readonly property bool tracksPosition: opened && companionMode === "media"' \
     "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'context.actions.surfaceToggle("stillsuit.audio", JSON.stringify({outputId: root.outputId}))' \
+rg -F 'onClicked: context.actions.surfaceToggle("stillsuit.audio", JSON.stringify({' \
     "$audio_plugin/Widget.qml" >/dev/null
-rg -F 'root.media.playerSummaries.length > 1' \
-    "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'component RoundControl: Ui.ShellAction' \
-    "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'property bool accentIcon: false' \
-    "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'accentIcon: root.service' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'iconName: "skip-previous"' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'iconName: "skip-next"' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'iconName: "replay-10"' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'iconName: "forward-10"' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'title: "Audio"' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'text: "Levels"' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'text: "Output devices"' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'trackHeight: 7' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'minimumHeight: 30' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'Layout.preferredHeight: 38' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'valueText: root.media' "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'onClicked: root.service.toggleMuted()' \
-    "$audio_plugin/Panel.qml" >/dev/null
-rg -F 'onClicked: root.service.toggleInputMuted()' \
-    "$audio_plugin/Panel.qml" >/dev/null
-if rg -n 'Ui\.ShellToggle' "$audio_plugin/Panel.qml"; then
-    printf 'Audio panel still uses separate mute toggles\n' >&2
+rg -F 'outputId: root.outputId' "$audio_plugin/Widget.qml" >/dev/null
+rg -F 'Ui.ShellPlate {' "$audio_plugin/Panel.qml" >/dev/null
+rg -F 'companion: true' "$audio_plugin/Panel.qml" >/dev/null
+rg -F 'Ui.DeviceIcons.audio(' "$audio_plugin/Panel.qml" >/dev/null
+rg -F 'var adjustStep = 0.05' "$audio_plugin/Sound.js" >/dev/null
+rg -F 'onMuteToggled: root.service.toggleMuted()' "$audio_plugin/Panel.qml" >/dev/null
+rg -F 'onMuteToggled: root.service.toggleInputMuted()' "$audio_plugin/Panel.qml" >/dev/null
+rg -F 'onClicked: root.service.toggleInputMuted()' "$audio_plugin/Panel.qml" >/dev/null
+if rg -n 'Ui\.(ShellToggle|ShellSurface|ShellSlider)\b' "$audio_plugin"; then
+    printf 'Audio panel uses pre-Duet controls\n' >&2
+    exit 1
+fi
+if rg -n 'Math\.random|levels\s*[:=]\s*\[' "$audio_plugin"; then
+    printf 'Audio panel draws invented telemetry\n' >&2
     exit 1
 fi
 jq -e '.id == "stillsuit.audio"

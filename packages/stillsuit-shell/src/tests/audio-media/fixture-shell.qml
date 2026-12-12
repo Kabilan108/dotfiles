@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import "services" as Services
+import "plugins/builtin/audio" as AudioPlugin
 
 ShellRoot {
     id: root
@@ -10,6 +11,9 @@ ShellRoot {
                                     semantic: {
                                         surface: {
                                             panel: "#101010",
+                                            raised: "#1a1a1a",
+                                            overlay: "#141414",
+                                            hover: "#262626",
                                             pressed: "#202020"
                                         },
                                         content: {
@@ -21,10 +25,11 @@ ShellRoot {
                                         outline: {
                                             subtle: "#303030",
                                             default: "#404040",
+                                            strong: "#606060",
                                             focus: "#5050ff"
                                         },
                                         accent: {
-                                            primary: "#6060ff",
+                                            primary: "#b4befe",
                                             onAccent: "#080808"
                                         },
                                         status: {
@@ -54,7 +59,8 @@ ShellRoot {
                                             section: "#202020",
                                             rowHover: "#252525",
                                             rowSelected: "#252545",
-                                            rowDanger: "#402028"
+                                            rowDanger: "#402028",
+                                            shadow: "#000000"
                                         },
                                         control: {
                                             background: "#202020",
@@ -80,12 +86,12 @@ ShellRoot {
                                         }
                                     },
                                     typography: {
-                                        bodyFamily: "sans-serif",
+                                        bodyFamily: "Inter",
                                         monoFamily: "monospace",
                                         iconFamily: "Material Symbols Rounded",
                                         baseSize: 13,
-                                        captionSize: 11,
-                                        headingSize: 17,
+                                        captionSize: 12,
+                                        headingSize: 16,
                                         weightRegular: 400,
                                         weightMedium: 500,
                                         weightBold: 700
@@ -99,7 +105,7 @@ ShellRoot {
                                         iconSmall: 15,
                                         iconMedium: 18,
                                         iconLarge: 24,
-                                        panelWidth: 380,
+                                        panelWidth: 354,
                                         panelPadding: 16,
                                         rowHeight: 38
                                     },
@@ -109,7 +115,8 @@ ShellRoot {
                                         slow: 143
                                     },
                                     effects: {
-                                        surfaceOpacity: 0.8
+                                        surfaceOpacity: 0.8,
+                                        shadowOpacity: 0.5
                                     }
                                 })
     property var fakeContext: QtObject {
@@ -127,6 +134,24 @@ ShellRoot {
     property bool requestedShuffle: false
     property string requestedRepeat: ""
     property var viewComponents: []
+    property var geometryPanel: null
+
+    FloatingWindow {
+        id: geometryWindow
+
+        visible: true
+        implicitWidth: 420
+        implicitHeight: 720
+        color: "transparent"
+    }
+
+    Timer {
+        id: geometryTimer
+
+        interval: 400
+        repeat: false
+        onTriggered: root.runGeometry()
+    }
 
     QtObject {
         id: fakeAudioModel
@@ -306,6 +331,7 @@ ShellRoot {
         id: audio
         context: root.fakeContext
         model: fakeAudioModel
+        mediaModel: fakeMediaModel
     }
 
     Services.AudioService {
@@ -417,7 +443,7 @@ ShellRoot {
         fakeAudioModel.volume = 1.4
         root.outputMuteCalls = 0
         widget.destroy()
-        var panel = viewComponents[1].createObject(root, {
+        var panel = viewComponents[1].createObject(geometryWindow.contentItem, {
                                                        context: fakeContext,
                                                        service: audio,
                                                        screen: outputScreen,
@@ -431,64 +457,206 @@ ShellRoot {
         _assert(panel.hostedPanel === true, "audio supplies content for the core panel host")
         _assert(panel.implicitWidth === root.fixtureTheme.metrics.panelWidth,
                 "panel content advertises its preferred width")
-        _assert(panel.formatTime(147 * 60 + 27) === "2:27:27",
-                "long playback duration uses hours minutes and seconds")
-        _assert(panel.formatTime(147) === "2:27",
-                "short playback duration uses minutes and seconds")
-        var panelItems = _descendants(panel)
-        var scrollAreas = panelItems.filter(function (item) {
+        panel.visible = true
+        panel.width = panel.implicitWidth
+        var mainPlate = _findObject(panel, "audio-main-plate")
+        var companionPlate = _findObject(panel, "audio-companion-plate")
+        _assert(mainPlate !== null && companionPlate !== null && companionPlate.companion === true
+                && mainPlate.companion === false, "sound uses a hero plate and a companion plate")
+        _assert(_descendants(panel).filter(function (item) {
             return item.contentY !== undefined && item.contentHeight !== undefined
-        })
-        _assert(scrollAreas.length === 1, "only the output device list scrolls")
-        var outputScroll = scrollAreas[0]
-        _assert(outputScroll.maximumHeight === fixtureTheme.metrics.rowHeight * 4,
-                "output device list height is bounded")
-        var scrollingItems = _descendants(outputScroll)
-        var fixedControls = panelItems.filter(function (item) {
-            return item.title === "Audio" || item.text === "Now playing" || item.accessibleName
-                    === "Output volume" || item.accessibleName === "Microphone level"
-        })
-        _assert(fixedControls.length >= 4, "audio header, playback and level controls exist")
-        var fixedPositions = fixedControls.map(function (item) {
-            return item.mapToItem(panel, 0, 0).y
-        })
-        outputScroll.contentY = 30
-        for (var fixedIndex = 0; fixedIndex < fixedControls.length; fixedIndex++) {
-            _assert(scrollingItems.indexOf(fixedControls[fixedIndex]) === -1
-                    && fixedControls[fixedIndex].mapToItem(panel, 0, 0).y
-                    === fixedPositions[fixedIndex],
-                    "scrolling output devices keeps audio controls fixed")
-        }
-        outputScroll.contentY = 0
-        var tracked = audio.media
+        }).length === 1, "only the output choice list can scroll")
+        _assert(panel.companionMode === "media" && companionPlate.visible,
+                "media plate is the default companion")
+
+        var route = _findObject(panel, "audio-output-route")
+        _assert(route.effectiveAccessibleName === "Choose sound output, Speakers",
+                "hero names the active output")
+        var outputLevel = _findObject(panel, "audio-output-level")
+        _assert(outputLevel.reading === "100%", "output reading clamps at full volume")
+        fakeAudioModel.volume = 0.63
+        _assert(outputLevel.reading === "63%", "output reading shows an arbitrary level")
+        outputLevel.slider.handleKey(Qt.Key_Right)
+        _assert(Math.abs(lastOutputVolume - 0.68) < 0.00001,
+                "keyboard raises volume five percent from the true level")
+        _assert(outputLevel.reading === "68%", "reading follows a five percent step")
+        fakeAudioModel.volume = 0.63
+        outputLevel.slider.wheelBy(-120)
+        _assert(Math.abs(lastOutputVolume - 0.58) < 0.00001,
+                "wheel lowers volume five percent from the true level")
+        outputLevel.slider.moveTo(0.371)
+        _assert(Math.abs(lastOutputVolume - 0.371) < 0.00001 && outputLevel.reading === "37%",
+                "dragging keeps arbitrary levels")
+        outputLevel.slider.handleKey(Qt.Key_End)
+        outputLevel.slider.handleKey(Qt.Key_Right)
+        _assert(lastOutputVolume === 1 && audio.volume === 1, "keyboard volume clamps at maximum")
+        fakeAudioModel.volume = 0.63
+
+        var micReading = _findObject(panel, "audio-microphone-reading")
+        var micMute = _findObject(panel, "audio-microphone-mute")
+        var micMeter = _findObject(panel, "audio-microphone-meter")
+        _assert(micReading.visible && micReading.text === "Muted" && !micMeter.visible && micMute.silent
+                && micMute.iconName === "microphone-off",
+                "muted microphone shows its state in place of the meter")
+        outputLevel.muteButton.trigger()
+        _assert(audio.muted && outputLevel.reading === "Muted" && outputLevel.muteButton.silent
+                && outputLevel.muteButton.iconName === "volume-mute",
+                "output mute button mutes and the reading says so")
+        _assert(Qt.colorEqual(outputLevel.readingText.color, fixtureTheme.semantic.status.danger)
+                && Qt.colorEqual(micReading.color, outputLevel.readingText.color),
+                "output and microphone mute share the danger colour")
+        _assert(outputLevel.slider.position === 0.63, "muted slider keeps the true level")
+        outputLevel.slider.moveTo(0.5)
+        _assert(!audio.muted && outputMuteCalls === 2 && Math.abs(lastOutputVolume - 0.5) < 0.00001,
+                "raising the muted output volume unmutes it")
+        micMute.trigger()
+        _assert(!audio.inputMuted && micMeter.visible && !micReading.visible,
+                "microphone mute button unmutes")
+        fakeAudioModel.inputVolume = 0.4
+        _assert(micMeter.lit === 6, "microphone dots show the input level")
+
+        _assert(panel.tracksPosition === false, "closed panel does not track position")
+        panel.open("{}")
+        _assert(panel.tracksPosition && audio.media.positionTrackingRefs === 1,
+                "open media plate holds a position ref")
+        route.trigger()
+        var outputChoices = _findObject(panel, "audio-output-choices")
+        _assert(panel.companionMode === "outputs" && outputChoices.visible,
+                "hero opens the output choices")
+        _assert(audio.media.positionTrackingRefs === 0,
+                "hidden media plate releases its position ref")
+        var headset = _choice(outputChoices, "Headset")
+        _assert(headset !== null && !headset.picked && _choice(outputChoices, "Speakers").picked,
+                "output choices mark the active output")
+        _assert(headset.iconName === "headphones" && _choice(outputChoices, "Speakers").iconName
+                === "speaker", "output choices use device icons")
+        headset.trigger()
+        _assert(selectedOutput === "sink.headset" && panel.drawer === "" && panel.companionMode
+                === "media", "choosing an output closes the choices")
+        _assert(audio.media.positionTrackingRefs === 1, "media plate reacquires its position ref")
+
+        var micChoice = _findObject(panel, "audio-microphone-choice")
+        micChoice.trigger()
+        var inputLevel = _findObject(panel, "audio-input-level")
+        _assert(panel.companionMode === "input" && inputLevel.visible && inputLevel.reading
+                === "40%", "microphone name opens the input level")
+        inputLevel.slider.handleKey(Qt.Key_Left)
+        _assert(Math.abs(lastInputVolume - 0.35) < 0.00001, "input level moves five percent")
+        inputLevel.muteButton.trigger()
+        _assert(audio.inputMuted && inputLevel.reading === "Muted" && Qt.colorEqual(
+                    inputLevel.readingText.color, fixtureTheme.semantic.status.danger),
+                "input level mute matches the output mute colour")
+        inputLevel.slider.moveTo(0.6)
+        _assert(audio.inputMuted && Math.abs(lastInputVolume - 0.6) < 0.00001,
+                "moving the input level leaves the microphone muted")
+        micChoice.trigger()
+        _assert(panel.drawer === "", "microphone name closes the input level")
+
+        var mediaPlate = _findObject(panel, "audio-media-plate")
+        _assert(mediaPlate.visible && mediaPlate.choosesPlayer, "media plate shows")
+        _assert(mediaPlate.formatTime(147 * 60 + 27) === "2:27:27",
+                "long playback duration uses hours minutes and seconds")
+        _assert(mediaPlate.formatTime(147) === "2:27",
+                "short playback duration uses minutes and seconds")
         var albumArt = _findObject(panel, "audio-album-art")
-        _assert(albumArt !== null, "album art image is addressable")
         _assert(albumArt.asynchronous === true, "album art decodes off the GUI thread")
         var artPixels = Math.ceil(panel.artSize * panel.artPixelRatio)
         _assert(albumArt.sourceSize.width === artPixels && albumArt.sourceSize.height === artPixels,
                 "album art decodes at displayed size")
-        _assert(String(albumArt.source) === "", "closed panel does not load album art")
-        _assert(!tracked.positionTracking && !tracked.positionTimer.running,
-                "position ticker idle while the panel is closed")
-        var secondPanel = viewComponents[1].createObject(root, {
+        _assert(String(albumArt.source) === "file:///fixture-cover.png",
+                "open panel loads album art")
+        _findObject(panel, "audio-previous").trigger()
+        _findObject(panel, "audio-play-pause").trigger()
+        _findObject(panel, "audio-next").trigger()
+        _assert(previousCalls === 1 && playPauseCalls === 1 && nextCalls === 1,
+                "transport buttons drive the selected player")
+        var seek = _findObject(panel, "audio-seek")
+        _assert(Math.abs(seek.fraction - 45 / 240) < 0.00001,
+                "dotted scrubber shows the real position")
+        seek.seekToFraction(0.5)
+        _assert(seekTarget === 120, "scrubber seeks to the chosen point")
+        seek.handleKey(Qt.Key_Right)
+        _assert(seekTarget === 55, "scrubber keys seek ten seconds")
+        _assert(_findObject(panel, "audio-shuffle").visible && _findObject(panel,
+                                                                           "audio-repeat").visible,
+                "shuffle and repeat stay available")
+        playingPlayer.lengthSupported = false
+        _assert(!seek.visible && _findObject(panel, "audio-shuffle").visible && _findObject(panel,
+                                                                                            "audio-repeat").visible,
+                "streams without a duration keep supported playback controls")
+        playingPlayer.lengthSupported = true
+        _findObject(panel, "audio-player-choice").trigger()
+        var playerChoices = _findObject(panel, "audio-player-choices")
+        _assert(panel.companionMode === "players" && playerChoices.visible,
+                "track details open the player choices")
+        _choice(playerChoices, "Paused Player").trigger()
+        _assert(audio.media.playerId === "paused" && panel.drawer === "",
+                "choosing a player closes the choices")
+        _assert(!_findObject(panel, "audio-seek").enabled,
+                "scrubber follows the player seek capability")
+        audio.media.selectPlayer("playing")
+
+        fakeMediaModel.players = []
+        _assert(panel.companionMode === "" && !companionPlate.visible
+                && audio.media.positionTrackingRefs === 0, "no player leaves only the hero plate")
+        fakeMediaModel.players = [pausedPlayer, playingPlayer]
+        audio.mediaModel = failedMediaModel
+        _assert(panel.companionMode === "media-error" && _findObject(panel,
+                                                                     "audio-media-error").visible,
+                "media failure shows in the companion plate")
+        audio.mediaModel = fakeMediaModel
+        _assert(audio.media.positionTrackingRefs === 1, "media plate returns after a failure")
+
+        var secondPanel = viewComponents[1].createObject(geometryWindow.contentItem, {
                                                              context: fakeContext,
                                                              service: audio,
                                                              screen: outputScreen,
                                                              outputId: outputId + "-second"
                                                          })
-        panel.open("{}")
         secondPanel.open("{}")
-        _assert(tracked.positionTrackingRefs === 2 && tracked.positionTracking,
+        _assert(audio.media.positionTrackingRefs === 2,
                 "each open panel holds a position tracking ref")
         panel.open("{}")
-        _assert(tracked.positionTrackingRefs === 2, "reopening does not double count")
+        _assert(audio.media.positionTrackingRefs === 2, "reopening does not double count")
         secondPanel.close()
-        _assert(tracked.positionTrackingRefs === 1, "closing releases its ref")
+        _assert(audio.media.positionTrackingRefs === 1, "closing releases its ref")
+        route.trigger()
         panel.close()
-        _assert(tracked.positionTrackingRefs === 0 && !tracked.positionTracking,
-                "position tracking stops when every panel closes")
+        _assert(audio.media.positionTrackingRefs === 0 && !audio.media.positionTracking
+                && panel.drawer === "", "closing every panel stops tracking and resets the drawer")
+        _assert(String(albumArt.source) === "", "closed panel does not load album art")
         secondPanel.destroy()
         panel.destroy()
+
+        var downPanel = viewComponents[1].createObject(geometryWindow.contentItem, {
+                                                           context: fakeContext,
+                                                           service: unavailableAudio,
+                                                           screen: outputScreen,
+                                                           outputId: outputId
+                                                       })
+        downPanel.visible = true
+        var downRoute = _findObject(downPanel, "audio-output-route")
+        _assert(downRoute.effectiveAccessibleName === "PipeWire unavailable" &&
+                !downRoute.canActivate && !_findObject(downPanel, "audio-output-level").visible &&
+                !_findObject(downPanel, "audio-microphone-row").visible,
+                "unavailable PipeWire leaves a disabled hero")
+        downRoute.trigger()
+        _assert(downPanel.drawer === "", "unavailable hero does not open choices")
+        var settings = _findObject(downPanel, "audio-unavailable-settings")
+        _assert(settings.visible && settings.canActivate,
+                "settings remain reachable without a device")
+        downPanel.destroy()
+
+        fakeAudioModel.volume = 1.4
+        fakeAudioModel.inputVolume = 0.3
+        fakeAudioModel.inputMuted = true
+        outputMuteCalls = 0
+        inputMuteCalls = 0
+        selectedOutput = ""
+        previousCalls = 0
+        playPauseCalls = 0
+        nextCalls = 0
+        seekTarget = -1
         _assert(audio.apiVersion === "1", "audio API version")
         _assert(audio.volume === 1, "read volume clamp")
         _assert(audio.inputVolume === 0.3, "microphone level")
@@ -551,6 +719,56 @@ ShellRoot {
         _assert(unavailableMedia.state === "unavailable" && unavailableMedia.next()
                 === "unavailable", "media unavailable state")
 
+        startGeometry()
+    }
+
+    function startGeometry() {
+        geometryPanel = viewComponents[1].createObject(geometryWindow.contentItem, {
+                                                           context: fakeContext,
+                                                           service: audio,
+                                                           screen: Quickshell.screens[0],
+                                                           outputId: "geometry"
+                                                       })
+        geometryPanel.visible = true
+        geometryPanel.width = Qt.binding(function () {
+            return geometryPanel.implicitWidth
+        })
+        geometryPanel.height = Qt.binding(function () {
+            return geometryPanel.implicitHeight
+        })
+        geometryPanel.open("{}")
+        geometryTimer.start()
+    }
+
+    function runGeometry() {
+        var panel = geometryPanel
+        var mainPlate = _findObject(panel, "audio-main-plate")
+        var companionPlate = _findObject(panel, "audio-companion-plate")
+        var gap = fixtureTheme.metrics.spaceUnit * 2 + 2
+        _assert(panel.plateGap === gap && Math.abs(companionPlate.y - mainPlate.y - mainPlate.height
+                                                   - gap) < 0.5,
+                "plates are separated by the plate gap")
+        _assert(mainPlate.width === fixtureTheme.metrics.panelWidth && companionPlate.width
+                === mainPlate.width, "plates span the panel width")
+        _assert(Math.abs(panel.implicitHeight - companionPlate.y - companionPlate.height) < 0.5,
+                "panel height follows both plates")
+        var route = _findObject(panel, "audio-output-route")
+        _assert(route.height === fixtureTheme.metrics.spaceUnit * 15 && route.width
+                === fixtureTheme.metrics.panelWidth - 14, "hero output selector keeps its size")
+        _assert(mainPlate.height > route.height + 70,
+                "hero plate holds the level and microphone rows")
+        var seek = _findObject(panel, "audio-seek")
+        _assert(seek.width > 120 && seek.dotCount > 20, "dotted scrubber fills the scrub row")
+        var outputLevel = _findObject(panel, "audio-output-level")
+        var thumb = _findObject(outputLevel, "sound-slider-thumb")
+        fakeAudioModel.volume = 0.63
+        _assert(Math.abs(thumb.x - 0.63 * (outputLevel.slider.width - thumb.width)) < 0.5,
+                "slider thumb sits at the true level")
+        outputLevel.slider.moveTo(outputLevel.slider.fractionAt(outputLevel.slider.width / 2))
+        _assert(Math.abs(lastOutputVolume - 0.5) < 0.00001, "pointer position maps onto the track")
+        fakeAudioModel.volume = 1.4
+        geometryPanel.close()
+        geometryPanel.destroy()
         console.log("AUDIO_MEDIA_FIXTURE_OK checks=" + checks)
         Qt.quit()
     }
@@ -561,6 +779,14 @@ ShellRoot {
         for (var i = 0; i < children.length; i++)
             result = result.concat(_descendants(children[i]))
         return result
+    }
+
+    function _choice(container, label) {
+        var items = _descendants(container)
+        for (var index = 0; index < items.length; index++)
+            if (items[index].label === label && typeof items[index].trigger === "function")
+                return items[index]
+        return null
     }
 
     function _findObject(item, name) {

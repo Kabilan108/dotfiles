@@ -1,498 +1,597 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
 import "../../../ui" as Ui
+import "Sound.js" as Sound
 
 Item {
     id: root
-    readonly property bool hostedPanel: true
-    implicitWidth: root.context.theme.metrics.panelWidth
-    implicitHeight: content.implicitHeight + root.context.theme.metrics.panelPadding * 2
-    visible: false
 
+    readonly property bool hostedPanel: true
     required property var context
     required property var service
     required property var screen
     required property string outputId
+    readonly property var theme: context.theme
     readonly property var media: service ? service.media : null
-    readonly property var panelWindow: root.QsWindow.window
-    readonly property int artSize: 64
+    readonly property real artSize: theme.metrics.spaceUnit * 12
     readonly property real artPixelRatio: root.screen && root.screen.devicePixelRatio > 0
                                           ? root.screen.devicePixelRatio : 1
+    readonly property real plateGap: theme.metrics.spaceUnit * 2 + 2
+    readonly property real rowInset: theme.metrics.panelPadding + theme.metrics.spaceUnit
+    readonly property real listInset: theme.metrics.spaceUnit * 2 + 1
+    readonly property bool audioReady: Boolean(service && service.available)
+    readonly property bool micReady: Boolean(service && service.microphoneAvailable)
+    readonly property var activeOutput: _activeOutput()
+    readonly property string companionMode: _companionMode()
+    readonly property bool tracksPosition: opened && companionMode === "media"
     property bool opened: false
+    property string drawer: ""
     property var positionTrackedMedia: null
 
-    onOpenedChanged: _syncPositionTracking()
+    implicitWidth: theme.metrics.panelWidth
+    implicitHeight: plates.implicitHeight
+    visible: false
+
+    onTracksPositionChanged: _syncPositionTracking()
     onMediaChanged: _syncPositionTracking()
     Component.onDestruction: {
         if (positionTrackedMedia)
             positionTrackedMedia.releasePositionTracking()
     }
 
-    component RoundControl: Ui.ShellAction {
-        id: control
-
-        required property var theme
-        property string iconName: ""
-        property string label: ""
-        property bool active: false
-        property bool accentIcon: false
-        property bool prominent: false
-
-        signal clicked
-
-        accessibleFallback: iconName.replace(/-/g, " ")
-        implicitWidth: prominent ? 40 : 34
-        implicitHeight: implicitWidth
-        onActivated: clicked()
-
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: !control.enabled ? control.theme.component.control.disabled : control.active
-                                      ? control.theme.component.control.active : control.pressed
-                                        ? control.theme.component.control.pressed : control.hovered
-                                          ? control.theme.component.control.hover :
-                                            control.theme.component.control.background
-            border.width: control.active && control.enabled ? 0 : 1
-            border.color: control.theme.component.control.outline
-            opacity: control.enabled ? 1 : 0.74
-        }
-
-        Ui.ShellIcon {
-            anchors.centerIn: parent
-            theme: control.theme
-            name: control.iconName
-            sizeRole: control.prominent ? "medium" : "small"
-            color: !control.enabled ? control.theme.component.control.textDisabled : control.active
-                                      ? control.theme.component.control.onActive :
-                                        control.accentIcon ? control.theme.semantic.accent.primary :
-                                                             control.theme.component.control.text
-            role: control.active ? "on-accent" : control.accentIcon ? "accent" : "primary"
-        }
-
-        Ui.ShellText {
-            visible: control.label !== ""
-            anchors {
-                right: parent.right
-                bottom: parent.bottom
-                rightMargin: 3
-                bottomMargin: 1
-            }
-            theme: control.theme
-            text: control.label
-            sizeRole: "caption"
-            role: control.active ? "on-accent" : "primary"
+    MouseArea {
+        anchors.fill: parent
+        onClicked: function (mouse) {
+            mouse.accepted = true
         }
     }
 
-    Ui.ShellSurface {
-        id: panelSurface
+    Column {
+        id: plates
 
-        anchors.fill: parent
+        width: parent.width
+        spacing: root.plateGap
 
-        theme: root.context.theme
-        kind: "panel"
+        Ui.ShellPlate {
+            id: mainPlate
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: function (mouse) {
-                mouse.accepted = true
-            }
-        }
-
-        ColumnLayout {
-            id: content
-
-            anchors {
-                fill: parent
-                margins: root.context.theme.metrics.panelPadding
-            }
-            spacing: root.context.theme.metrics.spaceUnit * 3
-
-            Ui.ShellPanelHeader {
-                Layout.fillWidth: true
-                theme: root.context.theme
-                title: "Audio"
-                Ui.ShellButton {
-                    theme: root.context.theme
-                    label: ""
-                    iconName: "settings"
-                    compact: true
-                    ghost: true
-                    accessibleName: "Open audio settings"
-                    onClicked: root.openManager()
-                }
-            }
-
-            Ui.ShellSectionLabel {
-                Layout.fillWidth: true
-                theme: root.context.theme
-                text: "Now playing"
-            }
-
-            Ui.ShellEmptyRow {
-                visible: !root.media || root.media.state !== "ready"
-                Layout.fillWidth: true
-                theme: root.context.theme
-                error: Boolean(root.media && root.media.state === "error")
-                text: root.media && root.media.state === "error" ? "Media controls unavailable" :
-                                                                   "Nothing playing"
-                iconName: "play"
-            }
+            objectName: "audio-main-plate"
+            theme: root.theme
+            width: plates.width
+            height: mainColumn.implicitHeight
 
             ColumnLayout {
-                visible: root.media && root.media.state === "ready"
-                Layout.fillWidth: true
-                spacing: root.context.theme.metrics.spaceUnit * 2
+                id: mainColumn
 
-                RowLayout {
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                }
+                spacing: 0
+
+                Ui.ShellAction {
+                    id: route
+
+                    objectName: "audio-output-route"
+                    readonly property bool open: root.drawer === "outputs"
+
                     Layout.fillWidth: true
-                    spacing: root.context.theme.metrics.spaceUnit * 3
+                    Layout.leftMargin: 7
+                    Layout.rightMargin: 7
+                    Layout.topMargin: 7
+                    Layout.bottomMargin: root.theme.metrics.spaceUnit
+                    Layout.preferredHeight: root.theme.metrics.spaceUnit * 15
+                    interactive: root.audioReady
+                    accessibleName: root.audioReady ? "Choose sound output, " + routeTitle.text :
+                                                      routeTitle.text
+                    Accessible.role: Accessible.Button
+                    Accessible.name: effectiveAccessibleName
+                    Accessible.description: routeDetail.text
+                    onActivated: root.toggleDrawer("outputs")
 
-                    Ui.ShellSurface {
-                        Layout.preferredWidth: root.artSize
-                        Layout.preferredHeight: root.artSize
-                        theme: root.context.theme
-                        kind: "raised"
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: root.theme.metrics.radiusLarge
+                        color: root._actionFill(route, route.open)
+                        border.width: route.focusVisible ? 1 : 0
+                        border.color: root.theme.semantic.outline.focus
+                    }
 
-                        Image {
-                            id: albumArt
+                    RowLayout {
+                        anchors {
+                            fill: parent
+                            leftMargin: root.theme.metrics.spaceUnit * 2 + 1
+                            rightMargin: root.theme.metrics.spaceUnit * 3 + 1
+                        }
+                        spacing: root.theme.metrics.spaceUnit * 3
 
-                            objectName: "audio-album-art"
-                            anchors.fill: parent
-                            source: root.opened && root.media ? root.media.artUrl : ""
-                            sourceSize.width: Math.ceil(root.artSize * root.artPixelRatio)
-                            sourceSize.height: Math.ceil(root.artSize * root.artPixelRatio)
-                            asynchronous: true
-                            fillMode: Image.PreserveAspectCrop
-                            visible: status === Image.Ready
+                        Item {
+                            Layout.preferredWidth: root.theme.metrics.spaceUnit * 12
+                            Layout.preferredHeight: root.theme.metrics.spaceUnit * 12
+
+                            Ui.ShellIcon {
+                                objectName: "audio-output-art"
+                                anchors.centerIn: parent
+                                theme: root.theme
+                                name: root.audioReady ? Ui.DeviceIcons.audio(root._outputKey(
+                                                                                 root.activeOutput),
+                                                                             false) : "volume-mute"
+                                pixelSize: root.theme.metrics.spaceUnit * 9
+                                color: root.audioReady ? root.theme.semantic.content.primary :
+                                                         root.theme.semantic.content.disabled
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+
+                            Ui.ShellText {
+                                id: routeTitle
+
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                text: !root.audioReady ? "PipeWire unavailable" : root.activeOutput
+                                                         ? String(root.activeOutput.description) :
+                                                           root.service.outputName
+                                sizeRole: "heading"
+                                font.weight: Sound.strongWeight(root.theme.typography)
+                                elide: Text.ElideRight
+                            }
+
+                            Ui.ShellText {
+                                id: routeDetail
+
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                text: !root.audioReady ? "Sound controls are disabled" :
+                                                         root.activeOutput
+                                                         && root.activeOutput.detail ? String(
+                                                                                           root.activeOutput.detail) :
+                                                                                       "Default output"
+                                sizeRole: "caption"
+                                role: "secondary"
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        SoundIconButton {
+                            objectName: "audio-unavailable-settings"
+                            visible: !root.audioReady && Boolean(root.service)
+                            theme: root.theme
+                            iconName: "settings"
+                            accessibleName: "Open audio settings"
+                            onClicked: root.openManager()
                         }
 
                         Ui.ShellIcon {
-                            visible: albumArt.status !== Image.Ready
-                            anchors.centerIn: parent
-                            theme: root.context.theme
-                            name: "audio"
-                            sizeRole: "large"
-                            role: "muted"
+                            visible: route.interactive
+                            theme: root.theme
+                            name: route.open ? "chevron-up" : "chevron-down"
+                            pixelSize: root.theme.metrics.spaceUnit * 4
+                            color: root.theme.semantic.content.secondary
                         }
                     }
+                }
 
-                    ColumnLayout {
+                SoundLevel {
+                    id: outputLevel
+
+                    objectName: "audio-output-level"
+                    visible: root.audioReady
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: root.theme.metrics.spaceUnit * 2
+                    theme: root.theme
+                    sidePadding: root.rowInset
+                    iconName: root.service && root.service.muted ? "volume-mute" : root.service
+                                                                   && root.service.volume < 0.5
+                                                                   ? "volume-down" : "volume-up"
+                    iconSize: root.theme.metrics.iconMedium + 1
+                    value: root.service ? root.service.volume : 0
+                    muted: Boolean(root.service && root.service.muted)
+                    muteName: muted ? "Unmute output" : "Mute output"
+                    sliderName: "Output volume"
+                    onMuteToggled: root.service.toggleMuted()
+                    onMoved: function (value) {
+                        root.setOutputVolume(value)
+                    }
+                }
+
+                Item {
+                    id: micRow
+
+                    objectName: "audio-microphone-row"
+                    visible: root.audioReady
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.rowInset
+                    Layout.rightMargin: root.rowInset
+                    Layout.preferredHeight: root.theme.metrics.spaceUnit * 11 + 2
+
+                    Rectangle {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: parent.top
+                        }
+                        height: 1
+                        color: root.theme.semantic.outline.subtle
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        SoundIconButton {
+                            id: micMute
+
+                            objectName: "audio-microphone-mute"
+                            Layout.leftMargin: -7
+                            theme: root.theme
+                            iconName: root.service && root.service.inputMuted ? "microphone-off" :
+                                                                                "microphone"
+                            silent: Boolean(root.micReady && root.service.inputMuted)
+                            enabled: root.micReady
+                            accessibleName: root.service && root.service.inputMuted
+                                            ? "Unmute microphone" : "Mute microphone"
+                            onClicked: root.service.toggleInputMuted()
+                        }
+
+                        Ui.ShellAction {
+                            id: micChoice
+
+                            objectName: "audio-microphone-choice"
+                            readonly property bool open: root.drawer === "input"
+
+                            implicitWidth: micChoiceRow.implicitWidth
+                                           + root.theme.metrics.spaceUnit * 2
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: implicitWidth
+                            Layout.preferredHeight: root.theme.metrics.spaceUnit * 7 + 2
+                            interactive: root.micReady
+                            accessibleName: root.micReady ? "Microphone level, " + micLabel.text :
+                                                            micLabel.text
+                            Accessible.role: Accessible.Button
+                            Accessible.name: effectiveAccessibleName
+                            onActivated: root.toggleDrawer("input")
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: root.theme.metrics.radiusMedium
+                                color: root._actionFill(micChoice, micChoice.open)
+                                border.width: micChoice.focusVisible ? 1 : 0
+                                border.color: root.theme.semantic.outline.focus
+                            }
+
+                            RowLayout {
+                                id: micChoiceRow
+
+                                anchors {
+                                    left: parent.left
+                                    right: parent.right
+                                    verticalCenter: parent.verticalCenter
+                                    leftMargin: root.theme.metrics.spaceUnit
+                                    rightMargin: root.theme.metrics.spaceUnit
+                                }
+                                spacing: root.theme.metrics.spaceUnit * 2
+
+                                Ui.ShellText {
+                                    id: micLabel
+
+                                    Layout.fillWidth: true
+                                    theme: root.theme
+                                    text: root.micReady ? root.service.inputName : "No microphone"
+                                    elide: Text.ElideRight
+                                    color: root.micReady ? root.theme.semantic.content.primary :
+                                                           root.theme.semantic.content.disabled
+                                }
+
+                                Ui.ShellIcon {
+                                    visible: micChoice.interactive
+                                    theme: root.theme
+                                    name: micChoice.open ? "chevron-up" : "chevron-down"
+                                    pixelSize: root.theme.metrics.iconSmall - 1
+                                    color: root.theme.semantic.content.muted
+                                }
+                            }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                        }
+
+                        Row {
+                            id: micMeter
+
+                            objectName: "audio-microphone-meter"
+                            readonly property int lit: Math.round(Sound.clampUnit(root.service
+                                                                                  ? root.service.inputVolume :
+                                                                                    0) * 15)
+
+                            visible: root.micReady && !root.service.inputMuted
+                            spacing: root.theme.metrics.spaceUnit / 2 + 0.5
+
+                            Repeater {
+                                model: 15
+
+                                Rectangle {
+                                    required property int index
+
+                                    width: root.theme.metrics.spaceUnit - 0.5
+                                    height: width
+                                    radius: width / 2
+                                    color: index < micMeter.lit
+                                           ? root.theme.semantic.content.primary :
+                                             root.theme.semantic.outline.default
+                                }
+                            }
+                        }
+
+                        Ui.ShellText {
+                            objectName: "audio-microphone-reading"
+                            visible: root.micReady && root.service.inputMuted
+                            theme: root.theme
+                            text: "Muted"
+                            sizeRole: "caption"
+                            font.weight: root.theme.typography.weightMedium
+                            color: root.theme.semantic.status.danger
+                        }
+                    }
+                }
+
+                Ui.ShellText {
+                    objectName: "audio-error"
+                    visible: Boolean(root.service && root.service.errorMessage !== "")
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.rowInset
+                    Layout.rightMargin: root.rowInset
+                    Layout.topMargin: root.audioReady ? 0 : root.theme.metrics.spaceUnit
+                    Layout.bottomMargin: root.theme.metrics.spaceUnit * 3
+                    theme: root.theme
+                    text: root.service ? root.service.errorMessage : ""
+                    sizeRole: "caption"
+                    color: root.theme.semantic.status.danger
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+
+        Ui.ShellPlate {
+            id: companionPlate
+
+            objectName: "audio-companion-plate"
+            visible: root.companionMode !== ""
+            companion: true
+            theme: root.theme
+            width: plates.width
+            height: companionColumn.implicitHeight
+
+            Column {
+                id: companionColumn
+
+                width: parent.width
+
+                ColumnLayout {
+                    id: outputChoices
+
+                    objectName: "audio-output-choices"
+                    visible: root.companionMode === "outputs"
+                    width: parent.width
+                    spacing: 0
+
+                    SoundListHead {
                         Layout.fillWidth: true
-                        spacing: root.context.theme.metrics.spaceUnit
+                        Layout.topMargin: root.listInset
+                        Layout.leftMargin: root.listInset
+                        Layout.rightMargin: root.listInset
+                        theme: root.theme
+                        text: "Play sound through"
+                        showSettings: true
+                        onSettingsRequested: root.openManager()
+                    }
 
-                        Ui.ShellText {
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            text: root.media ? root.media.title : ""
-                            sizeRole: "label"
-                            elide: Text.ElideRight
-                        }
+                    Ui.ShellScrollArea {
+                        id: outputList
 
-                        Ui.ShellText {
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            text: root.media ? root.media.artist : ""
-                            role: "secondary"
-                            elide: Text.ElideRight
-                        }
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.listInset
+                        Layout.rightMargin: root.listInset
+                        Layout.bottomMargin: root.listInset
+                        theme: root.theme
+                        maximumHeight: (root.theme.metrics.spaceUnit * 10 - 1) * 6
+                        contentHeight: outputColumn.implicitHeight
 
-                        Ui.ShellText {
-                            visible: root.media && root.media.album !== ""
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            text: root.media ? root.media.album : ""
-                            sizeRole: "caption"
-                            role: "muted"
-                            elide: Text.ElideRight
-                        }
+                        Column {
+                            id: outputColumn
 
-                        Ui.ShellText {
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            text: root.media ? root.media.playerName : ""
-                            sizeRole: "caption"
-                            role: "muted"
-                            elide: Text.ElideRight
+                            width: outputList.width
+
+                            Repeater {
+                                model: root.service ? root.service.outputs : []
+
+                                SoundChoiceItem {
+                                    required property var modelData
+
+                                    width: outputColumn.width
+                                    theme: root.theme
+                                    iconName: Ui.DeviceIcons.audio(root._outputKey(modelData),
+                                                                   false)
+                                    label: String(modelData.description)
+                                    tip: modelData.detail ? String(modelData.detail) : ""
+                                    picked: Boolean(modelData.active)
+                                    enabled: Boolean(root.service && !root.service.outputActionBusy)
+                                    accessibleName: "Use " + modelData.description
+                                                    + " for audio output"
+                                    onClicked: root.chooseOutput(modelData.name)
+                                }
+                            }
+
+                            Ui.ShellText {
+                                visible: Boolean(root.service && root.service.outputs.length === 0)
+                                width: outputColumn.width
+                                height: root.theme.metrics.spaceUnit * 10 - 1
+                                leftPadding: root.theme.metrics.spaceUnit * 3 - 1
+                                verticalAlignment: Text.AlignVCenter
+                                theme: root.theme
+                                text: root.service && root.service.outputRefreshBusy
+                                      ? "Looking for outputs" : "No outputs found"
+                                role: "secondary"
+                            }
                         }
                     }
                 }
 
                 ColumnLayout {
-                    visible: root.media && root.media.playerSummaries.length > 1
-                    Layout.fillWidth: true
-                    spacing: root.context.theme.metrics.spaceUnit
+                    id: inputChoices
 
-                    Ui.ShellSectionLabel {
+                    objectName: "audio-input-choices"
+                    visible: root.companionMode === "input"
+                    width: parent.width
+                    spacing: 0
+
+                    SoundListHead {
                         Layout.fillWidth: true
-                        theme: root.context.theme
-                        text: "Sources"
+                        Layout.topMargin: root.listInset
+                        Layout.leftMargin: root.listInset
+                        Layout.rightMargin: root.listInset
+                        theme: root.theme
+                        text: "Microphone"
+                        showSettings: true
+                        onSettingsRequested: root.openManager()
+                    }
+
+                    SoundChoiceItem {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.listInset
+                        Layout.rightMargin: root.listInset
+                        theme: root.theme
+                        interactive: false
+                        iconName: Ui.DeviceIcons.audio(root.service ? root.service.inputName : "",
+                                                       true)
+
+                        label: root.service ? root.service.inputName : ""
+                        picked: true
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        Layout.topMargin: root.theme.metrics.spaceUnit
+                        Layout.bottomMargin: root.theme.metrics.spaceUnit
+                        Layout.leftMargin: root.listInset + root.theme.metrics.spaceUnit * 3 - 1
+                        Layout.rightMargin: root.listInset + root.theme.metrics.spaceUnit * 3 - 1
+                        color: root.theme.semantic.outline.subtle
+                    }
+
+                    SoundListHead {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.listInset
+                        Layout.rightMargin: root.listInset
+                        theme: root.theme
+                        text: "Input level"
+                    }
+
+                    SoundLevel {
+                        id: inputLevel
+
+                        objectName: "audio-input-level"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.listInset
+                        Layout.rightMargin: root.listInset
+                        Layout.bottomMargin: root.listInset
+                        theme: root.theme
+                        sidePadding: root.theme.metrics.spaceUnit * 3 - 1
+                        iconName: muted ? "microphone-off" : "microphone"
+                        value: root.service ? root.service.inputVolume : 0
+                        muted: Boolean(root.service && root.service.inputMuted)
+                        enabled: root.micReady
+                        muteName: muted ? "Unmute microphone" : "Mute microphone"
+                        sliderName: "Microphone level"
+                        onMuteToggled: root.service.toggleInputMuted()
+                        onMoved: function (value) {
+                            root.service.setInputVolume(value)
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    id: playerChoices
+
+                    objectName: "audio-player-choices"
+                    visible: root.companionMode === "players"
+                    width: parent.width
+                    spacing: 0
+
+                    SoundListHead {
+                        Layout.fillWidth: true
+                        Layout.topMargin: root.listInset
+                        Layout.leftMargin: root.listInset
+                        Layout.rightMargin: root.listInset
+                        theme: root.theme
+                        text: "Media player"
                     }
 
                     Repeater {
                         model: root.media ? root.media.playerSummaries : []
 
-                        Ui.ShellRow {
+                        SoundChoiceItem {
                             required property var modelData
+                            required property int index
 
                             Layout.fillWidth: true
-                            theme: root.context.theme
-                            label: modelData.name
-                            description: modelData.title
+                            Layout.leftMargin: root.listInset
+                            Layout.rightMargin: root.listInset
+                            Layout.bottomMargin: index === root.media.playerSummaries.length - 1
+                                                 ? root.listInset : 0
+                            theme: root.theme
                             iconName: modelData.playing ? "play" : "audio"
-                            selected: modelData.selected
-                            trailingText: modelData.playing ? "PLAYING" : ""
-                            accessibleName: "Select " + modelData.name
-                            onClicked: root.media.selectPlayer(modelData.id)
+                            label: String(modelData.name)
+                            tip: modelData.playing ? "Playing" : ""
+                            picked: Boolean(modelData.selected)
+                            accessibleName: "Show " + modelData.name
+                            onClicked: root.choosePlayer(modelData.id)
                         }
                     }
                 }
 
-                Ui.ShellSlider {
-                    visible: root.media && root.media.lengthSupported
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 38
-                    theme: root.context.theme
-                    label: root.formatTime(root.media ? root.media.position : 0)
-                    accessibleName: "Playback position"
-                    from: 0
-                    to: root.media ? Math.max(1, root.media.length) : 1
-                    value: root.media ? root.media.position : 0
-                    stepSize: 1
-                    decimals: 0
-                    valueText: root.media ? root.formatTime(root.media.length) : ""
-                    trackBottomMargin: 6
-                    enabled: root.media && root.media.canSeek
-                    onMoved: function (value) {
-                        root.media.seekTo(value)
-                    }
+                MediaPlate {
+                    id: mediaPlate
+
+                    objectName: "audio-media-plate"
+                    visible: root.companionMode === "media"
+                    width: parent.width
+                    theme: root.theme
+                    media: root.media
+                    loadArt: root.opened
+                    coverSize: root.artSize
+                    pixelRatio: root.artPixelRatio
+                    onPlayersRequested: root.toggleDrawer("players")
                 }
 
                 RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: root.context.theme.metrics.spaceUnit * 2
+                    objectName: "audio-media-error"
+                    visible: root.companionMode === "media-error"
+                    width: parent.width
+                    height: implicitHeight + root.theme.metrics.panelPadding * 2
+                    spacing: root.theme.metrics.spaceUnit * 3
 
-                    RoundControl {
-                        visible: root.media && root.media.shuffleSupported
-                        theme: root.context.theme
-                        iconName: "shuffle"
-                        active: root.media && root.media.shuffle
-                        accessibleName: root.media && root.media.shuffle ? "Disable shuffle" :
-                                                                           "Enable shuffle"
-                        onClicked: root.media.toggleShuffle()
+                    Ui.ShellIcon {
+                        Layout.leftMargin: root.theme.metrics.panelPadding + 1
+                        theme: root.theme
+                        name: "warning"
+                        pixelSize: root.theme.metrics.iconMedium
+                        color: root.theme.semantic.status.danger
                     }
 
-                    RoundControl {
-                        theme: root.context.theme
-                        iconName: "skip-previous"
-                        enabled: root.media && root.media.canGoPrevious
-                        accessibleName: "Previous track"
-                        onClicked: root.media.previous()
-                    }
-
-                    RoundControl {
-                        theme: root.context.theme
-                        iconName: "replay-10"
-                        enabled: root.media && root.media.canSeek
-                        accessibleName: "Seek back 10 seconds"
-                        onClicked: root.media.seekBy(-10)
-                    }
-
-                    RoundControl {
-                        theme: root.context.theme
-                        iconName: root.media && root.media.isPlaying ? "pause" : "play"
-                        active: true
-                        prominent: true
-                        enabled: root.media && root.media.canTogglePlaying
-                        accessibleName: root.media && root.media.isPlaying ? "Pause" : "Play"
-                        onClicked: root.media.togglePlaying()
-                    }
-
-                    RoundControl {
-                        theme: root.context.theme
-                        iconName: "forward-10"
-                        enabled: root.media && root.media.canSeek
-                        accessibleName: "Seek forward 10 seconds"
-                        onClicked: root.media.seekBy(10)
-                    }
-
-                    RoundControl {
-                        theme: root.context.theme
-                        iconName: "skip-next"
-                        enabled: root.media && root.media.canGoNext
-                        accessibleName: "Next track"
-                        onClicked: root.media.next()
-                    }
-
-                    RoundControl {
-                        visible: root.media && root.media.repeatSupported
-                        theme: root.context.theme
-                        iconName: "repeat"
-                        label: root.media && root.media.repeatMode === "track" ? "1" : ""
-                        active: root.media && root.media.repeatMode !== "none"
-                        accessibleName: "Repeat " + (root.media ? root.media.repeatMode : "none")
-                        onClicked: root.media.cycleRepeat()
-                    }
-                }
-            }
-
-            Ui.ShellSectionLabel {
-                Layout.fillWidth: true
-                theme: root.context.theme
-                text: "Levels"
-            }
-
-            Ui.ShellStateView {
-                visible: !root.service || !root.service.available
-                Layout.fillWidth: true
-                Layout.preferredHeight: 100
-                theme: root.context.theme
-                mode: "error"
-                title: "PipeWire unavailable"
-                message: "Output and microphone controls are disabled."
-                iconName: "volume-mute"
-            }
-
-            ColumnLayout {
-                visible: root.service && root.service.available
-                Layout.fillWidth: true
-                spacing: root.context.theme.metrics.spaceUnit
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: root.context.theme.metrics.spaceUnit * 2
-
-                    RoundControl {
-                        theme: root.context.theme
-                        iconName: !root.service || root.service.muted ? "volume-mute" :
-                                                                        root.service.volume < 0.5
-                                                                        ? "volume-down" :
-                                                                          "volume-up"
-                        accentIcon: root.service && !root.service.muted
-                        enabled: root.service && root.service.available
-                        accessibleName: root.service && root.service.muted ? "Unmute output" :
-                                                                             "Mute output"
-                        onClicked: root.service.toggleMuted()
-                    }
-
-                    Ui.ShellSlider {
+                    Ui.ShellText {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        theme: root.context.theme
-                        label: root.service ? root.service.outputName : "Output"
-                        accessibleName: "Output volume"
-                        from: 0
-                        to: 100
-                        value: root.service ? Math.min(100, root.service.volume * 100) : 0
-                        stepSize: 1
-                        decimals: 0
-                        suffix: "%"
-                        trackHeight: 7
-                        trackBottomMargin: 6
-                        enabled: root.service && root.service.available
-                        onMoved: function (value) {
-                            root.service.setVolume(value / 100)
-                        }
-                    }
-                }
-
-                RowLayout {
-                    visible: root.service && root.service.microphoneAvailable
-                    Layout.fillWidth: true
-                    spacing: root.context.theme.metrics.spaceUnit * 2
-
-                    RoundControl {
-                        theme: root.context.theme
-                        iconName: root.service && root.service.inputMuted ? "volume-mute" :
-                                                                            "microphone"
-                        accentIcon: root.service && !root.service.inputMuted
-                        enabled: root.service && root.service.microphoneAvailable
-                        accessibleName: root.service && root.service.inputMuted
-                                        ? "Unmute microphone" : "Mute microphone"
-                        onClicked: root.service.toggleInputMuted()
-                    }
-
-                    Ui.ShellSlider {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        theme: root.context.theme
-                        label: root.service ? root.service.inputName : "Microphone"
-                        accessibleName: "Microphone level"
-                        from: 0
-                        to: 100
-                        value: root.service ? Math.min(100, root.service.inputVolume * 100) : 0
-                        stepSize: 1
-                        decimals: 0
-                        suffix: "%"
-                        trackHeight: 7
-                        trackBottomMargin: 6
-                        enabled: root.service && root.service.microphoneAvailable
-                        onMoved: function (value) {
-                            root.service.setInputVolume(value / 100)
-                        }
-                    }
-                }
-
-                Ui.ShellStateView {
-                    visible: root.service && !root.service.microphoneAvailable
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 88
-                    theme: root.context.theme
-                    mode: "empty"
-                    title: "Microphone unavailable"
-                    iconName: "microphone"
-                }
-
-                Ui.ShellStatus {
-                    visible: root.service && root.service.errorMessage !== ""
-                    Layout.alignment: Qt.AlignHCenter
-                    theme: root.context.theme
-                    status: "danger"
-                    label: root.service ? root.service.errorMessage : ""
-                }
-            }
-
-            Ui.ShellSectionLabel {
-                visible: root.service && root.service.available
-                Layout.fillWidth: true
-                theme: root.context.theme
-                text: "Output devices"
-            }
-
-            Ui.ShellScrollArea {
-                id: outputList
-                theme: root.context.theme
-                visible: root.service && root.service.available
-                Layout.fillWidth: true
-                maximumHeight: root.context.theme.metrics.rowHeight * 4
-                contentHeight: outputDevices.implicitHeight
-
-                ColumnLayout {
-                    id: outputDevices
-                    width: outputList.width
-                    spacing: 2
-
-                    Repeater {
-                        model: root.service ? root.service.outputs : []
-
-                        Ui.ShellRow {
-                            required property var modelData
-
-                            Layout.fillWidth: true
-                            theme: root.context.theme
-                            minimumHeight: 30
-                            label: modelData.description
-                            iconName: modelData.iconName || "audio"
-                            selected: Boolean(modelData.active)
-                            trailingIconName: modelData.active ? "check" : ""
-                            enabled: root.service && !root.service.outputActionBusy
-                            busy: root.service && root.service.outputActionBusy && !modelData.active
-                            accessibleName: "Use " + modelData.description + " for audio output"
-                            onClicked: root.service.selectOutput(modelData.name)
-                        }
+                        Layout.rightMargin: root.theme.metrics.panelPadding + 1
+                        theme: root.theme
+                        text: "Media controls unavailable"
+                        role: "secondary"
+                        elide: Text.ElideRight
                     }
                 }
             }
@@ -505,16 +604,76 @@ Item {
             service.refreshOutputs()
     }
 
+    function close() {
+        opened = false
+        drawer = ""
+    }
+
     function openManager() {
         return service ? service.openManager() : "unavailable"
     }
 
-    function close() {
-        opened = false
+    function toggleDrawer(name) {
+        drawer = drawer === name ? "" : name
+    }
+
+    function chooseOutput(name) {
+        drawer = ""
+        return service ? service.selectOutput(name) : "unavailable"
+    }
+
+    function choosePlayer(id) {
+        drawer = ""
+        return media ? media.selectPlayer(id) : "unavailable"
+    }
+
+    function setOutputVolume(value) {
+        if (!service)
+            return "unavailable"
+        if (service.muted && value > 0)
+            service.toggleMuted()
+        return service.setVolume(value)
+    }
+
+    function _companionMode() {
+        if (drawer === "outputs" && audioReady)
+            return "outputs"
+        if (drawer === "input" && micReady)
+            return "input"
+        if (drawer === "players" && mediaPlate.choosesPlayer)
+            return "players"
+        if (media && media.state === "ready")
+            return "media"
+        if (media && media.state === "error")
+            return "media-error"
+        return ""
+    }
+
+    function _actionFill(action, open) {
+        var ink = theme.semantic.content.primary
+        if (action.pressed && action.canActivate)
+            return Sound.tint(ink, Sound.pressedAlpha)
+        if (action.hovered && action.canActivate)
+            return Sound.tint(ink, Sound.hoverAlpha)
+        return open ? Sound.tint(ink, Sound.openAlpha) : "transparent"
+    }
+
+    function _activeOutput() {
+        var list = service ? service.outputs : []
+        for (var index = 0; index < list.length; index++)
+            if (list[index] && list[index].active)
+                return list[index]
+        return null
+    }
+
+    function _outputKey(output) {
+        if (!output)
+            return service ? service.outputName : ""
+        return String(output.iconKey || [output.name, output.description].join(" "))
     }
 
     function _syncPositionTracking() {
-        var next = opened ? media : null
+        var next = tracksPosition ? media : null
         if (next === positionTrackedMedia)
             return
         if (positionTrackedMedia)
@@ -522,16 +681,5 @@ Item {
         positionTrackedMedia = next
         if (next)
             next.acquirePositionTracking()
-    }
-
-    function formatTime(seconds) {
-        var safe = Math.max(0, Number(seconds || 0))
-        var hours = Math.floor(safe / 3600)
-        var minutes = Math.floor(safe % 3600 / 60)
-        var remainder = Math.floor(safe % 60)
-        if (hours > 0)
-            return hours + ":" + String(minutes).padStart(2, "0") + ":" + String(remainder).padStart(
-                        2, "0")
-        return minutes + ":" + String(remainder).padStart(2, "0")
     }
 }
