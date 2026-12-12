@@ -38,9 +38,12 @@ QtObject {
             property int revision: 0
             property bool airplaneAvailable: true
             property bool airplaneEnabled: false
+            property var failures: ({})
+            property var radioOffNetworks: null
             function setAirplaneEnabled(value) {
-                airplaneEnabled = Boolean(value); wifiEnabled = !airplaneEnabled; revision += 1
-                root.actionRecorded("stillsuit.network", "setAirplaneEnabled", value); return "ok"
+                root.actionRecorded("stillsuit.network", "setAirplaneEnabled", value)
+                if (failures.airplane) return { ok: false, error: failures.airplane }
+                airplaneEnabled = Boolean(value); _setRadio(!airplaneEnabled); revision += 1; return "ok"
             }
             property bool wifiEnabled: true
             property bool wiredConnected: false
@@ -49,36 +52,58 @@ QtObject {
             property var wiredConnections: []
             property var vpns: []
             property var tailscale: ({})
-            function scan() { root.actionRecorded("stillsuit.network", "scan", ""); return "ok" }
+            function scan() {
+                root.actionRecorded("stillsuit.network", "scan", "")
+                return failures.scan ? { ok: false, error: failures.scan } : "ok"
+            }
             function refresh() { root.actionRecorded("stillsuit.network", "refresh", ""); return "ok" }
             function setWifiEnabled(value) {
-                wifiEnabled = Boolean(value); revision += 1
-                root.actionRecorded("stillsuit.network", "setWifiEnabled", value); return "ok"
+                root.actionRecorded("stillsuit.network", "setWifiEnabled", value)
+                if (failures.wifi) return { ok: false, error: failures.wifi }
+                _setRadio(Boolean(value)); revision += 1; return "ok"
             }
             function join(network, password) {
-                for (var i = 0; i < networks.length; i++) networks[i].connected = networks[i] === network
-                revision += 1
-                root.actionRecorded("stillsuit.network", "join", network ? network.name : ""); return "ok"
+                root.actionRecorded("stillsuit.network", "join", network ? network.name : "")
+                if (failures.join) return { ok: false, error: failures.join }
+                var name = network ? network.name : ""
+                networks = networks.map(function(entry) { return Object.assign({}, entry, { connected: entry.name === name }) })
+                revision += 1; return "ok"
             }
             function disconnect(network) {
-                if (network) network.connected = false
-                revision += 1
-                root.actionRecorded("stillsuit.network", "disconnect", network ? network.name : ""); return "ok"
+                root.actionRecorded("stillsuit.network", "disconnect", network ? network.name : "")
+                if (failures.disconnect) return { ok: false, error: failures.disconnect }
+                var name = network ? network.name : ""
+                networks = networks.map(function(entry) { return entry.name === name ? Object.assign({}, entry, { connected: false }) : entry })
+                revision += 1; return "ok"
             }
             function activate(target) { root.actionRecorded("stillsuit.network", "activate", target); return "ok" }
             function toggleVpn(vpn) {
-                if (vpn) vpn.active = !vpn.active
-                revision += 1
-                root.actionRecorded("stillsuit.network", "toggleVpn", vpn ? vpn.name : ""); return "ok"
+                root.actionRecorded("stillsuit.network", "toggleVpn", vpn ? vpn.name : "")
+                if (failures.vpn) return { ok: false, error: failures.vpn }
+                var uuid = vpn ? vpn.uuid : ""
+                vpns = vpns.map(function(entry) { return entry.uuid === uuid ? Object.assign({}, entry, { active: !entry.active }) : entry })
+                revision += 1; return "ok"
             }
             function openEditor(mode, network) { root.actionRecorded("stillsuit.network", "openEditor", mode); return "ok" }
             function copyTailscale(field, serviceName) { root.actionRecorded("stillsuit.network", "copyTailscale", field); return "ok" }
+            function _setRadio(enabled) {
+                if (enabled === wifiEnabled) return
+                wifiEnabled = enabled
+                if (!enabled) {
+                    radioOffNetworks = networks
+                    networks = []
+                } else if (radioOffNetworks) {
+                    networks = radioOffNetworks
+                    radioOffNetworks = null
+                }
+            }
         }
     }
 
     property Component bluetoothDeviceComponent: Component {
         QtObject {
             property string address: ""
+            property string icon: ""
             property string name: ""
             property bool connected: false
             property bool paired: false
@@ -99,7 +124,7 @@ QtObject {
             function setEnabled(value) { enabled = Boolean(value); revision += 1; root.actionRecorded("stillsuit.bluetooth", "setEnabled", value); return "ok" }
             function scan() { scanning = true; revision += 1; root.actionRecorded("stillsuit.bluetooth", "scan", ""); return "ok" }
             function stopScan() { scanning = false; revision += 1; root.actionRecorded("stillsuit.bluetooth", "stopScan", ""); return "ok" }
-            function connectDevice(device) { if (device) { device.connected = true; device.state = "connected" } revision += 1; root.actionRecorded("stillsuit.bluetooth", "connect", device ? device.name : ""); return "ok" }
+            function connectDevice(device) { if (device) { device.paired = true; device.connected = true; device.state = "connected" } revision += 1; root.actionRecorded("stillsuit.bluetooth", "connect", device ? device.name : ""); return "ok" }
             function connect(device) { return connectDevice(device) }
             function disconnectDevice(device) { if (device) { device.connected = false; device.state = "disconnected" } revision += 1; root.actionRecorded("stillsuit.bluetooth", "disconnect", device ? device.name : ""); return "ok" }
             function disconnect(device) { return disconnectDevice(device) }
@@ -132,10 +157,10 @@ QtObject {
             property bool shuffle: false
             property bool loopSupported: false
             property string loopState: "none"
-            function togglePlaying() { isPlaying = !isPlaying; root.actionRecorded("stillsuit.audio", "togglePlaying", identity) }
-            function next() { root.actionRecorded("stillsuit.audio", "next", identity) }
-            function previous() { root.actionRecorded("stillsuit.audio", "previous", identity) }
-            function seek(offset) { position = Math.max(0, position + offset); root.actionRecorded("stillsuit.audio", "seek", offset) }
+            function togglePlaying() { isPlaying = !isPlaying; root.actionRecorded("stillsuit.audio", "togglePlaying", identity); return "ok" }
+            function next() { position = 0; root.actionRecorded("stillsuit.audio", "next", identity); return "ok" }
+            function previous() { position = 0; root.actionRecorded("stillsuit.audio", "previous", identity); return "ok" }
+            function seek(offset) { position = Math.max(0, Math.min(length, position + offset)); root.actionRecorded("stillsuit.audio", "seek", offset); return "ok" }
         }
     }
 
@@ -144,12 +169,12 @@ QtObject {
             property var players: []
             property bool failed: false
             property string errorMessage: ""
-            function togglePlaying(player) { if (player) player.togglePlaying() }
-            function next(player) { if (player) player.next() }
-            function previous(player) { if (player) player.previous() }
-            function seekTo(player, target) { if (player) player.position = target; root.actionRecorded("stillsuit.audio", "seekTo", target) }
-            function setShuffle(player, enabled) { if (player) player.shuffle = enabled; root.actionRecorded("stillsuit.audio", "setShuffle", enabled) }
-            function setRepeatMode(player, mode) { if (player) player.loopState = mode; root.actionRecorded("stillsuit.audio", "setRepeatMode", mode) }
+            function togglePlaying(player) { return player ? player.togglePlaying() : "unavailable" }
+            function next(player) { return player ? player.next() : "unavailable" }
+            function previous(player) { return player ? player.previous() : "unavailable" }
+            function seekTo(player, target) { if (player) player.position = target; root.actionRecorded("stillsuit.audio", "seekTo", target); return "ok" }
+            function setShuffle(player, enabled) { if (player) player.shuffle = enabled; root.actionRecorded("stillsuit.audio", "setShuffle", enabled); return "ok" }
+            function setRepeatMode(player, mode) { if (player) player.loopState = mode; root.actionRecorded("stillsuit.audio", "setRepeatMode", mode); return "ok" }
         }
     }
 
@@ -164,15 +189,28 @@ QtObject {
             property var source: ({})
             property var outputs: []
             property var media: null
-            function setVolume(value) { volume = value; revision += 1; root.actionRecorded("stillsuit.audio", "setVolume", value) }
-            function toggleMuted() { muted = !muted; revision += 1; root.actionRecorded("stillsuit.audio", "toggleMuted", muted) }
-            function setInputVolume(value) { inputVolume = value; revision += 1; root.actionRecorded("stillsuit.audio", "setInputVolume", value) }
-            function toggleInputMuted() { inputMuted = !inputMuted; revision += 1; root.actionRecorded("stillsuit.audio", "toggleInputMuted", inputMuted) }
+            function setVolume(value) { volume = value; revision += 1; root.actionRecorded("stillsuit.audio", "setVolume", value); return "ok" }
+            function toggleMuted() { muted = !muted; revision += 1; root.actionRecorded("stillsuit.audio", "toggleMuted", muted); return "ok" }
+            function setInputVolume(value) { inputVolume = value; revision += 1; root.actionRecorded("stillsuit.audio", "setInputVolume", value); return "ok" }
+            function toggleInputMuted() { inputMuted = !inputMuted; revision += 1; root.actionRecorded("stillsuit.audio", "toggleInputMuted", inputMuted); return "ok" }
             function selectOutput(name) {
-                for (var i = 0; i < outputs.length; i++) outputs[i].active = outputs[i].name === name
+                outputs = outputs.map(function(output) {
+                    if (output.name === name) sink = { name: output.name, description: output.description }
+                    return Object.assign({}, output, { active: output.name === name })
+                })
                 revision += 1
                 root.actionRecorded("stillsuit.audio", "selectOutput", name); return "ok"
             }
+        }
+    }
+
+    property Component resourcesComponent: Component {
+        QtObject {
+            property int cpuPercent: 0
+            property int memoryPercent: 0
+            property var local: null
+            property var remote: null
+            property var history: null
         }
     }
 
@@ -256,6 +294,7 @@ QtObject {
             audio.media = mediaComponent.createObject(root, mediaSpec)
             next["stillsuit.audio"] = audioComponent.createObject(root, audio)
         }
+        next["stillsuit.resources"] = resourcesComponent.createObject(root, _plain(s["stillsuit.resources"] || {}))
         if (s["stillsuit.agent-usage"])
             next["stillsuit.agent-usage"] = agentUsageComponent.createObject(root, _plain(s["stillsuit.agent-usage"]))
         next["stillsuit.clipboard"] = clipboardComponent.createObject(root,

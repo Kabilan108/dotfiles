@@ -1,4 +1,4 @@
-"""Build the Soft icon pack as fill-only SVGs plus a self-contained review page."""
+"""Build the Soft icon pack as tintable SVGs plus a self-contained review page."""
 from pathlib import Path
 import json
 import math

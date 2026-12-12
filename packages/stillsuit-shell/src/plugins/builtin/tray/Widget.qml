@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Stillsuit.Ui as Ui
@@ -15,19 +16,22 @@ Item {
                                       === "stillsuit.tray" && context.panels.selectedOutputId
                                       === outputId
     readonly property bool selected: panelOpen
-    readonly property int slotExtent: Math.max(22, theme.metrics.barHeight - 6)
     readonly property int iconExtent: theme.metrics.iconSmall
-    property string hoveredTooltip: ""
-    readonly property string tooltipText: hoveredTooltip
+    readonly property int slotPadding: Math.round(theme.metrics.spaceUnit)
+    readonly property int slotExtent: iconExtent + slotPadding * 2
+    readonly property int edgeInset: Math.round(theme.metrics.spaceUnit * 2.5) - slotPadding
+    readonly property int dividerHeight: 16
+    property string menuItemId: ""
     readonly property string accessibleName: items.length === 0 ? "System tray, empty" :
                                                                   "System tray, " + items.length
                                                                   + " items"
 
     readonly property bool collapsed: items.length === 0
-    implicitWidth: collapsed ? 0 : iconRow.implicitWidth
+    implicitWidth: collapsed ? 0 : items.length * slotExtent + edgeInset * 2
     implicitHeight: theme.metrics.barHeight
 
     function openMenu(item) {
+        menuItemId = String(item.id || "")
         context.actions.surfaceOpen("stillsuit.tray", JSON.stringify({
                                                                          outputId: root.outputId,
                                                                          itemId: String(item.id
@@ -45,7 +49,7 @@ Item {
 
     Row {
         id: iconRow
-        anchors.verticalCenter: parent.verticalCenter
+        height: parent.height
         spacing: 0
 
         Repeater {
@@ -57,25 +61,45 @@ Item {
             Item {
                 id: entry
                 required property var modelData
+                required property int index
+                readonly property real leadingInset: index === 0 ? root.edgeInset : 0
+                readonly property real trailingInset: index === root.items.length - 1
+                                                      ? root.edgeInset : 0
                 readonly property string iconSource: String(modelData.icon || "")
                 readonly property bool attention: root.service.statusOf(modelData) === "attention"
                 readonly property bool hovered: pointer.containsMouse
+                readonly property bool menuOpen: root.panelOpen && root.menuItemId !== ""
+                                                 && root.menuItemId === String(modelData.id || "")
 
-                width: root.slotExtent
-                height: root.slotExtent
+                width: leadingInset + root.slotExtent + trailingInset
+                height: iconRow.height
                 Accessible.role: Accessible.Button
                 Accessible.name: root.service.tooltipFor(modelData)
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: root.theme.metrics.radiusSmall
-                    color: pointer.pressed ? root.theme.semantic.surface.pressed : entry.hovered
-                                             ? root.theme.component.bar.clusterHover : "transparent"
+                Item {
+                    id: key
+                    x: entry.leadingInset
+                    width: root.slotExtent
+                    height: parent.height
+
+                    Ui.ShellBarKey {
+                        theme: root.theme
+                        pressed: pointer.pressed
+                        hovered: entry.hovered
+                        selected: entry.menuOpen
+                    }
+                }
+
+                Ui.ShellBarTooltip {
+                    theme: root.theme
+                    target: key
+                    hovering: entry.hovered && !root.panelOpen
+                    text: entry.Accessible.name
                 }
 
                 Image {
                     id: trayImage
-                    anchors.centerIn: parent
+                    anchors.centerIn: key
                     width: root.iconExtent
                     height: root.iconExtent
                     visible: entry.iconSource !== "" && status === Image.Ready
@@ -87,7 +111,7 @@ Item {
                 }
 
                 Ui.ShellIcon {
-                    anchors.centerIn: parent
+                    anchors.centerIn: key
                     visible: !trayImage.visible
                     theme: root.theme
                     name: String(entry.modelData.iconName || "circle")
@@ -100,11 +124,8 @@ Item {
                     width: root.theme.metrics.spaceUnit + 1
                     height: width
                     radius: width / 2
-                    anchors {
-                        top: parent.top
-                        right: parent.right
-                        margins: 3
-                    }
+                    x: Math.round(key.x + key.width / 2 + root.iconExtent / 2 - width / 2)
+                    y: Math.round(parent.height / 2 - root.iconExtent / 2 - height / 4)
                     color: root.theme.semantic.status.warning
                 }
 
@@ -114,9 +135,6 @@ Item {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: root.hoveredTooltip = root.service.tooltipFor(entry.modelData)
-                    onExited: if (root.hoveredTooltip === root.service.tooltipFor(entry.modelData))
-                                  root.hoveredTooltip = ""
                     onClicked: function (mouse) {
                         if (mouse.button === Qt.RightButton)
                             root.openMenu(entry.modelData)
@@ -134,5 +152,25 @@ Item {
                 }
             }
         }
+    }
+
+    Rectangle {
+        objectName: "stillsuit-tray-leading-divider"
+        visible: !root.collapsed
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1
+        height: root.dividerHeight
+        color: root.theme.component.bar.separator
+    }
+
+    Rectangle {
+        objectName: "stillsuit-tray-trailing-divider"
+        visible: !root.collapsed
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1
+        height: root.dividerHeight
+        color: root.theme.component.bar.separator
     }
 }

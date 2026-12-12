@@ -113,6 +113,11 @@ ShellRoot {
             return niri.focusWorkspace(workspaceId)
         }
 
+        function pendingSelection(id: string): string {
+            workspaceView.requestedWorkspaceIds = [Number(id)]
+            return workspaceView.activeWorkspaceId
+        }
+
         function markRows(): string {
             fixture.markedWorkspaces = niri.adapter.workspaces
             fixture.markedWindows = niri.adapter.windows
@@ -162,6 +167,7 @@ ShellRoot {
                                       delegatesSame: delegatesSame,
                                       delegateStates: delegateStates,
                                       delegateKept: delegateKept,
+                                      pending: workspaceView.requestedWorkspaceIds,
                                       columns: workspaceView.columns,
                                       focusedColumn: workspaceView.focusedColumn
                                   })

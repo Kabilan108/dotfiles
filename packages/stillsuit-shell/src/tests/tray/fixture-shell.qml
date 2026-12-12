@@ -17,6 +17,13 @@ ShellRoot {
         console.log("TRAY_FIXTURE_FAIL " + label)
     }
 
+    function layout(item) {
+        for (var child of item.children)
+            layout(child)
+        if (typeof item.forceLayout === "function")
+            item.forceLayout()
+    }
+
     function trayDelegates() {
         var result = []
         for (var rowIndex = 0; rowIndex < widget.children.length; rowIndex++) {
@@ -25,6 +32,16 @@ ShellRoot {
                 if (row.children[index].modelData !== undefined)
                     result.push(row.children[index])
             }
+        }
+        return result
+    }
+
+    function trayDividers() {
+        var result = []
+        for (var index = 0; index < widget.children.length; index++) {
+            var name = String(widget.children[index].objectName || "")
+            if (name === "stillsuit-tray-leading-divider" || name === "stillsuit-tray-trailing-divider")
+                result.push(widget.children[index])
         }
         return result
     }
@@ -137,8 +154,23 @@ ShellRoot {
             root.check(service.itemById("passive") === null, "itemById skips hidden items")
 
             root.check(widget.collapsed === false, "widget shows with items")
-            root.check(widget.implicitWidth > 0 && widget.implicitWidth === widget.slotExtent * 4,
-                "widget width is one slot per visible item: " + widget.implicitWidth)
+            root.check(widget.implicitWidth > 0
+                && widget.implicitWidth === widget.slotExtent * 4 + widget.edgeInset * 2,
+                "widget width is one slot per visible item plus the edge insets: " + widget.implicitWidth)
+            var standardPadding = Math.round(widget.theme.metrics.spaceUnit * 2.5)
+            root.check(widget.slotExtent - widget.iconExtent < standardPadding,
+                "tray icons sit closer together than standard keys: " + widget.slotExtent)
+            root.check(widget.edgeInset + widget.slotPadding === standardPadding,
+                "outer tray edges keep the standard key padding")
+            var entries = root.trayDelegates()
+            var entryWidths = entries.map(function(entry) { return entry.width })
+            var entryTotal = entryWidths.reduce(function(sum, width) { return sum + width }, 0)
+            root.check(entries.length === 4 && entryTotal === widget.implicitWidth
+                && entryWidths[0] === widget.edgeInset + widget.slotExtent
+                && entryWidths[1] === widget.slotExtent
+                && entryWidths[3] === widget.slotExtent + widget.edgeInset,
+                "edge entries take the outer insets so every point is a hit target: " + JSON.stringify(entryWidths))
+            root.check(root.trayDividers().length === 2, "tray draws its own leading and trailing dividers")
             root.check(widget.accessibleName === "System tray, 4 items", "accessible name counts")
 
             root.check(service.appKey(root.slack) === "slack", "app key strips the status-icon suffix: " + service.appKey(root.slack))
@@ -178,6 +210,15 @@ ShellRoot {
             root.check(panel.activeWindows.length === 2, "panel lists the item's windows")
             root.check(panel.workspaceLabel(panel.activeWindows[1]) === "chat", "named workspace label")
             root.check(panel.workspaceLabel(panel.activeWindows[0]) === "2", "unnamed workspace falls back to index")
+            root.check(panel.showingWindows && !panel.windowPage, "windows are directly available without a native menu")
+            root.check(panel.rowHeight === 28 && panel.padding === 4 && panel.minimumWidth === 176,
+                "tray menu rows and margins stay compact")
+            root.check(panel.implicitWidth >= panel.minimumWidth && panel.implicitWidth <= panel.maximumWidth,
+                "menu respects compact width limits")
+            panel.visible = true
+            root.layout(panel)
+            root.check(panel.implicitHeight === panel.rowHeight * 2 + panel.padding * 2,
+                "a windows-only menu fits both rows and no empty state: " + panel.implicitHeight)
             panel.raise(panel.activeWindows[0])
             root.check(root.focusRequests[root.focusRequests.length - 1] === 41 && root.panelCloses >= 1,
                 "raising a window focuses it and closes the panel")
@@ -195,12 +236,13 @@ ShellRoot {
             panel.trigger(plain)
             root.check(root.events.indexOf("triggered:prefs") >= 0 && root.panelCloses === closesBefore + 1,
                 "trigger fires the entry and closes the panel")
-            panel.settle()
+            panel.showWindows(true)
+            root.check(panel.windowPage && panel.showingWindows, "window list opens inside the menu")
             root.check(panel.clickAllowed() === false, "clicks are refused right after a level change")
             panel.settleUntil = Date.now() - 1
             root.check(panel.clickAllowed() === true, "clicks resume once the settle window passes")
             panel.resetMenu()
-            root.check(panel.clickAllowed() === true && panel.submenuDepth === 0, "reset clears the settle window")
+            root.check(panel.clickAllowed() === true && panel.submenuDepth === 0 && !panel.windowPage, "reset clears the settle window")
 
             panel.open("not json")
             root.check(panel.activeItem === null, "malformed payload leaves no active item")
@@ -219,6 +261,12 @@ ShellRoot {
                     })
                     && delegatesAfter.every(function(delegate) { return delegate.modelData !== root.telegram }),
                 "hiding one tray item rebuilt or reassigned the remaining icons")
+            var widthsAfter = delegatesAfter.slice().sort(function(left, right) { return left.index - right.index })
+                .map(function(delegate) { return delegate.width })
+            root.check(widthsAfter.length === 3 && widthsAfter[0] === widget.edgeInset + widget.slotExtent
+                && widthsAfter[1] === widget.slotExtent && widthsAfter[2] === widget.slotExtent + widget.edgeInset
+                && widget.implicitWidth === widget.slotExtent * 3 + widget.edgeInset * 2,
+                "edge insets follow the first and last remaining icons: " + JSON.stringify(widthsAfter))
             root.telegram.status = "active"
             var delegatesRestored = root.trayDelegates()
             root.check(service.count === 4 && delegatesRestored.length === 4

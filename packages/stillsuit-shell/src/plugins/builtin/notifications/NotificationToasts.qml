@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -22,7 +24,15 @@ Scope {
     property var deckCache: ({})
     property real extent: 0
     property bool surfaceReady: false
-    readonly property bool overlayVisible: rendered.length > 0
+    readonly property bool reducedMotion: context.settings && context.settings.values
+                                          && context.settings.values.reducedMotion === true
+    readonly property bool noticeActive: outputId !== "" && service && String(
+                                             service.quietNoticeOutputId || "") === outputId
+    readonly property bool noticeMapped: noticeActive || noticePresence.value > 0
+    readonly property real decksTop: noticeActive ? quietNotice.implicitHeight + spacing : 0
+    readonly property alias quietNotice: quietNotice
+    readonly property alias inputArea: inputArea
+    readonly property bool overlayVisible: rendered.length > 0 || noticeMapped
 
     onOverlayVisibleChanged: if (!overlayVisible)
                                  surfaceReady = false
@@ -69,7 +79,7 @@ Scope {
     }
 
     function relayout() {
-        var y = 0
+        var y = decksTop
         for (var index = 0; index < rendered.length; index++) {
             var entry = rendered[index]
             var item = deckItem(entry.key)
@@ -93,6 +103,7 @@ Scope {
     }
 
     onDecksChanged: syncDecks()
+    onDecksTopChanged: Qt.callLater(root.relayout)
     Component.onCompleted: syncDecks()
 
     ScriptModel {
@@ -130,8 +141,9 @@ Scope {
         Item {
             id: inputArea
             x: root.swipeAndShadowRoom
+            y: root.decksTop
             width: root.cardWidth
-            height: Math.max(1, root.extent)
+            height: Math.max(1, root.extent - root.decksTop)
         }
 
         Connections {
@@ -146,6 +158,32 @@ Scope {
             x: root.swipeAndShadowRoom
             width: root.cardWidth
             height: parent.height
+
+            SpringValue {
+                id: noticePresence
+                spring: root.noticeActive ? Motion.ENTER : Motion.EXIT
+                from: 0
+                target: root.noticeActive ? 1 : 0
+                epsilon: 0.002
+                instant: root.reducedMotion
+                hold: !root.surfaceReady
+            }
+
+            QuietNotice {
+                id: quietNotice
+
+                x: parent.width - width
+                visible: root.noticeMapped
+                theme: root.context.theme
+                quiet: root.service ? root.service.quietNoticeQuiet === true : false
+                opacity: noticePresence.value
+                scale: Motion.ENTER_SCALE + (1 - Motion.ENTER_SCALE) * noticePresence.value
+                transformOrigin: Item.TopRight
+
+                transform: Translate {
+                    y: (noticePresence.value - 1) * root.context.theme.metrics.spaceUnit * 2
+                }
+            }
 
             Repeater {
                 id: deckRepeater

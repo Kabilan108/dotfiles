@@ -10,6 +10,6 @@
   "scope": { "service": "global", "barWidget": "per-output", "panel": "per-output" },
   "dependencies": ["stillsuit.workflows"],
   "capabilities": ["dictator-control", "workflow-state"],
-  "barWidget": { "defaultSection": "right", "allowMultiple": false, "order": 35 },
+  "barWidget": { "defaultSection": "right", "allowMultiple": false, "order": 6 },
   "keepLoaded": true
 }

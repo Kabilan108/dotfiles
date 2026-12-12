@@ -13,8 +13,8 @@ direnv exec "$PWD" python packages/stillsuit-shell/design-lab/icon-pack/build.py
 ```
 
 The generator uses only the Python standard library. All SVGs use a 24 × 24
-viewBox and inherited fill, with strokes expanded into polygons for ShellIcon's
-fill-injection tinting. Coordinates are written with two decimals; round caps
+viewBox. Duet sources use round `currentColor` strokes or inherited fill.
+The original Soft sources expand strokes into polygons. Coordinates are written with two decimals; round caps
 are emitted only at terminals and at turns of 15° or more, with small wedges
 covering the joins between near-collinear segments. Both are visually
 lossless at shell sizes and keep the files a third of the naive output.
@@ -27,9 +27,8 @@ size and tint role.
 
 The family uses a 1.8-unit outline, rounded terminals, continuous rounded
 corners, open counters, and simplified details for 15–24 px rendering. Play is
-a rounded solid triangle; pause uses outlined capsules. CPU and RAM have
-different silhouettes. Ethernet is a branching network. Record is a ring with
-a solid center. The circle and three-dot primitives are unchanged.
+a rounded solid triangle; pause uses solid capsules. CPU and RAM have
+different silhouettes. Ethernet is a socket. Record uses concentric rings. The circle and three-dot primitives are unchanged.
 
 Batteries use a horizontal housing with the terminal on the right and four
 charge segments. The existing eight catalog states remain distinct: 0, 12.5,

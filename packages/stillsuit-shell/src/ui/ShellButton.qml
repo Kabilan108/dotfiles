@@ -23,6 +23,9 @@ ShellAction {
     accessibleFallback: label !== "" ? label : iconName !== "" ? iconName.replace(/-/g, " ") :
                                                                  "button"
 
+    Accessible.role: Accessible.Button
+    Accessible.name: effectiveAccessibleName
+
     implicitWidth: Math.max(compact ? 30 : 36, contentRow.implicitWidth + (compact ? 18 : 24))
     implicitHeight: compact ? 30 : 36
     onActivated: clicked()
@@ -44,9 +47,10 @@ ShellAction {
                                                                                               root.hovered
                                                                                               ? root.theme.component.control.hover :
                                                                                                 root.theme.component.control.background
-        border.width: root.ghost ? 0 : 1
-        border.color: root.destructive ? root.theme.semantic.status.danger :
-                                         root.theme.component.control.outline
+        border.width: root.ghost && !root.focusVisible ? 0 : 1
+        border.color: root.focusVisible ? root.theme.semantic.outline.focus : root.destructive
+                                          ? root.theme.semantic.status.danger :
+                                            root.theme.component.control.outline
 
         opacity: !root.enabled ? 0.74 : root.busy ? 0.82 : 1
 

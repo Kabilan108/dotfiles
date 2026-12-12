@@ -1,4 +1,4 @@
-var meta = { id: "web", label: "Web", icon: "shell:search" }
+var meta = { id: "web", label: "Web", icon: "shell:globe" }
 
 var DEFAULT_ENGINE = "https://unduck.link?q=%TERM%"
 var URL_SCORE = 800000

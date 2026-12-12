@@ -13,7 +13,7 @@
 - Make a check on asynchronous state answer `pending` until the state is ready and poll it from the runner, as `runWidgetStability` in `fixtures/HostCoreRepairFixture.qml` does. Widget components load asynchronously and pure additions reach the bar on a later event-loop turn.
 - Re-check a negative or count assertion after a settle delay, as `wait_for_constructions` in `bar-v2/run.sh` does with its 0.2 s sleep. Rebuilds scheduled with `Qt.callLater` can land after a check that already passed.
 - Keep the `ticking` re-entry guard around `tick` in `launcher-qml/fixture-shell.qml`. Real key delivery spins the event loop, so the step timer can fire while a step is still acting.
-- Do not assert the monitor name in recorder argv. `recording-meetings/run.sh` compares `lastStartArgs[0:3]` and `[4:]` and skips index 3 because the headless output's name varies by wlroots backend.
+- Skip `lastStartArgs[3]` for the default output in `recording-meetings/run.sh` because its name varies by wlroots backend. An explicit selection from the fixture’s own monitor list has a stable name.
 
 ## Headless sway input and surfaces
 

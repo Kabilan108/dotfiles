@@ -6,9 +6,10 @@
 }:
 let
   cfg = config.programs.stillsuitShell;
-  canonical = import ../../../packages/stillsuit-shell/themes/catppuccin-mocha.nix;
-  neutral = canonical.palette.neutral;
-  chromatic = canonical.palette.chromatic;
+  canonical = import ../../../packages/stillsuit-shell/themes/duet.nix;
+  desktop = import ../../../packages/stillsuit-shell/themes/catppuccin-mocha.nix;
+  neutral = desktop.palette.neutral;
+  chromatic = desktop.palette.chromatic;
   themeSource = pkgs.writeText "stillsuit-theme-v2.json" (builtins.toJSON canonical);
   validatedTheme =
     pkgs.runCommand "stillsuit-theme-v2-validated.json"

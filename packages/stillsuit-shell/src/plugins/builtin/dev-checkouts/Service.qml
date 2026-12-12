@@ -27,6 +27,7 @@ QtObject {
     property string actionName: ""
     property string actionVerb: ""
     property string actionError: ""
+    property string _appliedText: ""
     readonly property bool acting: actionName !== ""
 
     readonly property var running: checkouts.filter(function (c) {
@@ -54,7 +55,7 @@ QtObject {
                 Qt.callLater(root.refresh)
             }
             if (exitCode !== 0) {
-                var detail = helperErr.text.trim().split("\n").filter(function (line) {
+                const detail = helperErr.text.trim().split("\n").filter(function (line) {
                     return line !== ""
                 }).pop() || ""
                 root.lastError = detail !== "" ? detail : "Status helper exited " + exitCode
@@ -140,7 +141,7 @@ QtObject {
     function _actionError(verb, name, exitCode) {
         var detail = ""
         try {
-            var payload = JSON.parse(actionOut.text)
+            const payload = JSON.parse(actionOut.text)
             detail = payload && payload.error ? String(payload.error) : ""
         } catch (error) {}
         if (detail === "")
@@ -151,9 +152,15 @@ QtObject {
     }
 
     function _apply(text) {
+        var raw = String(text || "")
+        if (loaded && raw === _appliedText) {
+            lastError = ""
+            updatedAt = new Date().toISOString()
+            return
+        }
         var payload
         try {
-            payload = JSON.parse(String(text || ""))
+            payload = JSON.parse(raw)
         } catch (error) {
             lastError = "Status helper returned invalid JSON"
             return
@@ -164,6 +171,7 @@ QtObject {
             return
         }
         checkouts = payload.checkouts.slice().sort(_byRecentUse)
+        _appliedText = raw
         lastError = ""
         loaded = true
         updatedAt = new Date().toISOString()
@@ -177,17 +185,14 @@ QtObject {
         return String(checkout.project || checkout.branch || checkout.name)
     }
 
-    function subtitle(checkout) {
-        var parts = []
-        if (checkout.instance !== null && checkout.instance !== undefined)
-            parts.push("#" + checkout.instance)
-        if (checkout.project && checkout.branch)
-            parts.push(checkout.branch)
-        else if (!checkout.project && checkout.branch)
-            parts.push(checkout.name)
-        if (checkout.checkpoint && checkout.checkpoint !== "default")
-            parts.push("db " + checkout.checkpoint)
-        return parts.join(" · ")
+    function details(checkout) {
+        var instance = checkout.instance
+        return {
+            instance: instance === null || instance === undefined ? "" : String(instance),
+            checkout: String(checkout.name || ""),
+            branch: checkout.project ? String(checkout.branch || "") : "",
+            database: String(checkout.checkpoint || "")
+        }
     }
 
     function liveLinks(checkout) {
@@ -197,17 +202,14 @@ QtObject {
     }
 
     function isPrimary(link) {
-        return primaryLinks.indexOf(link.name) !== -1
+        return (link.name === "dashboard" || link.name === "dask") && primaryLinks.indexOf(link.name)
+                !== -1
     }
 
     function linkLabel(link) {
         var labels = {
             dashboard: "Dashboard",
-            dask: "Dask",
-            query: "Query",
-            iam: "IAM",
-            hub: "Hub",
-            clara: "Clara"
+            dask: "Dask"
         }
         return labels[link.name] || link.name
     }

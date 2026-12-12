@@ -31,6 +31,7 @@ QtObject {
     property bool networkingStale: false
     property int staleStrikes: 0
     property var scannerDevices: []
+    property var scannerTransitionSnapshot: null
 
     readonly property string apiVersion: "1"
     readonly property string helperPath: String(context && context.settings
@@ -53,9 +54,12 @@ QtObject {
                                               && context.panels.selectedId === "stillsuit.network")
     readonly property var liveDevices: networkingActive && Networking.devices
                                        ? Networking.devices.values : []
-    readonly property var effectiveSnapshot: networkingActive ? liveSnapshot(liveDevices,
-                                                                             Networking.wifiEnabled,
-                                                                             snapshot) : snapshot
+    readonly property var effectiveSnapshot: scannerTransitionSnapshot ?? (networkingActive
+                                                                           ? liveSnapshot(
+                                                                                 liveDevices,
+                                                                                 Networking.wifiEnabled,
+                                                                                 snapshot) :
+                                                                             snapshot)
     readonly property bool scannerRequested: panelOpen || operation === "scan"
     readonly property bool scannerWanted: networkingActive && scannerRequested
     readonly property string linkSignature: networkingActive ? _linkSignature(liveDevices,
@@ -95,6 +99,10 @@ QtObject {
                                                      services: []
                                                  })
     readonly property var connectedNetwork: _connected()
+    readonly property bool linkUp: wiredConnected || connectedNetwork !== null || Boolean(!model
+                                                                                          && effectiveSnapshot.wifiConnected)
+    readonly property string tailnetName: tailnetFromDnsName(tailscale.dnsName)
+    readonly property string tailscaleState: tailscaleStateFor(tailscale, linkUp)
     readonly property bool scanning: operation === "scan"
     readonly property bool joining: operation === "join"
     readonly property bool wifiChanging: operation === "wifi-enabled"
@@ -311,6 +319,15 @@ QtObject {
     }
 
     function applyScanner(devices, enabled) {
+        scannerTransitionSnapshot = effectiveSnapshot
+        try {
+            _setScanners(devices, enabled)
+        } finally {
+            scannerTransitionSnapshot = null
+        }
+    }
+
+    function _setScanners(devices, enabled) {
         if (!enabled) {
             releaseScanners()
             return
@@ -400,6 +417,31 @@ QtObject {
                 return networks[index]
         }
         return null
+    }
+
+    function tailnetFromDnsName(dnsName) {
+        var labels = String(dnsName || "").replace(/\.$/, "").split(".").filter(function (label) {
+            return label !== ""
+        })
+        return labels.length > 2 ? labels.slice(1).join(".") : ""
+    }
+
+    function tailscaleStateFor(status, online) {
+        if (!status || !status.available)
+            return "unavailable"
+        switch (String(status.status || "").toLowerCase()) {
+        case "running":
+            return online ? "connected" : "offline"
+        case "starting":
+            return "connecting"
+        case "stopped":
+            return "off"
+        case "needslogin":
+        case "needsmachineauth":
+            return "signed-out"
+        default:
+            return "unknown"
+        }
     }
 
     function _networkId(network) {

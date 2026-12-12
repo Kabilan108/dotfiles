@@ -241,7 +241,7 @@ QtObject {
     }
 
     function _normalizeProfiles(values) {
-        if (!Array.isArray(values))
+        if (!values || typeof values !== "object" || typeof values.length !== "number")
             return []
         var result = []
         for (var index = 0; index < values.length; index++) {

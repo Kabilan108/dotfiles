@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 1,
+  "id": "media-artwork",
+  "name": "Media with artwork",
+  "description": "One player near the end of a track with cover art, shuffle on and repeat-one.",
+  "compositor": {
+    "focusedOutputId": "WB-1",
+    "workspaces": [
+      {
+        "id": 1,
+        "idx": 1,
+        "output": "WB-1",
+        "is_active": true,
+        "is_focused": true,
+        "is_urgent": false,
+        "active_window_id": 11
+      },
+      {
+        "id": 2,
+        "idx": 2,
+        "output": "WB-1",
+        "is_active": false,
+        "is_focused": false,
+        "is_urgent": false,
+        "active_window_id": null
+      },
+      {
+        "id": 3,
+        "idx": 3,
+        "output": "WB-1",
+        "is_active": false,
+        "is_focused": false,
+        "is_urgent": true,
+        "active_window_id": null
+      }
+    ],
+    "windows": [
+      {
+        "id": 11,
+        "workspace_id": 1,
+        "is_focused": true,
+        "is_floating": false,
+        "layout": {
+          "pos_in_scrolling_layout": [
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": 12,
+        "workspace_id": 1,
+        "is_focused": false,
+        "is_floating": false,
+        "layout": {
+          "pos_in_scrolling_layout": [
+            2,
+            1
+          ]
+        }
+      },
+      {
+        "id": 13,
+        "workspace_id": 1,
+        "is_focused": false,
+        "is_floating": false,
+        "layout": {
+          "pos_in_scrolling_layout": [
+            3,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "services": {
+    "stillsuit.battery": {
+      "revision": 1,
+      "state": "discharging",
+      "device": {
+        "isPresent": true,
+        "percentage": 74,
+        "timeToEmpty": 9720,
+        "timeToFull": 0
+      },
+      "details": {
+        "healthPercent": 91,
+        "cycleCount": 212,
+        "capacityWh": 51.2,
+        "designCapacityWh": 56.0
+      }
+    },
+    "stillsuit.power": {
+      "revision": 1,
+      "profiles": [
+        "power-saver",
+        "balanced",
+        "performance"
+      ],
+      "activeProfile": "balanced"
+    },
+    "stillsuit.network": {
+      "revision": 1,
+      "wifiEnabled": true,
+      "wiredConnected": false,
+      "wiredName": "",
+      "networks": [
+        {
+          "id": "home-uuid",
+          "name": "windrunner",
+          "uuid": "home-uuid",
+          "profileName": "windrunner",
+          "connected": true,
+          "known": true,
+          "kind": "personal",
+          "security": "WPA2",
+          "signal": 79,
+          "signalStrength": 0.79
+        },
+        {
+          "id": "ent-uuid",
+          "name": "Moberg-Corp",
+          "uuid": "ent-uuid",
+          "profileName": "Moberg-Corp",
+          "connected": false,
+          "known": true,
+          "kind": "enterprise",
+          "security": "WPA2 802.1X",
+          "signal": 44,
+          "signalStrength": 0.44
+        },
+        {
+          "id": "Cafe Guest",
+          "name": "Cafe Guest",
+          "uuid": "",
+          "profileName": "",
+          "connected": false,
+          "known": false,
+          "kind": "open",
+          "security": "",
+          "signal": 61,
+          "signalStrength": 0.61
+        }
+      ],
+      "vpns": [
+        {
+          "uuid": "moberg-vpn",
+          "name": "MobergAnalytics",
+          "active": false,
+          "toggleAllowed": true,
+          "readOnly": false,
+          "type": "vpn"
+        }
+      ],
+      "tailscale": {
+        "available": true,
+        "status": "running",
+        "ip": "100.108.28.4",
+        "hostName": "jacurutu",
+        "dnsName": "jacurutu.sole-pierce.ts.net",
+        "services": []
+      }
+    },
+    "stillsuit.bluetooth": {
+      "revision": 1,
+      "enabled": true,
+      "scanning": false,
+      "devices": [
+        {
+          "address": "AA:00:00:00:00:01",
+          "name": "WH-1000XM5",
+          "connected": true,
+          "paired": true,
+          "bonded": true,
+          "trusted": true,
+          "batteryAvailable": true,
+          "battery": 0.63,
+          "state": "connected"
+        },
+        {
+          "address": "AA:00:00:00:00:02",
+          "name": "MX Master 3S",
+          "connected": false,
+          "paired": true,
+          "bonded": true,
+          "trusted": true,
+          "batteryAvailable": false,
+          "battery": 0,
+          "state": "disconnected"
+        },
+        {
+          "address": "AA:00:00:00:00:03",
+          "name": "Unknown speaker",
+          "connected": false,
+          "paired": false,
+          "bonded": false,
+          "trusted": false,
+          "batteryAvailable": false,
+          "battery": 0,
+          "state": "disconnected"
+        }
+      ]
+    },
+    "stillsuit.audio": {
+      "revision": 1,
+      "volume": 0.7,
+      "muted": false,
+      "inputVolume": 0.8,
+      "inputMuted": false,
+      "sink": {
+        "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+        "description": "Built-in Audio Analog Stereo"
+      },
+      "source": {
+        "name": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+        "description": "Built-in Audio Digital Microphone"
+      },
+      "outputs": [
+        {
+          "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+          "description": "Built-in Audio Analog Stereo",
+          "active": true,
+          "iconName": "audio",
+          "detail": "Built-in audio",
+          "iconKey": "alsa_output.pci-0000_00_1f.3.analog-stereo built-in audio analog stereo internal pci analog-output-speaker"
+        },
+        {
+          "name": "bluez_output.AC_80_0A_00_00_01.1",
+          "description": "WH-1000XM5",
+          "active": false,
+          "iconName": "audio",
+          "detail": "Bluetooth",
+          "iconKey": "bluez_output.ac_80_0a_00_00_01.1 wh-1000xm5 headphone bluetooth "
+        }
+      ],
+      "media": {
+        "players": [
+          {
+            "dbusName": "spotify",
+            "identity": "Spotify",
+            "trackTitle": "Leaving Caladan, Arriving on Arrakis at Dawn",
+            "trackArtist": "Hans Zimmer",
+            "trackAlbum": "Dune: Part Two (Original Motion Picture Soundtrack)",
+            "trackArtUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMDAgMzAwIj4KPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJzIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZjJiODgwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYzg1NTNkIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI3MpIi8+CjxjaXJjbGUgY3g9IjIwOCIgY3k9Ijk2IiByPSIzOCIgZmlsbD0iI2ZiZTNjNCIvPgo8cGF0aCBkPSJNMCAxOTYgUTgwIDE1MCAxNjAgMTkwIFQzMDAgMTc2IFYzMDAgSDBaIiBmaWxsPSIjOGEzYjJhIi8+CjxwYXRoIGQ9Ik0wIDIzOCBRMTEwIDE5NiAyMTAgMjM2IFQzMDAgMjI4IFYzMDAgSDBaIiBmaWxsPSIjNGUxZjFhIi8+Cjwvc3ZnPg==",
+            "isPlaying": true,
+            "position": 198,
+            "length": 231,
+            "lengthSupported": true,
+            "canSeek": true,
+            "canGoPrevious": true,
+            "canTogglePlaying": true,
+            "canGoNext": true,
+            "shuffleSupported": true,
+            "shuffle": true,
+            "loopSupported": true,
+            "loopState": "track"
+          }
+        ]
+      }
+    },
+    "stillsuit.resources": {
+      "cpuPercent": 7,
+      "memoryPercent": 47
+    },
+    "stillsuit.agent-usage": {
+      "revision": 1,
+      "updatedAt": "2026-09-06T12:00:00Z",
+      "accounts": [
+        {
+          "id": "codex-default",
+          "provider": "codex",
+          "source": "default",
+          "label": "Default",
+          "plan": "Pro",
+          "identity": "you@example.com",
+          "status": "ready",
+          "statusText": "",
+          "windows": [
+            {
+              "id": "primary",
+              "label": "5 hour",
+              "used": 0.23,
+              "resetsAt": "2030-01-01T05:00:00+00:00"
+            },
+            {
+              "id": "secondary",
+              "label": "Weekly",
+              "used": 0.58,
+              "resetsAt": "2030-01-08T00:00:00+00:00"
+            }
+          ]
+        },
+        {
+          "id": "claude-default",
+          "provider": "claude",
+          "source": "default",
+          "label": "Default",
+          "plan": "Max",
+          "identity": "",
+          "status": "ready",
+          "statusText": "",
+          "windows": [
+            {
+              "id": "primary",
+              "label": "5 hour",
+              "used": 0.72,
+              "resetsAt": "2030-01-01T05:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "accountCount": 2,
+        "readyCount": 2,
+        "maxUsed": 0.72
+      }
+    }
+  },
+  "notifications": [
+    {
+      "appName": "Slack",
+      "summary": "Justin",
+      "body": "PR 1395 is green, merging after lunch",
+      "urgency": 1
+    },
+    {
+      "appName": "Calendar",
+      "summary": "Standup in 10 minutes",
+      "body": "Neuro-ICU sync — Meet link in invite",
+      "urgency": 1
+    }
+  ],
+  "recording": {
+    "schemaVersion": 1,
+    "phase": "idle"
+  },
+  "meetingJobs": {
+    "schemaVersion": 1,
+    "jobs": []
+  }
+}

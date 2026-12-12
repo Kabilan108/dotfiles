@@ -33,6 +33,8 @@ ShellAction {
         id: background
 
         anchors.fill: parent
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
         radius: root.theme.metrics.radiusSmall
         color: root.danger ? root.theme.component.panel.rowDanger : root.selected
                              ? root.theme.component.panel.rowSelected : root.pressed

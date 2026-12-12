@@ -1,4 +1,4 @@
-var meta = { id: "remmina", label: "Connections", icon: "shell:window", snapshot: "connections" }
+var meta = { id: "remmina", label: "Connections", icon: "shell:monitor", snapshot: "connections" }
 
 function prepare(connections, matcher) {
     return (connections || []).filter(function(item) {

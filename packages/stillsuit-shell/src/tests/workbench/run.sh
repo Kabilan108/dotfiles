@@ -15,6 +15,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
+models_config_id=stillsuit-workbench-models
+models_root="$sandbox/models"
+mkdir -p "$models_root/config/quickshell" "$models_root/runtime"
+chmod 700 "$models_root/runtime"
+cp -R -- "$source_dir" "$models_root/config/quickshell/$models_config_id"
+cp -- "$test_dir/models-shell.qml" "$models_root/config/quickshell/$models_config_id/shell.qml"
+if ! env -u DISPLAY -u WAYLAND_DISPLAY -u NIRI_SOCKET -u DBUS_SESSION_BUS_ADDRESS \
+        HOME="$models_root" XDG_CONFIG_HOME="$models_root/config" XDG_RUNTIME_DIR="$models_root/runtime" \
+        XDG_STATE_HOME="$models_root/state" XDG_CACHE_HOME="$models_root/cache" \
+        QT_QPA_PLATFORM=offscreen STILLSUIT_WORKBENCH_FIXTURES="$package_dir/design-lab/fixtures" \
+        timeout 30s quickshell --config "$models_config_id" --no-color > "$models_root/models.log" 2>&1 \
+        || grep -q "ERROR qml\| ERROR:\|WORKBENCH_MODELS_FAIL" "$models_root/models.log" \
+        || ! grep -q "WORKBENCH_MODELS_OK" "$models_root/models.log"; then
+    cat "$models_root/models.log"
+    echo "workbench fixture models failed"
+    exit 1
+fi
+grep -o "WORKBENCH_MODELS_OK.*" "$models_root/models.log"
+
 export STILLSUIT_WORKBENCH_PACKAGED_SOURCE="$source_dir"
 workbench=("$package_dir/bin/stillsuit-workbench" --source "$source_dir" --sandbox "$sandbox" --plugins "$sandbox/plugins" --theme "$package_dir/design-lab/themes/catppuccin-mocha.json")
 "${workbench[@]}" --headless > "$sandbox/launcher.log" 2>&1 &

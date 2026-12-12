@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 
@@ -9,6 +11,7 @@ ShellAction {
     required property var theme
     property string label: "Toggle"
     property string description: ""
+    property string iconName: ""
     property bool checked: false
     property bool reducedMotion: false
 
@@ -18,12 +21,16 @@ ShellAction {
     signal toggled(bool requestedChecked)
 
     accessibleFallback: label
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: effectiveAccessibleName
+    Accessible.checked: checked
     implicitWidth: 260
     implicitHeight: Math.max(textColumn.implicitHeight, track.height)
     onActivated: toggled(!checked)
 
     ColumnLayout {
         id: textColumn
+        visible: root.iconName === ""
 
         anchors {
             left: parent.left
@@ -49,6 +56,17 @@ ShellAction {
         }
     }
 
+    ShellIcon {
+        visible: root.iconName !== ""
+        anchors.right: track.left
+        anchors.rightMargin: root.theme.metrics.spaceUnit * 2
+        anchors.verticalCenter: parent.verticalCenter
+        theme: root.theme
+        name: root.iconName || "circle"
+        sizeRole: "small"
+        role: root.checked ? "accent" : "secondary"
+    }
+
     Rectangle {
         id: track
 
@@ -66,8 +84,6 @@ ShellAction {
         border.color: root.checked ? root.theme.component.control.active :
                                      root.theme.component.control.outline
 
-        opacity: root.busy ? 0.82 : 1
-
         Behavior on color {
             ColorAnimation {
                 duration: root.fastMotionDuration
@@ -76,32 +92,63 @@ ShellAction {
         }
 
         Rectangle {
-            visible: !root.busy
-            width: 16
+            id: thumb
+
+            width: root.busy ? 25 : 16
             height: 16
             radius: height / 2
             anchors.verticalCenter: parent.verticalCenter
-            x: root.checked ? parent.width - width - 3 : 3
+            property real position: root.checked ? 1 : 0
+            x: 3 + position * (track.width - width - 6)
             color: root.checked ? root.theme.component.control.onActive :
                                   root.theme.semantic.content.secondary
 
-            Behavior on x {
+            Behavior on position {
                 NumberAnimation {
                     duration: root.normalMotionDuration
                     easing.type: Easing.OutCubic
                 }
             }
-        }
 
-        ShellBusyIndicator {
-            visible: root.busy
-            anchors.centerIn: parent
-            theme: root.theme
-            reducedMotion: root.reducedMotion
-            sizeRole: "small"
-            color: root.checked ? root.theme.component.control.onActive :
-                                  root.theme.component.control.textDisabled
+            Row {
+                anchors.centerIn: parent
+                spacing: 3
+                visible: root.busy
 
+                Repeater {
+                    model: root.busy ? 3 : 0
+
+                    Rectangle {
+                        id: dot
+
+                        required property int index
+                        width: 3
+                        height: width
+                        radius: width / 2
+                        color: track.color
+                        opacity: root.reducedMotion ? 0.85 : 0.45
+
+                        SequentialAnimation on opacity {
+                            running: root.visible && root.busy && root.normalMotionDuration > 0
+                            loops: Animation.Infinite
+                            PauseAnimation {
+                                duration: dot.index * root.normalMotionDuration
+                            }
+                            NumberAnimation {
+                                to: 1
+                                duration: root.normalMotionDuration * 2
+                            }
+                            NumberAnimation {
+                                to: 0.45
+                                duration: root.normalMotionDuration * 2
+                            }
+                            PauseAnimation {
+                                duration: (3 - dot.index) * root.normalMotionDuration
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

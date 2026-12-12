@@ -32,7 +32,8 @@ let
   clipboardCollector =
     pkgs.callPackage ../../../../packages/stillsuit-shell/clipboard-collector.nix
       { };
-  niri = lib.getExe osConfig.programs.niri.package;
+  niriPackage = osConfig.programs.niri.package;
+  niri = lib.getExe niriPackage;
   lockScreen = lib.findFirst (
     package: (package.name or "") == "lock-screen"
   ) null config.home.packages;
@@ -94,11 +95,11 @@ in
 
   programs.stillsuitShell.integrations.agentPanelHelperPackage =
     pkgs.callPackage ../../../../packages/stillsuit-shell/agent-panel-helper.nix
-      { };
+      { niri = niriPackage; };
 
   programs.stillsuitShell.runtimeInputs = [
     pkgs.blueman
-    pkgs.niri
+    niriPackage
     pkgs.pavucontrol
     pkgs.pulseaudio
     pkgs.power-profiles-daemon

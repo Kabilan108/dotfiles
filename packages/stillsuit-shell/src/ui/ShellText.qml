@@ -9,13 +9,20 @@ Text {
     property string role: "primary"
     property string sizeRole: "body"
     property bool monospace: false
+    readonly property int effectiveWeight: font.weight
 
     color: _roleColor(role)
     font.family: monospace ? theme.typography.monoFamily : theme.typography.bodyFamily
     font.pixelSize: _fontSize(sizeRole)
+    font.letterSpacing: monospace ? 0 : sizeRole === "heading"
+                                    ? theme.typography.headingLetterSpacing ?? 0 :
+                                      theme.typography.letterSpacing ?? 0
     font.weight: sizeRole === "heading" ? theme.typography.weightBold : sizeRole === "label"
                                           || sizeRole === "section" ? theme.typography.weightMedium :
                                                                       theme.typography.weightRegular
+    font.variableAxes: monospace ? ({}) : ({
+                                               "wght": effectiveWeight
+                                           })
     renderType: Text.NativeRendering
 
     function _roleColor(name) {

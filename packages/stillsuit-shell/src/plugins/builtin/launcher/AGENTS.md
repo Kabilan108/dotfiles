@@ -20,3 +20,7 @@
 
 - Keep `activate` in `model/Engine.js` validating a row against the engine's own snapshot. V4 lets `push()` and index writes through on a frozen array, unlike node, so the deeply frozen row copies alone do not stop a caller from mutating a row. `packages/stillsuit-shell/src/tests/launcher/qml-load-fixture.qml` checks this under V4.
 - Give every non-app row an icon named `shell:<name>` with a glyph in `packages/stillsuit-shell/src/ui/icons`. Icon themes that ship only symbolic names cannot resolve the freedesktop names for power, profile, clipboard and similar rows, and the lookup falls back to a letter monogram. App and window rows keep theme icons.
+
+## Menu
+
+- Keep `availableHeight` in `Menu.qml` reading the window height minus its parent's and its own `y`. It matches the cap in `packages/stillsuit-shell/src/core/MenuHost.qml` only while the host puts the menu in a content item at window coordinates; if the host nests the menu deeper or starts passing its own limit, read that limit instead, or the clipboard preview overflows on short outputs.

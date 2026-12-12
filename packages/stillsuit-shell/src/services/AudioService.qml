@@ -7,6 +7,7 @@ QtObject {
 
     required property var context
     property var model: null
+    property var mediaModel: null
     property bool forceUnavailable: false
     readonly property string managerPath: String(context && context.settings
                                                  && context.settings.values
@@ -94,6 +95,7 @@ QtObject {
 
     property MediaService mediaService: MediaService {
         context: root.context
+        model: root.mediaModel
     }
 
     Component.onCompleted: refreshOutputs()
@@ -203,7 +205,9 @@ QtObject {
                           name: name,
                           description: description,
                           active: name === defaultName,
-                          iconName: _outputIcon(item)
+                          iconName: _outputIcon(item),
+                          detail: _outputDetail(item),
+                          iconKey: _outputIconKey(item, description)
                       })
         }
         next.sort(function (left, right) {
@@ -219,6 +223,34 @@ QtObject {
                                      || item.name) || "").toLowerCase()
         return detail.indexOf("headphone") !== -1 || detail.indexOf("headset") !== -1 || detail.indexOf(
                     "bluetooth") !== -1 ? "headphones" : "audio"
+    }
+
+    function _outputProperty(item, key) {
+        return String(item && item.properties && item.properties[key] || "").toLowerCase()
+    }
+
+    function _outputDetail(item) {
+        var name = String(item && item.name || "").toLowerCase()
+        var port = String(item && item.active_port || "").toLowerCase()
+        var bus = _outputProperty(item, "device.bus")
+        if (bus === "bluetooth" || name.indexOf("bluez") === 0)
+            return "Bluetooth"
+        if (name.indexOf("hdmi") !== -1 || port.indexOf("hdmi") !== -1)
+            return "HDMI"
+        if (name.indexOf("displayport") !== -1 || port.indexOf("displayport") !== -1)
+            return "DisplayPort"
+        if (bus === "usb")
+            return "USB"
+        if (bus === "pci" || bus === "platform")
+            return "Built-in audio"
+        return ""
+    }
+
+    function _outputIconKey(item, description) {
+        return [String(item && item.name || ""), description, _outputProperty(item,
+                                                                              "device.form_factor"),
+                _outputProperty(item, "device.bus"), String(item && item.active_port || "")].join(
+                    " ").toLowerCase()
     }
 
     function _hasOutput(name) {
@@ -237,7 +269,9 @@ QtObject {
                             name: output.name,
                             description: output.description,
                             active: String(output.name) === defaultName,
-                            iconName: output.iconName
+                            iconName: output.iconName,
+                            detail: output.detail,
+                            iconKey: output.iconKey
                         })
         }
         return result

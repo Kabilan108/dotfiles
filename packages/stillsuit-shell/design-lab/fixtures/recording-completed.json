@@ -106,30 +106,40 @@
       "wiredName": "",
       "networks": [
         {
-          "id": "home",
-          "uuid": "home-uuid",
+          "id": "home-uuid",
           "name": "windrunner",
-          "kind": "personal",
-          "known": true,
+          "uuid": "home-uuid",
+          "profileName": "windrunner",
           "connected": true,
-          "signal": 79
-        },
-        {
-          "id": "cafe",
-          "name": "Cafe Guest",
-          "kind": "open",
-          "known": false,
-          "connected": false,
-          "signal": 61
-        },
-        {
-          "id": "ent",
-          "uuid": "ent-uuid",
-          "name": "Moberg-Corp",
-          "kind": "enterprise",
           "known": true,
+          "kind": "personal",
+          "security": "WPA2",
+          "signal": 79,
+          "signalStrength": 0.79
+        },
+        {
+          "id": "ent-uuid",
+          "name": "Moberg-Corp",
+          "uuid": "ent-uuid",
+          "profileName": "Moberg-Corp",
           "connected": false,
-          "signal": 44
+          "known": true,
+          "kind": "enterprise",
+          "security": "WPA2 802.1X",
+          "signal": 44,
+          "signalStrength": 0.44
+        },
+        {
+          "id": "Cafe Guest",
+          "name": "Cafe Guest",
+          "uuid": "",
+          "profileName": "",
+          "connected": false,
+          "known": false,
+          "kind": "open",
+          "security": "",
+          "signal": 61,
+          "signalStrength": 0.61
         }
       ],
       "vpns": [
@@ -138,7 +148,8 @@
           "name": "MobergAnalytics",
           "active": false,
           "toggleAllowed": true,
-          "readOnly": false
+          "readOnly": false,
+          "type": "vpn"
         }
       ],
       "tailscale": {
@@ -197,23 +208,29 @@
       "inputVolume": 0.8,
       "inputMuted": false,
       "sink": {
-        "description": "Built-in speakers"
+        "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+        "description": "Built-in Audio Analog Stereo"
       },
       "source": {
-        "description": "Built-in microphone"
+        "name": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+        "description": "Built-in Audio Digital Microphone"
       },
       "outputs": [
         {
-          "name": "sink.speakers",
-          "description": "Built-in speakers",
+          "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+          "description": "Built-in Audio Analog Stereo",
           "active": true,
-          "iconName": "audio"
+          "iconName": "audio",
+          "detail": "Built-in audio",
+          "iconKey": "alsa_output.pci-0000_00_1f.3.analog-stereo built-in audio analog stereo internal pci analog-output-speaker"
         },
         {
-          "name": "sink.headset",
+          "name": "bluez_output.AC_80_0A_00_00_01.1",
           "description": "WH-1000XM5",
           "active": false,
-          "iconName": "headphones"
+          "iconName": "audio",
+          "detail": "Bluetooth",
+          "iconKey": "bluez_output.ac_80_0a_00_00_01.1 wh-1000xm5 headphone bluetooth "
         }
       ],
       "media": {

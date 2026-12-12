@@ -12,6 +12,8 @@ const ownedFiles = [
   "plugins/builtin/clock/ClockWidget.qml",
   "plugins/builtin/workspaces/WorkspaceWidget.qml",
   "plugins/builtin/osd/OsdBar.qml",
+  "plugins/builtin/osd/OsdBeacon.qml",
+  "plugins/builtin/osd/OsdMeter.qml",
   "plugins/builtin/osd/OsdOverlay.qml",
   "plugins/builtin/osd/Service.qml",
 ];
@@ -54,20 +56,40 @@ assert.match(clock, /required property string outputId/);
 assert.match(clock, /accessibleName/);
 
 const osdBar = sources["plugins/builtin/osd/OsdBar.qml"];
-assert.match(osdBar, /kind: "osd"/);
-assert.match(osdBar, /semantic\.surface\.panel/);
-assert.match(osdBar, /component\.osd\.(?:border|track|fill|text)/);
+const osdBeacon = sources["plugins/builtin/osd/OsdBeacon.qml"];
+const osdMeter = sources["plugins/builtin/osd/OsdMeter.qml"];
+const osdSources = [osdBar, osdBeacon, osdMeter].join("\n");
+for (const plate of [osdBar, osdBeacon]) {
+  assert.match(plate, /Ui\.ShellPlate \{[\s\S]*radius: height \/ 2[\s\S]*topColor: OsdPlateTone\.lift/);
+  assert.match(plate, /Ui\.ShellIcon \{/);
+}
+assert.match(osdBar, /OsdMeter \{/);
+assert.match(osdBar, /component\.osd\.(?:track|fill|text)/);
+assert.match(osdMeter, /component\.osd\.track/);
+assert.match(osdMeter, /RectangularShadow \{/);
 assert.match(osdBar, /semantic\.signal\[signalRole\]/);
 assert.match(osdBar, /reducedMotion \? 0 : context\.theme\.motion\.normal/);
+assert.doesNotMatch(osdSources, /MultiEffect|layer\.enabled|OsdPlate \{|OsdGlyph|ShellSurface/);
 
 const overlay = sources["plugins/builtin/osd/OsdOverlay.qml"];
 assert.match(overlay, /signalRole: "audio"/);
 assert.match(overlay, /signalRole: "brightness"/);
+assert.match(overlay, /signalRole: "microphone"/);
+assert.match(overlay, /OsdBeacon \{[\s\S]*iconName: "microphone-off"/);
 assert.match(overlay, /required property string outputId/);
 assert.match(overlay,
-  /readonly property bool visible: service\.volumeVisible \|\| service\.brightnessVisible\n/);
+  /readonly property bool visible: service\.volumeVisible \|\| service\.microphoneVisible\s*\|\| service\.brightnessVisible\n/);
+assert.match(overlay, /focusable: false/);
+assert.match(overlay, /mask: Region \{\}/);
+assert.match(overlay, /WlrLayershell\.keyboardFocus: WlrKeyboardFocus\.None/);
+assert.match(overlay, /WlrLayershell\.layer: WlrLayer\.Overlay/);
+assert.match(overlay, /exclusiveZone: 0/);
 assert.doesNotMatch(overlay, /[Dd]ictat|services\.get/);
-assert.doesNotMatch(sources["plugins/builtin/osd/Service.qml"], /[Dd]ictat/);
+const osdService = sources["plugins/builtin/osd/Service.qml"];
+assert.doesNotMatch(osdService, /[Dd]ictat/);
+assert.match(osdService, /objects: \[Pipewire\.defaultAudioSink, Pipewire\.defaultAudioSource\]/);
+assert.match(osdService, /function onDefaultAudioSourceChanged\(\)/);
+assert.doesNotMatch(osdService, /\.(?:volume|muted) = |setVolume|setMuted/);
 
 const osdManifest = JSON.parse(readFileSync(
   join(sourceRoot, "plugins/builtin/osd/manifest.json"), "utf8"));

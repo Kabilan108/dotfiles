@@ -470,13 +470,13 @@ ShellRoot {
         verify(!testRouter.isOpen("menu"), "menu starts closed")
         verifyParked(host, "focused host after close")
 
-        verify(testRouter.open("panel", "") === "ok" && panelHost.visible, "panel opens")
+        verify(testRouter.open("panel", "") === "ok" && panelHost.shown, "panel opens")
         verify(testRouter.open("menu", JSON.stringify({
                                                           mode: "combi"
                                                       })) === "ok", "menu opens over a panel")
         var menu = host.menuContent
         verify(menu && menu.opened && testRouter.presentedMenuId === "menu", "menu presented")
-        verify(!testRouter.isOpen("panel") && !panelHost.visible && testRouter.presentedId === "",
+        verify(!testRouter.isOpen("panel") && !panelHost.shown && testRouter.presentedId === "",
                "opening a menu dismisses the open panel")
         verify(testRouter.activeId === "menu", "menu is the active route")
 
@@ -501,7 +501,7 @@ ShellRoot {
         verify(!testRouter.isOpen("menu") && !menu.opened && testRouter.presentedMenuId === "",
                "opening a panel closes the open menu")
         verifyParked(host, "host after panel open")
-        verify(panelHost.visible && testRouter.isOpen("panel"), "panel shows")
+        verify(panelHost.shown && testRouter.isOpen("panel"), "panel shows")
         testRouter.dismissPanels()
 
         testRouter.open("menu", "")
@@ -638,7 +638,7 @@ ShellRoot {
                                                            closeDuringOpen: true
                                                        })) === "ok",
                "closing from a hosted panel's open() returns ok")
-        verify(!testRouter.isOpen("panel") && testRouter.presentedId === "" && !panelHost.visible,
+        verify(!testRouter.isOpen("panel") && testRouter.presentedId === "" && !panelHost.shown,
                "the panel that closed itself during open() stays closed")
         verify(testRouter.contributionState("panel", "panel") === "loaded"
                && testRouter.contributionError("panel", "panel") === "",
@@ -655,14 +655,14 @@ ShellRoot {
                "a menu that closed itself while presenting leaves no presented menu: "
                + testRouter.presentedMenuId)
         verifyParked(host, "host after a close during present")
-        verify(testRouter.isOpen("panel") && testRouter.presentedId === "panel" && panelHost.visible,
+        verify(testRouter.isOpen("panel") && testRouter.presentedId === "panel" && panelHost.shown,
                "a menu that closed itself while presenting leaves the open panel alone")
         testRouter.dismissPanels()
 
         root.closeOnParent = "panel"
         verify(testRouter.open("panel", "") === "ok",
                "closing from the panel's parent handler during present returns ok")
-        verify(!testRouter.isOpen("panel") && testRouter.presentedId === "" && !panelHost.visible
+        verify(!testRouter.isOpen("panel") && testRouter.presentedId === "" && !panelHost.shown
                && panelHost.panelContent === null,
                "a panel that closed itself while presenting leaves no presented panel: "
                + testRouter.presentedId)
@@ -760,12 +760,12 @@ ShellRoot {
 
     function checkDestroyedPanel() {
         var panelHost = testRouter.panelHosts[focusedId()]
-        verify(!testRouter.isOpen("panel") && testRouter.presentedId === "" && !panelHost.visible,
+        verify(!testRouter.isOpen("panel") && testRouter.presentedId === "" && !panelHost.shown,
                "destroyed panel content ends its route")
         verify(testRouter.contributionState("panel", "panel") === "unloaded"
                && testRouter.contributionInstances("panel", "panel").length === 0,
                "destroyed per-output panel content unloads the contribution")
-        verify(testRouter.open("panel", "") === "ok" && panelHost.visible && panelHost.panelContent.opened,
+        verify(testRouter.open("panel", "") === "ok" && panelHost.shown && panelHost.panelContent.opened,
                "the next open constructs fresh panels")
         testRouter.dismissPanels()
     }

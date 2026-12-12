@@ -78,7 +78,7 @@ ln -s "$source_root" "$XDG_CONFIG_HOME/quickshell/$host_config_id"
 catalog_path="$test_root/catalog.json"
 jq -n '{ schemaVersion: 1, selectedBar: "", plugins: [] }' > "$catalog_path"
 
-canonical_theme="$source_root/../themes/catppuccin-mocha.nix"
+canonical_theme="$source_root/../themes/duet.nix"
 valid_theme="$test_root/theme-v2.json"
 valid_extra_theme="$test_root/theme-valid-extra.json"
 missing_identity_theme="$test_root/theme-missing-identity.json"

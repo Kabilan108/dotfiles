@@ -140,6 +140,22 @@ QtObject {
         }
     }
 
+    property IpcHandler traceHandler: IpcHandler {
+        target: "stillsuit-trace"
+        function start(): string {
+            return root.surfaceRouter.trace.start()
+        }
+        function stop(): string {
+            return root.surfaceRouter.trace.stop()
+        }
+        function dump(): string {
+            return root.surfaceRouter.trace.dump()
+        }
+        function clear(): string {
+            return root.surfaceRouter.trace.clear()
+        }
+    }
+
     property IpcHandler surfaceHandler: IpcHandler {
         target: "stillsuit-surface"
 

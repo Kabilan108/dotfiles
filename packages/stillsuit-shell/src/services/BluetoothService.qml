@@ -331,6 +331,10 @@ QtObject {
     }
 
     function _connectedSucceeded(device) {
+        if (String(device.icon || "").startsWith("input-")) {
+            _complete("connected")
+            return
+        }
         operation = "audio-default"
         operationTimeout.stop()
         audioAttempts = 0

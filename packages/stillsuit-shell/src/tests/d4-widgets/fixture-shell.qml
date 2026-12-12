@@ -353,6 +353,9 @@ ShellRoot {
             var pointerCursors = areas.map(function (area) {
                 return area ? area.cursorShape === Qt.PointingHandCursor : null
             })
+            var active = cells.map(function (cell) {
+                return cell.active
+            })
             fixture.workspaceFocusCalls = []
             if (areas[0])
                 areas[0].clicked(null)
@@ -363,9 +366,8 @@ ShellRoot {
                                       ids: cells.map(function (cell) {
                                           return cell.workspace.id
                                       }),
-                                      active: cells.map(function (cell) {
-                                          return cell.active
-                                      }),
+                                      active: active,
+                                      requested: workspaceSecondary.displayedWorkspace.id,
                                       pointerCursors: pointerCursors,
                                       afterActive: afterActive,
                                       calls: fixture.workspaceFocusCalls
@@ -388,8 +390,14 @@ ShellRoot {
                 paused: recordingModel.paused,
                 routes: fixture.actionCalls.slice()
             }
-            recordingPrimary.handleDoubleClick()
-            recordingSecondary.handleDoubleClick()
+            recordingPrimary.pressSegment("recording")
+            recordingPrimary.handleDoubleClick("recording")
+            recordingSecondary.pressSegment("meeting")
+            recordingSecondary.handleDoubleClick("meeting")
+            recordingModel.active = false
+            recordingPrimary.pressSegment("recording")
+            recordingPrimary.handleDoubleClick("recording")
+            recordingModel.active = true
             return JSON.stringify({
                                       activation: activation,
                                       pauseCalls: recordingModel.pauseCalls,

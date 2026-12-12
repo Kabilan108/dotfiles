@@ -19,8 +19,19 @@ Ui.ShellBarCluster {
     }) : false
 
     theme: context.theme
-    iconName: !service ? "wifi-off" : service.wiredConnected ? "ethernet" : service.wifiEnabled
-                                                               ? "wifi" : "wifi-off"
+    iconName: !service || !service.available ? "wifi-off" : service.wiredConnected ? "ethernet" :
+                                                                                     !service.wifiEnabled
+                                                                                     || !service.connectedNetwork
+                                                                                     ? "wifi-off" :
+                                                                                       signalPercentage
+                                                                                       < 35 ? "wifi-low" :
+                                                                                              signalPercentage
+                                                                                              < 65 ? "wifi-medium" :
+                                                                                                     "wifi"
+    tooltipText: service && service.available && !service.wiredConnected
+                 && service.connectedNetwork ? service.connectedNetwork.name + " · "
+                                               + signalPercentage + "%" : ""
+    activateWhenBusy: true
     secondaryIconName: vpnConnected ? "vpn" : ""
     selected: context.panels && context.panels.selectedId === "stillsuit.network"
               && context.panels.selectedOutputId === outputId

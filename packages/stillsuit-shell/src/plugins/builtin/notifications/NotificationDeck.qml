@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import "Motion.js" as Motion
@@ -18,9 +20,11 @@ Item {
                                           && context.settings.values.reducedMotion === true
     readonly property bool expanded: !exiting && service && service.activeDeckKey === deckKey
     readonly property var rows: !exiting && deck && Array.isArray(deck.rows) ? deck.rows : []
-    readonly property real gap: context.theme.metrics.spaceUnit * 2
-    readonly property real peek: 10
+    readonly property real gap: context.theme.metrics.spaceUnit * 2.25
+    readonly property real peek: 7
     readonly property int maxPeeks: 2
+    readonly property var ghostInsets: [0, 10, 22]
+    readonly property var ghostOpacities: [1, 0.9, 0.75]
 
     property var rendered: []
     property var rowCache: ({})
@@ -37,7 +41,7 @@ Item {
         if (!expanded)
             return frontHeight + Math.min(maxPeeks, liveKeys.length - 1) * peek
         var total = 0
-        for (var index = 0; index < liveKeys.length; index++)
+        for (let index = 0; index < liveKeys.length; index++)
             total += heightOf(liveKeys[index])
         return total + (liveKeys.length - 1) * gap
     }
@@ -47,8 +51,8 @@ Item {
     signal drained
 
     width: context.theme.metrics.panelWidth
-    height: heightSpring.value
-    y: positioned ? ySpring.value : targetY
+    height: deckHeightSpring.value
+    y: positioned ? deckYSpring.value : targetY
 
     function heightOf(key) {
         var height = Number(naturalHeights[key] || 0)
@@ -65,7 +69,7 @@ Item {
 
     function syncRows() {
         var cache = Object.assign({}, rowCache)
-        for (var index = 0; index < rows.length; index++)
+        for (let index = 0; index < rows.length; index++)
             cache[rows[index].key] = rows[index]
         rowCache = cache
         var next = Motion.merge(rendered, rows.map(function (row) {
@@ -97,7 +101,7 @@ Item {
     }
 
     function isExiting(key) {
-        for (var index = 0; index < rendered.length; index++)
+        for (let index = 0; index < rendered.length; index++)
             if (rendered[index].key === key)
                 return rendered[index].exiting
         return true
@@ -108,8 +112,8 @@ Item {
         if (index < 0)
             return null
         if (expanded) {
-            var y = 0
-            for (var before = 0; before < index; before++)
+            let y = 0
+            for (let before = 0; before < index; before++)
                 y += heightOf(liveKeys[before]) + gap
             return {
                 index: index,
@@ -124,19 +128,20 @@ Item {
         return {
             index: index,
             y: depth * peek,
-            scale: 1 - depth * 0.04,
-            opacity: index === 0 ? 1 : index <= maxPeeks ? 0.9 - index * 0.2 : 0,
+            scale: 1 - 2 * ghostInsets[depth] / Math.max(width, 1),
+            opacity: index <= maxPeeks ? ghostOpacities[index] : 0,
             content: index === 0 ? 1 : 0,
             height: index === 0 ? heightOf(key) : frontHeight
         }
     }
 
     function syncHovered() {
-        var hovered = false
-        for (var index = 0; index < slots.count && !hovered; index++) {
-            var slot = slots.itemAt(index)
-            hovered = slot && !slot.exiting && slot.card.hovered
+        function isHovered(slot) {
+            return slot && !slot.exiting && slot.card.hovered
         }
+        let hovered = false
+        for (let index = 0; index < slots.count && !hovered; index++)
+            hovered = isHovered(slots.itemAt(index))
         service.setDeckHovered(deckKey, hovered)
     }
 
@@ -145,14 +150,14 @@ Item {
     Component.onCompleted: syncRows()
 
     SpringValue {
-        id: ySpring
+        id: deckYSpring
         spring: Motion.LAYOUT
         target: root.targetY
         instant: root.reducedMotion || !root.positioned
     }
 
     SpringValue {
-        id: heightSpring
+        id: deckHeightSpring
         spring: Motion.LAYOUT
         target: root.layoutHeight
         instant: root.reducedMotion
@@ -190,10 +195,13 @@ Item {
             readonly property var layout: place || lastPlace
             property real exitDirection: 1
             property var xMotion: Motion.ENTER
-            readonly property real offsetX: card.dragging ? card.dragOffset : xSpring.value
+            readonly property real offsetX: toast.dragging ? toast.dragOffset : xSpring.value
             readonly property bool fresh: !exiting && appear.value < 0.3
             readonly property real presence: appear.value
-            property alias card: card
+            readonly property bool settled: !appear.moving && !xSpring.moving && !ySpring.moving &&
+                                            !scaleSpring.moving && !opacitySpring.moving &&
+                                            !contentSpring.moving && !heightSpring.moving
+            property alias card: toast
 
             width: root.width
             height: heightSpring.value
@@ -275,7 +283,7 @@ Item {
             }
 
             NotificationCard {
-                id: card
+                id: toast
                 width: slot.width
                 height: slot.height
                 context: root.context
@@ -286,9 +294,9 @@ Item {
                 onImplicitHeightChanged: root.reportHeight(slot.rowKey, implicitHeight)
                 onHoveredChanged: Qt.callLater(root.syncHovered)
                 onSwipeEnded: (dismissed, direction, velocity) => {
-                    xSpring.jump(card.dragOffset)
+                    xSpring.jump(toast.dragOffset)
                     xSpring.velocity = velocity
-                    card.dragOffset = 0
+                    toast.dragOffset = 0
                     if (dismissed) {
                         slot.exitDirection = direction
                         root.service.dismiss(slot.rowKey)
@@ -299,40 +307,14 @@ Item {
                 }
                 Component.onCompleted: root.reportHeight(slot.rowKey, implicitHeight)
             }
-        }
-    }
 
-    Rectangle {
-        readonly property int count: root.liveKeys.length
-        visible: countFade.value > 0.01
-        opacity: countFade.value
-        anchors {
-            right: parent.right
-            rightMargin: 14
-        }
-        y: Math.max(0, root.frontHeight + Math.min(root.maxPeeks, Math.max(0, count - 1))
-                    * root.peek - height / 2)
-        z: 300
-        width: countText.implicitWidth + 12
-        height: countText.implicitHeight + 6
-        radius: height / 2
-        color: root.context.theme.component.control.active
-
-        Text {
-            id: countText
-            anchors.centerIn: parent
-            text: String(parent.count)
-            color: root.context.theme.component.control.onActive
-            font.pixelSize: 11
-            font.weight: Font.DemiBold
-        }
-
-        SpringValue {
-            id: countFade
-            spring: Motion.ENTER
-            target: parent.count > 1 && !root.expanded ? 1 : 0
-            epsilon: 0.002
-            instant: root.reducedMotion
+            Binding {
+                target: toast
+                property: "expanded"
+                value: root.expanded
+                when: !slot.exiting
+                restoreMode: Binding.RestoreNone
+            }
         }
     }
 }

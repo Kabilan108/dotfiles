@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../ui" as Ui
@@ -7,13 +9,14 @@ ColumnLayout {
 
     required property var context
     required property var meeting
+    readonly property var theme: context.theme
     property string detailsJobId: ""
     readonly property int rowLimit: 5
     readonly property var failedJobs: _failed(root.meeting ? root.meeting.jobs : []).slice(0,
                                                                                            rowLimit)
     readonly property int failedCount: _failed(root.meeting ? root.meeting.jobs : []).length
     readonly property int rowCount: failedJobs.length
-    spacing: root.context.theme.metrics.spaceUnit * 2
+    spacing: 0
 
     function conciseError(value) {
         var firstLine = String(value || "Meeting processing failed").split("\n")[0].trim()
@@ -25,6 +28,17 @@ ColumnLayout {
         var jobId = String(job && job.jobId || "")
         return title === "" || title === jobId || /^[a-f0-9]{24,}$/i.test(title) ? "Meeting processing failed" :
                                                                                    title
+    }
+
+    function hasJob(jobId) {
+        var value = String(jobId || "")
+        return value !== "" && failedJobs.some(function (job) {
+            return job.jobId === value
+        })
+    }
+
+    function toggleDetails(jobId) {
+        detailsJobId = detailsJobId === jobId ? "" : jobId
     }
 
     function _failed(jobs) {
@@ -42,124 +56,157 @@ ColumnLayout {
         return rows
     }
 
-    Ui.ShellSectionLabel {
+    ListHead {
         Layout.fillWidth: true
-        theme: root.context.theme
+        theme: root.theme
         text: root.failedCount > root.rowLimit ? "Failed meeting jobs · showing " + root.rowLimit
                                                  + " of " + root.failedCount : "Failed meeting jobs"
-        role: "danger"
     }
 
     Ui.ShellScrollArea {
-        theme: root.context.theme
+        id: failedScroll
+
+        theme: root.theme
         Layout.fillWidth: true
+        Layout.fillHeight: true
         maximumHeight: 260
         contentHeight: failedColumn.implicitHeight
 
-        ColumnLayout {
+        Column {
             id: failedColumn
-            width: parent.width
-            spacing: root.context.theme.metrics.spaceUnit * 2
+
+            width: failedScroll.width
 
             Repeater {
                 model: root.failedJobs
 
-                Ui.ShellSurface {
+                Item {
+                    id: jobRow
+
                     required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: jobContent.implicitHeight
-                                    + root.context.theme.metrics.spaceUnit * 4
-                    theme: root.context.theme
-                    kind: "raised"
-                    danger: true
+                    required property int index
+                    readonly property bool detailsOpen: root.detailsJobId === modelData.jobId
+
+                    width: failedColumn.width
+                    implicitHeight: jobContent.implicitHeight + root.theme.metrics.spaceUnit * 4
+
+                    Rectangle {
+                        visible: jobRow.index > 0
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: parent.top
+                            leftMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            rightMargin: root.theme.metrics.spaceUnit * 3 - 1
+                        }
+                        height: 1
+                        color: root.theme.semantic.outline.subtle
+                    }
 
                     ColumnLayout {
                         id: jobContent
+
                         anchors {
-                            fill: parent
-                            margins: root.context.theme.metrics.spaceUnit * 2
+                            left: parent.left
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                            leftMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            rightMargin: root.theme.metrics.spaceUnit
                         }
-                        spacing: root.context.theme.metrics.spaceUnit
+                        spacing: root.theme.metrics.spaceUnit
 
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: root.theme.metrics.spaceUnit * 3
+
+                            Ui.ShellIcon {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 1
+                                theme: root.theme
+                                name: "warning"
+                                pixelSize: root.theme.metrics.iconMedium
+                                color: root.theme.semantic.status.danger
+                            }
+
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 1
+                                spacing: 2
+
                                 Ui.ShellText {
                                     Layout.fillWidth: true
-                                    theme: root.context.theme
-                                    text: root.displayTitle(modelData)
+                                    theme: root.theme
+                                    text: root.displayTitle(jobRow.modelData)
                                     sizeRole: "label"
                                     elide: Text.ElideRight
                                 }
+
                                 Ui.ShellText {
                                     Layout.fillWidth: true
-                                    theme: root.context.theme
-                                    text: root.conciseError(modelData.error)
+                                    theme: root.theme
+                                    text: root.conciseError(jobRow.modelData.error)
                                     sizeRole: "caption"
                                     role: "danger"
                                     elide: Text.ElideRight
                                 }
-                            }
-                        }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Ui.ShellText {
-                                Layout.fillWidth: true
-                                theme: root.context.theme
-                                text: "Attempt " + modelData.attempt
-                                sizeRole: "caption"
-                                role: "muted"
+                                Ui.ShellText {
+                                    Layout.fillWidth: true
+                                    theme: root.theme
+                                    text: "Attempt " + jobRow.modelData.attempt
+                                    sizeRole: "caption"
+                                    role: "muted"
+                                }
                             }
-                            Ui.ShellButton {
-                                theme: root.context.theme
-                                label: ""
+
+                            IconAction {
+                                Layout.alignment: Qt.AlignTop
+                                theme: root.theme
                                 iconName: "info"
-                                compact: true
-                                ghost: true
-                                foregroundColor: root.detailsJobId === modelData.jobId
-                                                 ? root.context.theme.semantic.accent.primary :
-                                                   "transparent"
-                                accessibleName: root.detailsJobId === modelData.jobId
-                                                ? "Hide error details" : "Show error details"
-                                onClicked: root.detailsJobId = root.detailsJobId
-                                           === modelData.jobId ? "" : modelData.jobId
+                                iconColor: jobRow.detailsOpen ? root.theme.semantic.accent.primary :
+                                                                root.theme.semantic.content.secondary
+                                accessibleName: jobRow.detailsOpen ? "Hide error details" :
+                                                                     "Show error details"
+                                Accessible.checked: jobRow.detailsOpen
+                                onClicked: root.toggleDetails(jobRow.modelData.jobId)
                             }
-                            Ui.ShellButton {
-                                theme: root.context.theme
-                                label: ""
+
+                            IconAction {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.leftMargin: -root.theme.metrics.spaceUnit * 3
+                                theme: root.theme
                                 iconName: "refresh"
-                                compact: true
-                                ghost: true
-                                accessibleName: "Retry " + root.displayTitle(modelData)
-                                busy: root.meeting && root.meeting.retryingJobId === modelData.jobId
-                                enabled: root.meeting && root.meeting.retryConfigured &&
-                                         !root.meeting.actionRunning
-                                onClicked: root.meeting.retry(modelData.jobId)
+                                iconColor: root.theme.semantic.content.secondary
+                                accessibleName: "Retry " + root.displayTitle(jobRow.modelData)
+                                busy: Boolean(root.meeting && root.meeting.retryingJobId
+                                              === jobRow.modelData.jobId)
+                                enabled: Boolean(root.meeting && root.meeting.retryConfigured &&
+                                                 !root.meeting.actionRunning)
+                                onClicked: root.meeting.retry(jobRow.modelData.jobId)
                             }
-                            Ui.ShellButton {
-                                theme: root.context.theme
-                                label: ""
+
+                            IconAction {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.leftMargin: -root.theme.metrics.spaceUnit * 3
+                                theme: root.theme
                                 iconName: "delete"
-                                compact: true
-                                ghost: true
-                                destructive: true
-                                busy: root.meeting && root.meeting.discardingJobId
-                                      === modelData.jobId
-                                enabled: root.meeting && root.meeting.retryConfigured &&
-                                         !root.meeting.actionRunning
-                                accessibleName: "Discard " + root.displayTitle(modelData)
-                                onClicked: root.meeting.discard(modelData.jobId)
+                                iconColor: root.theme.semantic.status.danger
+                                accessibleName: "Discard " + root.displayTitle(jobRow.modelData)
+                                busy: Boolean(root.meeting && root.meeting.discardingJobId
+                                              === jobRow.modelData.jobId)
+                                enabled: Boolean(root.meeting && root.meeting.retryConfigured &&
+                                                 !root.meeting.actionRunning)
+                                onClicked: root.meeting.discard(jobRow.modelData.jobId)
                             }
                         }
 
                         Ui.ShellText {
-                            visible: root.detailsJobId === modelData.jobId
+                            visible: jobRow.detailsOpen
                             Layout.fillWidth: true
-                            theme: root.context.theme
-                            text: modelData.error || "No error details were recorded."
+                            Layout.leftMargin: root.theme.metrics.iconMedium
+                                               + root.theme.metrics.spaceUnit * 3
+                            Layout.rightMargin: root.theme.metrics.spaceUnit * 2
+                            theme: root.theme
+                            text: jobRow.modelData.error || "No error details were recorded."
                             sizeRole: "caption"
                             role: "secondary"
                             monospace: true

@@ -307,6 +307,15 @@ ShellRoot {
             button.iconName = "copy"
             _assert(button.effectiveAccessibleName === "copy",
                     "icon-only button lacks an accessible name")
+            button.ghost = true
+            var background = button.children.find(child => child.border !== undefined)
+            _assert(background.border.width === 0, "idle ghost button gained a border")
+            button.keyboardFocused = true
+            _assert(background.border.width === 1 && String(background.border.color)
+                    === fixture.theme.semantic.outline.focus,
+                    "icon-only button lost its keyboard focus ring")
+            button.keyboardFocused = false
+            _assert(background.border.width === 0, "ghost button kept its focus ring")
 
             var toggle = _create(toggleComponent, objects)
             var requestedToggle = null
@@ -323,6 +332,12 @@ ShellRoot {
             toggle.busy = true
             requestedToggle = null
             _assert(!toggle.trigger() && requestedToggle === null, "busy toggle dispatched")
+            _assert(toggle.checked && !_childWithName(toggle, "refresh"),
+                    "a pending toggle should preserve its state without a refresh glyph")
+            toggle.iconName = "airplane"
+            toggle.accessibleName = "Airplane mode"
+            _assert(_childWithName(toggle, "airplane") && toggle.effectiveAccessibleName
+                    === "Airplane mode", "an icon-only toggle needs a readable name")
 
             var slider = _create(sliderComponent, objects)
             slider.value = 150
@@ -362,6 +377,13 @@ ShellRoot {
                     "named secondary icon is not laid out beside the primary icon")
             _assert(cluster.effectiveAccessibleName === "network",
                     "icon-only bar cluster lacks an accessible name")
+            _assert(cluster.implicitHeight === theme.metrics.barHeight,
+                    "bar target misses the screen edge")
+            cluster.busy = true
+            _assert(!cluster.canActivate, "busy action lost its guard")
+            cluster.activateWhenBusy = true
+            _assert(cluster.canActivate, "connection progress blocks its panel")
+            cluster.busy = false
             var clusterClicks = 0
             cluster.clicked.connect(function () {
                 clusterClicks++
@@ -414,6 +436,29 @@ ShellRoot {
             _assert(String(icon.symbolicSource).endsWith("/icons/circle.svg"),
                     "unknown icon did not use the stable fallback glyph")
 
+            _assert(Ui.DeviceIcons.audio("WH-1000XM5", false) === "headphones"
+                    && Ui.DeviceIcons.audio("HDMI", false) === "monitor" && Ui.DeviceIcons.audio(
+                        "AirPods", false) === "earbuds" && Ui.DeviceIcons.audio("Internal", false)
+                    === "speaker" && Ui.DeviceIcons.audio("Headset mic", true) === "microphone",
+                    "device glyph selection")
+            var devices = {
+                "input-mouse": "mouse",
+                "input-keyboard": "keyboard",
+                "input-gaming": "gamepad",
+                "computer": "laptop",
+                "phone": "phone",
+                "video-display": "monitor",
+                "audio-headset": "headphones",
+                "unknown": "bluetooth"
+            }
+            for (var device in devices) {
+                icon.name = Ui.DeviceIcons.bluetooth("Device", device)
+                _assert(icon.name === devices[device] && String(icon.symbolicSource).endsWith(
+                            "/icons/" + icon.name + ".svg"), "missing Bluetooth icon for " + device)
+            }
+            _assert(Ui.DeviceIcons.bluetooth("Earbuds", "audio-headset") === "earbuds"
+                    && Ui.DeviceIcons.bluetooth("WH-1000XM5", "") === "headphones",
+                    "audio device classification lost in Bluetooth")
             var firstWifi = _create(wifiIconComponent, objects)
             var secondWifi = _create(wifiIconComponent, objects)
             var wifiUrl = String(firstWifi.symbolicSource)
@@ -424,6 +469,8 @@ ShellRoot {
                                                                                 + firstWifi._fill
                                                                                 + '"')) !== -1,
                     "icon cache did not tint the catalog glyph with the role color")
+            _assert(decodeURIComponent(tinted).includes('stroke="' + firstWifi._fill + '"'),
+                    "Duet stroke did not take the requested role")
             _assert(Ui.IconCache.store.markupByUrl[wifiUrl] !== undefined && Object.keys(
                         Ui.IconCache.store.markupByUrl).filter(function (url) {
                             return url.endsWith("/icons/wifi.svg")

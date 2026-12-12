@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import QtTest
 import Quickshell
 import Quickshell.Io
@@ -182,6 +183,114 @@ ShellRoot {
         return result
     }
 
+    function findAll(item, predicate, result) {
+        var found = result || []
+        if (predicate(item))
+            found.push(item)
+        for (var index = 0; index < item.children.length; index++)
+            findAll(item.children[index], predicate, found)
+        return found
+    }
+
+    function insideRow(item) {
+        for (var node = item; node && node !== menu; node = node.parent)
+            if (node.objectName === "launcher-row")
+                return true
+        return false
+    }
+
+    function visibleTicks() {
+        return findAll(menu, function (item) {
+            var name = item.name === undefined ? "" : String(item.name)
+            return item.visible && (name === "check" || name === "success")
+        }).length
+    }
+
+    function pointerTargetsOutsideRows() {
+        return findAll(menu, function (item) {
+            return item.containsMouse !== undefined && !root.insideRow(item)
+        }).length
+    }
+
+    function rowParts(index) {
+        var list = resultList()
+        list.forceLayout()
+        var item = list.itemAtIndex(index)
+        if (!item)
+            return null
+        var label = menu.findNamed(item, "launcher-row-label")
+        var detail = menu.findNamed(item, "launcher-row-detail")
+        return {
+            highlighted: menu.findNamed(item, "launcher-row-highlight").visible,
+            still: JSON.stringify([label.x, label.width, label.text, String(label.color),
+                                   detail.visible, detail.text, detail.x, detail.width, String(
+                                       detail.color)])
+        }
+    }
+
+    function highlightedRows() {
+        var list = resultList()
+        list.forceLayout()
+        var count = 0
+        for (var index = 0; index < service.rows.length; index++) {
+            var item = list.itemAtIndex(index)
+            if (item && menu.findNamed(item, "launcher-row-highlight").visible)
+                count++
+        }
+        return count
+    }
+
+    function rowDetail(index) {
+        var list = resultList()
+        list.forceLayout()
+        var item = list.itemAtIndex(index)
+        var detail = item ? menu.findNamed(item, "launcher-row-detail") : null
+        return detail && detail.visible ? detail.text : ""
+    }
+
+    function previewBesideList() {
+        var list = resultList()
+        var preview = menu.findNamed(menu, "launcher-preview")
+        var origin = preview.mapToItem(menu, 0, 0)
+        var listEnd = list.mapToItem(menu, list.width, 0)
+        return preview.visible && origin.x > listEnd.x && origin.y === listEnd.y && preview.height
+                === list.height && origin.x + preview.width <= menu.width && preview.width
+                > list.width && list.width >= menu.width * 0.38
+    }
+
+    function rowGlyph(index) {
+        var list = resultList()
+        list.forceLayout()
+        var item = list.itemAtIndex(index)
+        return item ? menu.findNamed(item, "launcher-row-shell-icon") : null
+    }
+
+    function brandShown(glyph) {
+        return !!glyph && glyph.visible && glyph.children[0].status === Image.Ready &&
+                !glyph.children[1].visible
+    }
+
+    function previewState() {
+        var preview = menu.findNamed(menu, "launcher-preview")
+        return JSON.stringify([preview.width, preview.height, menu.implicitHeight, resultList(
+                                   ).width, resultList().height])
+    }
+
+    function imagePreview() {
+        return menu.findNamed(menu, "launcher-image-preview")
+    }
+
+    function imageCentered(image) {
+        return image.fillMode === Image.Pad && image.horizontalAlignment === Image.AlignHCenter
+                && image.verticalAlignment === Image.AlignVCenter && image.paintedWidth
+                <= image.width + 0.5 && image.paintedHeight <= image.height + 0.5
+    }
+
+    function scrollPolicy() {
+        var bar = menu.findNamed(menu, "launcher-scrollbar")
+        return bar ? bar.policy : -1
+    }
+
     function noteItems() {
         var items = []
         for (var index = 0; index < 100; index++)
@@ -276,39 +385,43 @@ ShellRoot {
         property string error: ""
     }
 
+    function sampleClips() {
+        return [
+                    {
+                        id: "c1",
+                        kind: "text",
+                        mime: "text/plain",
+                        bytes: 11,
+                        preview: "hello world",
+                        created: 3000,
+                        lastUsed: 3000,
+                        path: ""
+                    },
+                    {
+                        id: "c2",
+                        kind: "text",
+                        mime: "text/plain",
+                        bytes: 9,
+                        preview: "second clip\nline two",
+                        created: 2000,
+                        lastUsed: 2000,
+                        path: ""
+                    },
+                    {
+                        id: "c3",
+                        kind: "image",
+                        mime: "image/png",
+                        bytes: 120,
+                        preview: "",
+                        created: 1000,
+                        lastUsed: 1000,
+                        path: Quickshell.env("LAUNCHER_FIXTURE_IMAGE")
+                    }
+                ]
+    }
+
     property QtObject fakeClipboard: QtObject {
-        property var items: [
-            {
-                id: "c1",
-                kind: "text",
-                mime: "text/plain",
-                bytes: 11,
-                preview: "hello world",
-                created: 3000,
-                lastUsed: 3000,
-                path: ""
-            },
-            {
-                id: "c2",
-                kind: "text",
-                mime: "text/plain",
-                bytes: 9,
-                preview: "second clip\nline two",
-                created: 2000,
-                lastUsed: 2000,
-                path: ""
-            },
-            {
-                id: "c3",
-                kind: "image",
-                mime: "image/png",
-                bytes: 120,
-                preview: "",
-                created: 1000,
-                lastUsed: 1000,
-                path: Quickshell.env("LAUNCHER_FIXTURE_IMAGE")
-            }
-        ]
+        property var items: root.sampleClips()
         property int revision: 1
         property string status: "ok"
         property string error: ""
@@ -388,8 +501,16 @@ ShellRoot {
         }
     }
 
+    FileView {
+        id: themeFile
+        path: Quickshell.env("LAUNCHER_FIXTURE_THEME")
+        blockLoading: true
+        printErrors: true
+    }
+
     property QtObject fakeContext: QtObject {
-        readonly property var theme: FixtureTheme.create()
+        readonly property var theme: themeFile.path !== "" ? JSON.parse(themeFile.text()) : FixtureTheme.create(
+                                                                 )
         readonly property QtObject compositor: root.fakeCompositor
         readonly property QtObject services: root.fakeServices
         readonly property QtObject profiles: root.fakeProfiles
@@ -1563,6 +1684,347 @@ ShellRoot {
             },
             until: function () {
                 return true
+            }
+        },
+        {
+            name: "launcher rows highlight the selection without ticks or moving metadata",
+            act: function () {
+                root.fakeClipboard.items = root.sampleClips()
+                root.fakeClipboard.status = "ok"
+                root.fakeClipboard.error = ""
+                root.fakeClipboard.revision++
+                root.openMenu('{"mode":"clipboard"}')
+                root.expect(service.rows.length === 3, "three clipboard rows: " + root.rowTexts())
+                var before = [root.rowParts(0), root.rowParts(1)]
+                root.expect(before[0].highlighted && !before[1].highlighted && root.highlightedRows(
+                                ) === 1, "only the selected row is highlighted")
+                root.key(Qt.Key_Down)
+                var after = [root.rowParts(0), root.rowParts(1)]
+                root.expect(!after[0].highlighted && after[1].highlighted && root.highlightedRows()
+                            === 1, "the highlight follows the selection")
+                for (var index = 0; index < 2; index++)
+                    root.expect(before[index].still === after[index].still, "row " + index + " keeps its text and metadata in place: "
+                                + before[index].still + " -> " + after[index].still)
+                root.expect(root.visibleTicks() === 0, "the clipboard picker shows no ticks")
+                root.expect(root.rowDetail(0) === "text/plain · 11 B",
+                            "clipboard metadata trails the row: " + root.rowDetail(0))
+                root.expect(menu.findNamed(menu, "launcher-text-preview").text
+                            === "second clip\nline two", "the text preview shows the whole clip")
+                root.expect(root.pointerTargetsOutsideRows() === 0,
+                            "rows are the only pointer targets: " + root.pointerTargetsOutsideRows(
+                                ))
+                root.screenshot("clipboard-text")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "clipboard-text"
+            }
+        },
+        {
+            name: "the clipboard preview shares the list height on its right",
+            until: function () {
+                return root.previewBesideList()
+            }
+        },
+        {
+            name: "images-only shows its filter in the search plate",
+            act: function () {
+                root.expect(!menu.findNamed(menu, "launcher-filter").visible,
+                            "the filter tag is hidden for every entry")
+                root.key(Qt.Key_I, Qt.ControlModifier)
+                root.expect(menu.imagesOnly && menu.findNamed(menu, "launcher-filter").visible,
+                            "images-only shows the filter tag")
+                root.expect(menu.findNamed(menu, "launcher-image-preview").visible,
+                            "the image row has a preview")
+                root.screenshot("clipboard-images")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "clipboard-images"
+            }
+        },
+        {
+            name: "an empty clipboard drops the preview; long histories show a scroll indicator",
+            act: function () {
+                root.type("zzzz")
+                root.expect(service.rows.length === 0 && !menu.findNamed(menu,
+                                                                         "launcher-preview").visible,
+                            "no rows means no preview")
+                root.expect(menu.findNamed(menu, "launcher-empty").text === "No matches",
+                            "a failed search names itself: " + menu.findNamed(menu,
+                                                                              "launcher-empty").text)
+                root.key(Qt.Key_I, Qt.ControlModifier)
+                root.type("")
+                root.expect(!menu.findNamed(menu, "launcher-filter").visible,
+                            "the filter tag goes with the filter")
+                root.savedItems = root.fakeClipboard.items
+                root.fakeClipboard.items = root.noteItems()
+                root.fakeClipboard.revision++
+            },
+            until: function () {
+                return service.rows.length === 100 && root.scrollPolicy()
+                        === Controls.ScrollBar.AlwaysOn
+
+            }
+        },
+        {
+            name: "a short clipboard history hides the scroll indicator",
+            act: function () {
+                root.fakeClipboard.items = root.savedItems
+                root.fakeClipboard.revision++
+            },
+            until: function () {
+                return service.rows.length === 3 && root.scrollPolicy()
+                        === Controls.ScrollBar.AlwaysOff
+
+            }
+        },
+        {
+            name: "a wide clipboard image loads into the preview",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                var clips = root.sampleClips()
+                clips[0].preview = "first note\n".repeat(60)
+                clips[1].preview = "second note\n".repeat(60)
+                root.fakeClipboard.items = [
+                            {
+                                id: "c4",
+                                kind: "image",
+                                mime: "image/png",
+                                bytes: 4096,
+                                preview: "",
+                                created: 4000,
+                                lastUsed: 4000,
+                                path: Quickshell.env("LAUNCHER_FIXTURE_WIDE_IMAGE")
+                            }
+                        ].concat(clips)
+                root.fakeClipboard.revision++
+                root.openMenu('{"mode":"clipboard"}')
+            },
+            until: function () {
+                return service.rows.length === 4 && service.selectedIndex === 0 && root.imagePreview(
+                            ).status === Image.Ready
+            }
+        },
+        {
+            name: "the preview gives images widescreen room and centres them",
+            act: function () {
+                var image = root.imagePreview()
+                root.expect(menu.availableHeight === 760 - 20 - menu.unit,
+                            "the fixture window leaves room below the menu: "
+                            + menu.availableHeight)
+                root.expect(root.previewBesideList() && image.width >= menu.width / 2,
+                            "the preview gets at least half of the clipboard picker")
+                root.expect(Math.abs(image.paintedWidth / image.paintedHeight - 16 / 9) < 0.02,
+                            "the wide clip keeps its aspect ratio")
+                root.expect(root.imageCentered(image) && image.paintedWidth >= image.width - 2,
+                            "a wide image fills the box width and centres: " + image.paintedWidth
+                            + "x" + image.paintedHeight + " in " + image.width + "x" + image.height)
+                root.expect(resultList().height === menu.rowHeight * 8, "the list keeps its rows")
+                root.delegatesBefore = root.previewState()
+                root.screenshot("clipboard-image-wide")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "clipboard-image-wide"
+            }
+        },
+        {
+            name: "moving between text and image rows keeps the picker still",
+            act: function () {
+                root.key(Qt.Key_Down)
+                root.expect(menu.previewData.kind === "text" && root.previewState() === root.delegatesBefore,
+                            "a text row keeps the preview height: " + root.previewState() + " vs "
+                            + root.delegatesBefore)
+                root.expect(menu.findNamed(menu, "launcher-text-preview").visible,
+                            "text rows still preview their text")
+                var scroll = menu.findNamed(menu, "launcher-text-scroll")
+                root.expect(scroll.contentHeight > scroll.height, "long text can scroll")
+                scroll.contentY = menu.rowHeight * 2
+                root.key(Qt.Key_Down)
+                root.expect(scroll.contentY === 0, "a new text preview starts at the top")
+                root.key(Qt.Key_Down)
+                root.expect(menu.previewData.kind === "image" && root.previewState() === root.delegatesBefore,
+                            "a small image keeps the preview height: " + root.previewState())
+            },
+            until: function () {
+                return root.imagePreview().status === Image.Ready
+            }
+        },
+        {
+            name: "a small image shows at its own size in the centre",
+            act: function () {
+                var image = root.imagePreview()
+                root.expect(root.imageCentered(image) && image.paintedWidth === 32
+                            && image.paintedHeight === 24, "a 32x24 clip is not stretched: "
+                            + image.paintedWidth + "x" + image.paintedHeight)
+                root.key(Qt.Key_Up)
+                root.key(Qt.Key_Up)
+                root.key(Qt.Key_Up)
+                root.expect(service.selectedIndex === 0 && root.previewState()
+                            === root.delegatesBefore, "returning to the wide image keeps the frame")
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                menu.y = window.height - 720 + Math.round(720 * 0.22)
+                root.openMenu('{"mode":"clipboard"}')
+            },
+            until: function () {
+                return menu.availableHeight === 720 - Math.round(720 * 0.22) - menu.unit
+                        && root.imagePreview().status === Image.Ready
+            }
+        },
+        {
+            name: "the room a 720 px output leaves keeps the whole picker on screen",
+            act: function () {
+                root.expect(menu.implicitHeight <= menu.availableHeight,
+                            "the picker fits below its top: " + menu.implicitHeight + " <= "
+                            + menu.availableHeight)
+                root.expect(root.previewBesideList(), "the preview stays beside the list at 720 px")
+                root.expect(resultList().height === menu.rowHeight * 8,
+                            "the list keeps its rows at 720 px")
+                root.expect(root.imageCentered(root.imagePreview()), "the image still centres")
+                root.screenshot("clipboard-image-720")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "clipboard-image-720"
+            }
+        },
+        {
+            name: "a short, narrow host fits both panes and the hints",
+            act: function () {
+                menu.width = 680
+                menu.y = window.height - 375
+            },
+            until: function () {
+                return menu.implicitHeight <= menu.availableHeight && root.previewBesideList()
+                        && root.imagePreview().status === Image.Ready
+            }
+        },
+        {
+            name: "the clipboard shrinks to its host",
+            act: function () {
+                var rows = resultList().height / menu.rowHeight
+                root.expect(rows > 5 && rows < 8 && Number.isInteger(rows),
+                            "a short picker keeps whole rows: " + rows)
+                root.expect(root.imageCentered(root.imagePreview()),
+                            "the clip fits a narrow preview")
+                menu.width = Qt.binding(function () {
+                    return menu.implicitWidth
+                })
+            }
+        },
+        {
+            name: "clipboard preview restore",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                menu.y = 20
+                root.fakeClipboard.items = root.sampleClips()
+                root.fakeClipboard.revision++
+            },
+            until: function () {
+                return menu.availableHeight === 760 - 20 - menu.unit
+            }
+        },
+        {
+            name: "profiles mark the current profile with text, not a tick",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.openMenu('{"mode":"profiles"}')
+                root.expect(root.rowDetail(0) === "Current · Everything" && root.rowDetail(1) === "Fewer widgets",
+                            "profile rows carry their descriptions: " + root.rowDetail(0) + " / "
+                            + root.rowDetail(1))
+                root.expect(root.visibleTicks() === 0, "the profile picker shows no ticks")
+                root.screenshot("profiles")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "profiles"
+            }
+        },
+        {
+            name: "the Moberg profile row shows the bar's logo; other rows and the field keep layers",
+            act: function () {
+                root.expect(!root.brandShown(root.rowGlyph(0)) && root.rowGlyph(0).name === "layers",
+                            "Default keeps the layers glyph")
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.savedItems = root.fakeProfiles.available
+                root.fakeProfiles.available = [
+                            {
+                                id: "moberg",
+                                name: "Moberg",
+                                description: ""
+                            },
+                            {
+                                id: "default",
+                                name: "Default",
+                                description: "Base plugins"
+                            }
+                        ]
+                root.fakeProfiles.active = "moberg"
+                root.fakeProfiles.revision++
+                root.openMenu('{"mode":"profiles"}')
+                root.expect(root.rowTexts().join("|") === "profiles:Moberg|profiles:Default",
+                            "Moberg is current and first: " + root.rowTexts())
+                var moberg = root.rowGlyph(0)
+                root.expect(root.brandShown(moberg) && String(moberg.source).endsWith(
+                                "/brands/moberg.svg"), "the Moberg row draws the bundled logo: " + (
+                                moberg ? moberg.source : ""))
+                root.expect(moberg.width === root.rowGlyph(1).width,
+                            "the logo takes the glyph's size")
+                root.expect(!root.brandShown(root.rowGlyph(1)) && root.rowGlyph(1).ready
+                            && root.rowGlyph(1).name === "layers", "Default keeps the layers glyph")
+                root.expect(menu.fieldItem().iconName === "layers",
+                            "the search field keeps the layers glyph")
+                root.type("def")
+                root.expect(root.rowTexts().join("|") === "profiles:Default" && !root.brandShown(
+                                root.rowGlyph(0)), "a reused delegate drops the logo")
+                root.type("mob")
+                root.expect(root.rowTexts().join("|") === "profiles:Moberg" && root.brandShown(
+                                root.rowGlyph(0)), "searching keeps the logo")
+                root.type("")
+                root.screenshot("profiles-moberg")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "profiles-moberg"
+            }
+        },
+        {
+            name: "profiles restore",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.fakeProfiles.available = root.savedItems
+                root.fakeProfiles.active = "default"
+                root.fakeProfiles.revision++
+            },
+            until: function () {
+                return true
+            }
+        },
+        {
+            name: "the current window is labeled in its metadata",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.openMenu('{"mode":"windows"}')
+                var current = root.rowIndex(function (row) {
+                    return row.current === true
+                })
+                root.expect(current >= 0 && root.rowDetail(current).indexOf("Current · ") === 0, "the current window says so: "
+                            + root.rowDetail(current))
+                root.expect(root.visibleTicks() === 0, "the window picker shows no ticks")
+                root.screenshot("windows")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "windows"
+            }
+        },
+        {
+            name: "an empty power search shows the empty state",
+            act: function () {
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+                root.openMenu('{"mode":"power"}')
+                root.type("zzzz")
+                root.expect(service.rows.length === 0 && menu.findNamed(menu,
+                                                                        "launcher-empty").text
+                            === "No matches", "power with no match shows the empty state")
+                root.screenshot("empty")
+            },
+            until: function () {
+                return root.screenshotDir === "" || root.shot === "empty"
             }
         },
         {

@@ -9,21 +9,28 @@ Item {
     id: root
 
     property bool busy: false
+    property bool activateWhenBusy: false
     property bool interactive: true
     property string accessibleName: ""
     property string accessibleFallback: ""
     property bool keyboardFocused: false
+    property bool pointerFocus: false
 
-    readonly property bool canActivate: interactive && enabled && !busy
+    readonly property bool canActivate: interactive && enabled && (!busy || activateWhenBusy)
     readonly property bool hovered: pointer.containsMouse
     readonly property bool pressed: pointer.pressed
-    readonly property bool focusVisible: activeFocus || keyboardFocused
+    readonly property bool focusVisible: keyboardFocused || (activeFocus && !pointerFocus)
     readonly property string effectiveAccessibleName: accessibleName !== "" ? accessibleName :
                                                                               accessibleFallback
 
     signal activated
 
-    activeFocusOnTab: canActivate
+    activeFocusOnTab: activeFocus || canActivate
+
+    onActiveFocusChanged: {
+        if (!activeFocus)
+            pointerFocus = false
+    }
 
     Keys.onPressed: function (event) {
         if (root.handleKey(event.key, event.modifiers, event.isAutoRepeat))
@@ -38,8 +45,13 @@ Item {
         hoverEnabled: true
         cursorShape: root.canActivate ? Qt.PointingHandCursor : Qt.ArrowCursor
 
-        onPressed: root.forceActiveFocus(Qt.MouseFocusReason)
+        onPressed: root.focusFromPointer()
         onClicked: root.trigger()
+    }
+
+    function focusFromPointer() {
+        pointerFocus = true
+        forceActiveFocus(Qt.MouseFocusReason)
     }
 
     function trigger() {
@@ -50,6 +62,7 @@ Item {
     }
 
     function handleKey(key, modifiers, autoRepeat) {
+        pointerFocus = false
         if (!canActivate || autoRepeat)
             return false
         if (key !== Qt.Key_Return && key !== Qt.Key_Enter && key !== Qt.Key_Space)

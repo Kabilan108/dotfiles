@@ -97,18 +97,57 @@ Scope {
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+            Loader {
+                anchors.fill: parent
+                z: 2
+                active: root.panelAnchors?.tracing === true
+                sourceComponent: Item {
+                    id: observer
+                    PointHandler {
+                        acceptedButtons: Qt.LeftButton
+                        grabPermissions: PointerHandler.TakeOverForbidden
+                        property int pressSerial: 0
+                        onActiveChanged: {
+                            if (!root.panelAnchors?.tracing)
+                                return
+                            if (active) {
+                                var pos = point.position
+                                pressSerial = root.panelAnchors.observePress(observer,
+                                                                             dismissArea.targetAt(
+                                                                                 pos.x, pos.y),
+                                                                             pos.y < 3 || pos.y
+                                                                             >= observer.height - 3)
+                            } else {
+                                root.panelAnchors.observeRelease(pressSerial)
+                            }
+                        }
+                    }
+                }
+            }
+
             Ui.ShellSurface {
                 anchors.fill: parent
                 theme: root.context.theme
                 kind: "bar"
                 radius: 0
                 bordered: false
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: root.context.theme.component.bar.background
+                    }
+                    GradientStop {
+                        position: 1
+                        color: root.context.theme.semantic.background.canvas
+                    }
+                }
 
                 MouseArea {
+                    id: dismissArea
                     objectName: "stillsuit-bar-dismiss"
                     anchors.fill: parent
                     acceptedButtons: Qt.AllButtons
-                    function handlePress(x, y) {
+                    function targetAt(x, y) {
                         var slots = [leftSlot, centerSlot, rightSlot]
                         for (var i = 0; i < slots.length; i++) {
                             var children = slots[i].children
@@ -119,10 +158,14 @@ Scope {
                                 var point = mapToItem(child, x, y)
                                 if (point.x >= 0 && point.y >= 0 && point.x < child.width && point.y
                                         < child.height)
-                                    return
+                                    return child.pluginId
                             }
                         }
-                        root.context.actions.surfaceDismissPanels()
+                        return ""
+                    }
+                    function handlePress(x, y) {
+                        if (!targetAt(x, y))
+                            root.context.actions.surfaceDismissPanels()
                     }
                     onPressed: mouse => handlePress(mouse.x, mouse.y)
                     Component.onCompleted: {
@@ -140,7 +183,7 @@ Scope {
                     RowLayout {
                         id: leftSlot
                         objectName: "stillsuit-bar-left"
-                        spacing: root.context.theme.metrics.spaceUnit
+                        spacing: 0
                         Layout.alignment: Qt.AlignVCenter
                         Repeater {
                             model: ScriptModel {
@@ -164,7 +207,7 @@ Scope {
                     RowLayout {
                         id: rightSlot
                         objectName: "stillsuit-bar-right"
-                        spacing: root.context.theme.metrics.spaceUnit
+                        spacing: 0
                         Layout.alignment: Qt.AlignVCenter
                         Repeater {
                             model: ScriptModel {
@@ -186,7 +229,9 @@ Scope {
                     id: centerSlot
                     objectName: "stillsuit-bar-center"
                     anchors.centerIn: parent
-                    spacing: root.context.theme.metrics.spaceUnit
+                    visible: width + 2 * (Math.max(leftSlot.width, rightSlot.width)
+                                          + root.context.theme.metrics.barInnerGap) <= parent.width
+                    spacing: 0
                     z: 1
 
                     Repeater {
@@ -198,6 +243,8 @@ Scope {
                             required property var modelData
                             registration: modelData
                             outputId: barWindow.outputId
+                            panelAnchors: root.panelAnchors
+                            anchorOffset: root.outerGap
                         }
                     }
                 }
@@ -217,6 +264,7 @@ Scope {
                         right: parent.right
                         bottom: parent.bottom
                     }
+                    z: -1
                     height: 1
                     color: root.context.theme.component.bar.border
                 }

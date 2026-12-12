@@ -29,7 +29,7 @@ mkdir -p "$HOME" "$XDG_CONFIG_HOME/quickshell" "$XDG_DATA_HOME" \
     "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
-if rg -n '#[0-9a-fA-F]{6}|\.palette\.' "$source_root/ui"; then
+if rg -n -g '!**/ui/brands/moberg.svg' '#[0-9a-fA-F]{6}|\.palette\.' "$source_root/ui"; then
     printf 'UI source contains a raw palette token or private color\n' >&2
     exit 1
 fi
@@ -46,7 +46,7 @@ fi
 
 rg -F 'Keys.onPressed' "$source_root/ui/ShellAction.qml" >/dev/null
 rg -F 'Keys.onPressed' "$source_root/ui/ShellSlider.qml" >/dev/null
-rg -F 'interactive && enabled && !busy' "$source_root/ui/ShellAction.qml" >/dev/null
+rg -F 'interactive && enabled && (!busy || activateWhenBusy)' "$source_root/ui/ShellAction.qml" >/dev/null
 
 config_id=stillsuit-ui-contract-fixture
 config_dir="$XDG_CONFIG_HOME/quickshell/$config_id"
