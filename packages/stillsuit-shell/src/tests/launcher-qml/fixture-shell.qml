@@ -248,11 +248,14 @@ ShellRoot {
         return detail && detail.visible ? detail.text : ""
     }
 
-    function previewBelowList() {
+    function previewBesideList() {
         var list = resultList()
         var preview = menu.findNamed(menu, "launcher-preview")
-        return preview.visible && preview.mapToItem(menu, 0, 0).y >= list.mapToItem(menu, 0,
-                                                                                    list.height).y
+        var origin = preview.mapToItem(menu, 0, 0)
+        var listEnd = list.mapToItem(menu, list.width, 0)
+        return preview.visible && origin.x > listEnd.x && origin.y === listEnd.y && preview.height
+                === list.height && origin.x + preview.width <= menu.width && preview.width
+                > list.width && list.width >= menu.width * 0.38
     }
 
     function rowGlyph(index) {
@@ -269,7 +272,8 @@ ShellRoot {
 
     function previewState() {
         var preview = menu.findNamed(menu, "launcher-preview")
-        return JSON.stringify([preview.height, menu.implicitHeight, resultList().height])
+        return JSON.stringify([preview.width, preview.height, menu.implicitHeight, resultList(
+                                   ).width, resultList().height])
     }
 
     function imagePreview() {
@@ -1716,9 +1720,9 @@ ShellRoot {
             }
         },
         {
-            name: "the clipboard preview sits below the list",
+            name: "the clipboard preview shares the list height on its right",
             until: function () {
-                return root.previewBelowList()
+                return root.previewBesideList()
             }
         },
         {
@@ -1730,7 +1734,7 @@ ShellRoot {
                 root.expect(menu.imagesOnly && menu.findNamed(menu, "launcher-filter").visible,
                             "images-only shows the filter tag")
                 root.expect(menu.findNamed(menu, "launcher-image-preview").visible,
-                            "the image row previews below the list")
+                            "the image row has a preview")
                 root.screenshot("clipboard-images")
             },
             until: function () {
@@ -1777,6 +1781,9 @@ ShellRoot {
             name: "a wide clipboard image loads into the preview",
             act: function () {
                 root.fakeActions.surfaceClose("stillsuit.launcher")
+                var clips = root.sampleClips()
+                clips[0].preview = "first note\n".repeat(60)
+                clips[1].preview = "second note\n".repeat(60)
                 root.fakeClipboard.items = [
                             {
                                 id: "c4",
@@ -1788,7 +1795,7 @@ ShellRoot {
                                 lastUsed: 4000,
                                 path: Quickshell.env("LAUNCHER_FIXTURE_WIDE_IMAGE")
                             }
-                        ].concat(root.sampleClips())
+                        ].concat(clips)
                 root.fakeClipboard.revision++
                 root.openMenu('{"mode":"clipboard"}')
             },
@@ -1804,17 +1811,14 @@ ShellRoot {
                 root.expect(menu.availableHeight === 760 - 20 - menu.unit,
                             "the fixture window leaves room below the menu: "
                             + menu.availableHeight)
-                root.expect(menu.previewHeight === menu.widescreenPreviewHeight
-                            && menu.previewHeight >= menu.minimumPreviewHeight * 2,
-                            "a tall output gives the preview widescreen room: "
-                            + menu.previewHeight)
-                root.expect(Math.abs(image.width / (image.height) - 16 / 9) < 0.05, "the image box is 16:9: "
-                            + image.width + "x" + image.height)
+                root.expect(root.previewBesideList() && image.width >= menu.width / 2,
+                            "the preview gets at least half of the clipboard picker")
+                root.expect(Math.abs(image.paintedWidth / image.paintedHeight - 16 / 9) < 0.02,
+                            "the wide clip keeps its aspect ratio")
                 root.expect(root.imageCentered(image) && image.paintedWidth >= image.width - 2,
                             "a wide image fills the box width and centres: " + image.paintedWidth
                             + "x" + image.paintedHeight + " in " + image.width + "x" + image.height)
-                root.expect(resultList().height === menu.rowHeight * menu.clipboardVisibleRows,
-                            "the list keeps its rows")
+                root.expect(resultList().height === menu.rowHeight * 8, "the list keeps its rows")
                 root.delegatesBefore = root.previewState()
                 root.screenshot("clipboard-image-wide")
             },
@@ -1831,7 +1835,11 @@ ShellRoot {
                             + root.delegatesBefore)
                 root.expect(menu.findNamed(menu, "launcher-text-preview").visible,
                             "text rows still preview their text")
+                var scroll = menu.findNamed(menu, "launcher-text-scroll")
+                root.expect(scroll.contentHeight > scroll.height, "long text can scroll")
+                scroll.contentY = menu.rowHeight * 2
                 root.key(Qt.Key_Down)
+                root.expect(scroll.contentY === 0, "a new text preview starts at the top")
                 root.key(Qt.Key_Down)
                 root.expect(menu.previewData.kind === "image" && root.previewState() === root.delegatesBefore,
                             "a small image keeps the preview height: " + root.previewState())
@@ -1867,16 +1875,38 @@ ShellRoot {
                 root.expect(menu.implicitHeight <= menu.availableHeight,
                             "the picker fits below its top: " + menu.implicitHeight + " <= "
                             + menu.availableHeight)
-                root.expect(menu.previewHeight > menu.minimumPreviewHeight * 1.5
-                            && menu.previewHeight < menu.widescreenPreviewHeight,
-                            "the preview takes the room that is left: " + menu.previewHeight)
-                root.expect(resultList().height === menu.rowHeight * menu.clipboardVisibleRows,
+                root.expect(root.previewBesideList(), "the preview stays beside the list at 720 px")
+                root.expect(resultList().height === menu.rowHeight * 8,
                             "the list keeps its rows at 720 px")
                 root.expect(root.imageCentered(root.imagePreview()), "the image still centres")
                 root.screenshot("clipboard-image-720")
             },
             until: function () {
                 return root.screenshotDir === "" || root.shot === "clipboard-image-720"
+            }
+        },
+        {
+            name: "a short, narrow host fits both panes and the hints",
+            act: function () {
+                menu.width = 680
+                menu.y = window.height - 375
+            },
+            until: function () {
+                return menu.implicitHeight <= menu.availableHeight && root.previewBesideList()
+                        && root.imagePreview().status === Image.Ready
+            }
+        },
+        {
+            name: "the clipboard shrinks to its host",
+            act: function () {
+                var rows = resultList().height / menu.rowHeight
+                root.expect(rows > 5 && rows < 8 && Number.isInteger(rows),
+                            "a short picker keeps whole rows: " + rows)
+                root.expect(root.imageCentered(root.imagePreview()),
+                            "the clip fits a narrow preview")
+                menu.width = Qt.binding(function () {
+                    return menu.implicitWidth
+                })
             }
         },
         {

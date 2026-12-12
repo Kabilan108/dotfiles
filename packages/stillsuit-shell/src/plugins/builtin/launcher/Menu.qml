@@ -26,27 +26,21 @@ FocusScope {
     readonly property real plateGap: unit * 2 + 2
     readonly property real ruleHeight: 1 + unit * 2
     readonly property real maxVisibleRows: 8.5
-    readonly property real clipboardVisibleRows: 5.5
     readonly property real availableHeight: Window.height - (parent ? parent.y : 0) - y - unit
     readonly property real previewInset: unit * 2
-    readonly property real minimumPreviewHeight: rowHeight * 3.5
-    readonly property real widescreenPreviewHeight: Math.round((clipboardWidth - plateInset * 2
-                                                                - rowInset * 2) * 9 / 16)
-                                                    + previewInset * 2
     readonly property real clipboardChromeHeight: searchHeight + plateGap + plateInset * 2 + (
                                                       bannerText !== "" ? rowHeight + unit : 0)
-                                                  + rowHeight * clipboardVisibleRows + ruleHeight
-                                                  * 2 + hintHeight
-    readonly property real previewHeight: Math.floor(Math.max(minimumPreviewHeight, Math.min(
-                                                                  widescreenPreviewHeight,
-                                                                  availableHeight
-                                                                  - clipboardChromeHeight)))
+                                                  + ruleHeight + hintHeight
+    readonly property int clipboardVisibleRows: {
+        const room = availableHeight - clipboardChromeHeight
+        return Math.max(2, Math.floor(Math.min(maxVisibleRows, room / rowHeight)))
+    }
     readonly property bool clipboardView: service.clipboardActive
     readonly property bool compactView: viewName === "power" || viewName === "profiles"
     readonly property real standardWidth: unit * 140
     readonly property real connectionsWidth: unit * 120
     readonly property real compactWidth: unit * 64
-    readonly property real clipboardWidth: unit * 160
+    readonly property real clipboardWidth: unit * 232
     readonly property bool clipboardProblem: clipboardView && (service.clipboardStatus === "error"
                                                                || (service.clipboardStatus
                                                                    === "degraded"
@@ -389,7 +383,8 @@ FocusScope {
                         id: list
                         objectName: "launcher-results"
                         anchors.left: parent.left
-                        anchors.right: parent.right
+                        anchors.right: root.previewShown ? splitRule.left : parent.right
+                        anchors.rightMargin: root.previewShown ? root.previewInset : 0
                         anchors.top: parent.top
                         height: root.listHeight
                         clip: true
@@ -453,72 +448,83 @@ FocusScope {
                             }
                         }
                     }
-                }
 
-                Rule {
-                    visible: root.previewShown
-                }
+                    Rectangle {
+                        id: splitRule
+                        visible: root.previewShown
+                        x: Math.round(parent.width * 0.43)
+                        y: root.previewInset
+                        width: 1
+                        height: parent.height - root.previewInset * 2
+                        color: root.theme.semantic.outline.default
+                    }
 
-                Item {
-                    id: preview
-                    objectName: "launcher-preview"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.previewHeight
-                    visible: root.previewShown
-                    clip: true
+                    Item {
+                        id: preview
+                        objectName: "launcher-preview"
+                        anchors.left: splitRule.right
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: root.previewInset
+                        visible: root.previewShown
+                        clip: true
 
-                    Ui.ShellScrollArea {
-                        id: textPreview
-                        anchors.fill: parent
-                        anchors.leftMargin: root.rowInset
-                        anchors.rightMargin: root.unit
-                        anchors.topMargin: root.previewInset
-                        anchors.bottomMargin: root.previewInset
-                        theme: root.theme
-                        maximumHeight: height
-                        visible: !!root.previewData && root.previewData.kind === "text"
-                        contentHeight: previewText.implicitHeight
+                        Ui.ShellScrollArea {
+                            id: textPreview
+                            objectName: "launcher-text-scroll"
+                            anchors.fill: parent
+                            anchors.leftMargin: root.rowInset
+                            anchors.rightMargin: root.unit
+                            anchors.topMargin: root.previewInset
+                            anchors.bottomMargin: root.previewInset
+                            theme: root.theme
+                            maximumHeight: height
+                            visible: !!root.previewData && root.previewData.kind === "text"
+                            contentHeight: previewText.implicitHeight
+
+                            Ui.ShellText {
+                                id: previewText
+                                objectName: "launcher-text-preview"
+                                width: textPreview.width - root.unit * 3
+                                theme: root.theme
+                                role: "secondary"
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                                text: textPreview.visible ? String(root.previewData.text || "") : ""
+                                onTextChanged: textPreview.contentY = 0
+                            }
+                        }
+
+                        Image {
+                            id: imagePreview
+                            objectName: "launcher-image-preview"
+                            anchors.fill: parent
+                            anchors.leftMargin: root.rowInset
+                            anchors.rightMargin: root.rowInset
+                            anchors.topMargin: root.previewInset
+                            anchors.bottomMargin: root.previewInset
+                            visible: !!root.previewData && root.previewData.kind === "image"
+                            source: visible ? root.fileUrl(root.previewData.path) : ""
+                            asynchronous: true
+                            fillMode: Image.Pad
+                            horizontalAlignment: Image.AlignHCenter
+                            verticalAlignment: Image.AlignVCenter
+                            sourceSize.width: Math.ceil(width)
+                            sourceSize.height: Math.ceil(height)
+                        }
 
                         Ui.ShellText {
-                            id: previewText
-                            objectName: "launcher-text-preview"
-                            width: textPreview.width - root.unit * 3
+                            anchors.left: parent.left
+                            anchors.leftMargin: root.rowInset
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !root.previewData || (imagePreview.visible
+                                                           && imagePreview.status === Image.Error)
                             theme: root.theme
-                            role: "secondary"
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                            text: textPreview.visible ? String(root.previewData.text || "") : ""
+                            text: root.previewData ? "Image unavailable" : "Nothing selected"
+                            role: "muted"
+                            sizeRole: "caption"
                         }
-                    }
-
-                    Image {
-                        id: imagePreview
-                        objectName: "launcher-image-preview"
-                        anchors.fill: parent
-                        anchors.leftMargin: root.rowInset
-                        anchors.rightMargin: root.rowInset
-                        anchors.topMargin: root.previewInset
-                        anchors.bottomMargin: root.previewInset
-                        visible: !!root.previewData && root.previewData.kind === "image"
-                        source: visible ? root.fileUrl(root.previewData.path) : ""
-                        asynchronous: true
-                        fillMode: Image.Pad
-                        horizontalAlignment: Image.AlignHCenter
-                        verticalAlignment: Image.AlignVCenter
-                        sourceSize.width: Math.ceil(width)
-                        sourceSize.height: Math.ceil(height)
-                    }
-
-                    Ui.ShellText {
-                        anchors.left: parent.left
-                        anchors.leftMargin: root.rowInset
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !root.previewData || (imagePreview.visible && imagePreview.status
-                                                       === Image.Error)
-                        theme: root.theme
-                        text: root.previewData ? "Image unavailable" : "Nothing selected"
-                        role: "muted"
-                        sizeRole: "caption"
                     }
                 }
 
