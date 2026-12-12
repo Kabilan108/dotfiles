@@ -9,7 +9,6 @@ QtObject {
     property date now: systemClock.date
 
     property SystemClock systemClock: SystemClock {
-        id: systemClock
-        precision: SystemClock.Minutes
+        precision: SystemClock.Seconds
     }
 }

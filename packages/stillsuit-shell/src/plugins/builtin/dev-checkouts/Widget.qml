@@ -11,7 +11,7 @@ Ui.ShellAction {
     readonly property var theme: context.theme
     readonly property string panelId: "stillsuit.dev-checkouts"
     readonly property bool failing: service.lastError !== "" || !service.available
-    readonly property url brandSource: Qt.resolvedUrl("assets/moberg.svg")
+    readonly property url brandSource: Ui.IconCache.mobergLogo ?? ""
     readonly property string iconName: "branch"
     readonly property string label: service.loaded && !failing && service.runningCount > 0 ? String(
                                                                                                  service.runningCount) :
@@ -57,6 +57,7 @@ Ui.ShellAction {
             anchors.verticalCenter: parent.verticalCenter
             theme: root.theme
             source: root.brandSource
+            visible: String(root.brandSource) !== ""
             name: "circle"
             pixelSize: root.theme.metrics.iconSmall
             accessibleName: "Moberg"

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 
@@ -30,22 +31,33 @@ Item {
                 id: popup
                 visible: true
                 color: "transparent"
-                implicitWidth: Math.min(320, label.implicitWidth + 20)
-                implicitHeight: label.contentHeight + 16
+                implicitWidth: Math.min(320, Math.ceil(label.implicitWidth) + 20)
+                implicitHeight: label.contentHeight + 12
                 mask: Region {}
                 anchor.item: root.target
-                anchor.rect.y: root.target.height + 4
+                anchor.edges: Edges.Bottom
+                anchor.gravity: Edges.Bottom
+                anchor.adjustment: PopupAdjustment.SlideX
+                anchor.rect.width: root.target.width
+                anchor.rect.y: root.target.height + root.theme.metrics.spaceUnit
                 ShellSurface {
+                    radius: root.theme.metrics.radiusSmall
                     anchors.fill: parent
                     theme: root.theme
                     ShellText {
                         id: label
+                        objectName: "bar-tooltip-label"
                         anchors.fill: parent
-                        anchors.margins: 8
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         theme: root.theme
                         text: root.text
                         textFormat: Text.PlainText
                         sizeRole: "caption"
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
                         wrapMode: Text.Wrap
                     }
                 }

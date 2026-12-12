@@ -136,6 +136,7 @@ jq -e '
 jq -e '.intervalMs >= 60000' >/dev/null <<<"$(ipc reconciliation)"
 [[ $(ipc inject '{"ConfigLoaded":{"failed":false}}') == false ]]
 [[ $(ipc inject '{"KeyboardLayoutSwitched":{"idx":1}}') == false ]]
+[[ $(ipc inject '{"TouchpadToggled":{"on":true}}') == false ]]
 idle_outputs=$(argv_count 'msg -j outputs')
 sleep 3
 [[ $(argv_count 'msg -j outputs') -eq $idle_outputs ]]

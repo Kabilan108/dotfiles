@@ -9,7 +9,7 @@ Item {
     required property string outputId
 
     readonly property string dateText: Qt.formatDateTime(service.now, "ddd, MMM d")
-    readonly property string timeText: Qt.formatDateTime(service.now, "h:mm AP")
+    readonly property string timeText: Qt.formatDateTime(service.now, "h:mm:ss AP")
     readonly property string displayText: dateText + " " + timeText
     readonly property string accessibleName: "Clock on " + outputId + ": " + displayText
 

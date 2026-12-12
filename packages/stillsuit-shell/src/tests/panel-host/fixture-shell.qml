@@ -122,7 +122,7 @@ ShellRoot {
             id: tooltip
             theme: root.theme
             target: tooltipTarget
-            text: "Default accounts: Codex 42% remaining; Claude 76% remaining"
+            text: "windrunner · 79%"
         }
     }
     function named(item, name) {
@@ -171,6 +171,13 @@ ShellRoot {
                             "low battery keeps danger precedence")
                 root.verify(tooltip.popupWindow && tooltip.popupWindow.visible,
                             "tooltip renders in separate popup")
+                const anchor = tooltip.popupWindow.anchor
+                root.verify(anchor.rect.width === tooltipTarget.width && anchor.edges
+                            === Edges.Bottom && anchor.gravity === Edges.Bottom,
+                            "tooltip centers on the hovered key")
+                const tip = root.named(tooltip.popupWindow.contentItem, "bar-tooltip-label")
+                root.verify(tip && tip.width >= tip.implicitWidth && !tip.truncated && tip.lineCount
+                            === 1, "short tooltip keeps its entire label on one line")
                 tooltip.hovering = false
                 root.verify(!tooltip.showing, "hover exit dismisses tooltip")
                 testBar.visible = false

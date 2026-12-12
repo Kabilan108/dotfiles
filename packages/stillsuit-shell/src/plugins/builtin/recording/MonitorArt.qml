@@ -33,58 +33,50 @@ Item {
             }
         }
 
-        Shape {
-            visible: root.target === "region"
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
+        Item {
+            id: capture
+            anchors.centerIn: parent
+            width: parent.width - 22
+            height: parent.height - 16
 
-            ShapePath {
-                strokeColor: root.theme.semantic.content.primary
-                strokeWidth: 1
-                strokeStyle: ShapePath.DashLine
-                dashPattern: [3, 2]
-                fillColor: Recording.tint(root.theme.semantic.content.primary, 0.07)
-                startX: 14.5
-                startY: 6.5
-                PathLine {
-                    x: screenFrame.width - 7.5
-                    y: 6.5
-                }
-                PathLine {
-                    x: screenFrame.width - 7.5
-                    y: screenFrame.height - 10.5
-                }
-                PathLine {
-                    x: 14.5
-                    y: screenFrame.height - 10.5
-                }
-                PathLine {
-                    x: 14.5
-                    y: 6.5
+            Shape {
+                visible: root.target === "region"
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+
+                ShapePath {
+                    strokeColor: root.theme.semantic.content.primary
+                    strokeWidth: 1
+                    strokeStyle: ShapePath.DashLine
+                    dashPattern: [3, 2]
+                    fillColor: Recording.tint(root.theme.semantic.content.primary, 0.07)
+                    PathRectangle {
+                        x: 0.5
+                        y: 0.5
+                        width: capture.width - 1
+                        height: capture.height - 1
+                    }
                 }
             }
-        }
-
-        Rectangle {
-            visible: root.target === "window"
-            x: 14
-            y: 6
-            width: parent.width - 21
-            height: parent.height - 16
-            radius: 2
-            color: root.theme.semantic.surface.raised
-            border.width: 1
-            border.color: root.theme.semantic.content.muted
 
             Rectangle {
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    top: parent.top
-                }
-                height: 5
+                visible: root.target === "window"
+                anchors.fill: parent
                 radius: 2
-                color: root.theme.semantic.content.secondary
+                color: root.theme.semantic.surface.raised
+                border.width: 1
+                border.color: root.theme.semantic.content.muted
+
+                Rectangle {
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        top: parent.top
+                    }
+                    height: 5
+                    radius: 2
+                    color: root.theme.semantic.content.secondary
+                }
             }
         }
     }

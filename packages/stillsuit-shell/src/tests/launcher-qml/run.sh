@@ -116,6 +116,19 @@ with open(sys.argv[1], "wb") as out:
     out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 32, 24, 8, 6, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 PNG
+python3 - "$fixture_dir/wide.png" <<'PNG'
+import struct, sys, zlib
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+side, bar, ground, card = b"\x24\x26\x30\xff", b"\x31\x33\x40\xff", b"\x16\x17\x1e\xff", b"\x89\xb4\xfa\xff"
+header = side * 240 + bar * 1360
+plain = side * 240 + ground * 1360
+carded = side * 240 + ground * 80 + card * 1200 + ground * 80
+rows = b"".join(b"\x00" + (header if y < 64 else carded if 140 <= y < 780 else plain) for y in range(900))
+with open(sys.argv[1], "wb") as out:
+    out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1600, 900, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+PNG
 
 export HOME="$fixture_dir/home" XDG_RUNTIME_DIR="$fixture_dir/runtime" \
     XDG_CONFIG_HOME="$fixture_dir/config" XDG_DATA_HOME="$fixture_dir/data" \
@@ -130,9 +143,11 @@ export HOME="$fixture_dir/home" XDG_RUNTIME_DIR="$fixture_dir/runtime" \
     LAUNCHER_FIXTURE_QALC="$fixture_dir/bin/qalc" \
     LAUNCHER_FIXTURE_FD="$fixture_dir/bin/fd" \
     LAUNCHER_FIXTURE_IMAGE="$fixture_dir/clip.png" \
+    LAUNCHER_FIXTURE_WIDE_IMAGE="$fixture_dir/wide.png" \
+    LAUNCHER_FIXTURE_THEME="${LAUNCHER_QML_THEME:-}" \
     LAUNCHER_FIXTURE_APPLICATIONS="$fixture_dir/data/applications" \
     LAUNCHER_FIXTURE_SCREENSHOTS="$fixture_dir/shots"
-unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
+unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY NIRI_SOCKET SWAYSOCK
 
 quickshell --no-color -p "$fixture_dir/shell" >"$fixture_dir/test.log" 2>&1 &
 shell_pid=$!

@@ -23,9 +23,24 @@ FocusScope {
     readonly property real searchInset: unit * 4 + 2
     readonly property real searchHeight: rowHeight + unit * 2
     readonly property real hintHeight: unit * 7 + 1
+    readonly property real plateGap: unit * 2 + 2
+    readonly property real ruleHeight: 1 + unit * 2
     readonly property real maxVisibleRows: 8.5
     readonly property real clipboardVisibleRows: 5.5
-    readonly property real previewHeight: rowHeight * 3.5
+    readonly property real availableHeight: Window.height - (parent ? parent.y : 0) - y - unit
+    readonly property real previewInset: unit * 2
+    readonly property real minimumPreviewHeight: rowHeight * 3.5
+    readonly property real widescreenPreviewHeight: Math.round((clipboardWidth - plateInset * 2
+                                                                - rowInset * 2) * 9 / 16)
+                                                    + previewInset * 2
+    readonly property real clipboardChromeHeight: searchHeight + plateGap + plateInset * 2 + (
+                                                      bannerText !== "" ? rowHeight + unit : 0)
+                                                  + rowHeight * clipboardVisibleRows + ruleHeight
+                                                  * 2 + hintHeight
+    readonly property real previewHeight: Math.floor(Math.max(minimumPreviewHeight, Math.min(
+                                                                  widescreenPreviewHeight,
+                                                                  availableHeight
+                                                                  - clipboardChromeHeight)))
     readonly property bool clipboardView: service.clipboardActive
     readonly property bool compactView: viewName === "power" || viewName === "profiles"
     readonly property real standardWidth: unit * 140
@@ -260,7 +275,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        spacing: root.unit * 2 + 2
+        spacing: root.plateGap
 
         Ui.ShellPlate {
             id: searchPlate
@@ -457,8 +472,8 @@ FocusScope {
                         anchors.fill: parent
                         anchors.leftMargin: root.rowInset
                         anchors.rightMargin: root.unit
-                        anchors.topMargin: root.unit * 2
-                        anchors.bottomMargin: root.unit * 2
+                        anchors.topMargin: root.previewInset
+                        anchors.bottomMargin: root.previewInset
                         theme: root.theme
                         maximumHeight: height
                         visible: !!root.previewData && root.previewData.kind === "text"
@@ -482,13 +497,14 @@ FocusScope {
                         anchors.fill: parent
                         anchors.leftMargin: root.rowInset
                         anchors.rightMargin: root.rowInset
-                        anchors.topMargin: root.unit * 2
-                        anchors.bottomMargin: root.unit * 2
+                        anchors.topMargin: root.previewInset
+                        anchors.bottomMargin: root.previewInset
                         visible: !!root.previewData && root.previewData.kind === "image"
                         source: visible ? root.fileUrl(root.previewData.path) : ""
                         asynchronous: true
-                        fillMode: Image.PreserveAspectFit
-                        horizontalAlignment: Image.AlignLeft
+                        fillMode: Image.Pad
+                        horizontalAlignment: Image.AlignHCenter
+                        verticalAlignment: Image.AlignVCenter
                         sourceSize.width: Math.ceil(width)
                         sourceSize.height: Math.ceil(height)
                     }
@@ -651,6 +667,9 @@ FocusScope {
                     anchors.centerIn: parent
                     visible: rowItem.shellIcon !== ""
                     theme: root.theme
+                    source: visible && rowItem.row?.provider === "profiles"
+                            && rowItem.row.profileId === "moberg" ? (Ui.IconCache.mobergLogo ?? "") :
+                                                                    ""
                     name: visible ? rowItem.shellIcon : "circle"
                     role: "secondary"
                     sizeRole: "small"

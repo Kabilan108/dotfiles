@@ -554,6 +554,10 @@ ShellRoot {
                                       inline: primaryWorkspaces.inlineLayout
                                               && secondaryWorkspaces.inlineLayout,
                                       clockServiceInstances: fixture.clockServiceInstances,
+                                      clockSeconds: clockService.systemClock.precision
+                                                    === SystemClock.Seconds && clockView.timeText
+                                                    === Qt.formatDateTime(clockService.now,
+                                                                          "h:mm:ss AP"),
                                       osdViews: 2,
                                       osdOutputIds: [primaryOsd.outputId, secondaryOsd.outputId],
                                       sharedOsdService: primaryOsd.service === secondaryOsd.service,

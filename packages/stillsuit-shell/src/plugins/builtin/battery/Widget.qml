@@ -29,7 +29,6 @@ Ui.ShellAction {
                                                 ? theme.semantic.status.success : contentColor
     readonly property alias glyph: batteryGlyph
     readonly property int horizontalPadding: Math.round(theme.metrics.spaceUnit * 2.5)
-    property string tooltipText: effectiveAccessibleName
 
     accessibleName: available ? "Battery " + service.percentage + " percent, " + service.stateLabel :
                                 "Battery unavailable"

@@ -7,6 +7,7 @@ import Quickshell.Io
 QtObject {
     id: root
 
+    readonly property url mobergLogo: Qt.resolvedUrl("brands/moberg.svg")
     readonly property int tintedLimit: 512
 
     readonly property var store: ({

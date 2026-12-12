@@ -10,6 +10,10 @@ Ui.ShellBarCluster {
 
     theme: context.theme
     iconName: "bluetooth"
+    tooltipText: service && service.enabled ? service.connectedDevices.map(device
+                                                                           => service.deviceName(
+                                                                                  device)).join(
+                                                  ", ") : ""
     label: service && service.connectedDevices.length > 1 ? String(service.connectedDevices.length) :
                                                             ""
 

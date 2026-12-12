@@ -392,6 +392,9 @@ ShellRoot {
                                                         outputId: outputId
                                                     })
         _assert(widget !== null, "audio bar widget constructs")
+        _assert(widget.label === "100%" && widget.tooltipText === ""
+                && widget.accessibleName.includes("100 percent"),
+                "bar shows clamped volume without repeating its screen reader description")
         var volumePointer = _findObject(widget, "audio-volume-pointer")
         _assert(volumePointer !== null && volumePointer.acceptedButtons === Qt.MiddleButton,
                 "volume gestures leave left-click panel activation available")
@@ -402,7 +405,8 @@ ShellRoot {
                                        },
                                        accepted: false
                                    })
-        _assert(Math.abs(audio.volume - 0.55) < 0.00001, "scroll up raises volume five percent")
+        _assert(widget.label === "55%" && Math.abs(audio.volume - 0.55) < 0.00001,
+                "scroll up raises volume five percent")
         volumePointer.adjustVolume({
                                        angleDelta: {
                                            y: -120
@@ -438,7 +442,8 @@ ShellRoot {
         volumePointer.toggleMute()
         _assert(!audio.muted, "middle-click unmutes output")
         audio.forceUnavailable = true
-        _assert(!volumePointer.enabled, "volume gestures disabled without output")
+        _assert(!volumePointer.enabled && widget.label === "",
+                "volume gestures disabled without output")
         audio.forceUnavailable = false
         fakeAudioModel.volume = 1.4
         root.outputMuteCalls = 0

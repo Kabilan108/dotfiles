@@ -30,7 +30,7 @@ Item {
                               0
     implicitHeight: occupied ? Math.max(0, createdWidget.implicitHeight || createdWidget.height
                                         || 0) : 0
-    visible: occupied
+    visible: occupied || (collapsed && typeof createdWidget.panelAnchorX === "number")
 
     HoverHandler {
         id: tooltipHover
@@ -104,9 +104,11 @@ Item {
             return
         anchoredPluginId = pluginId
         anchorResolver = function () {
-            if (!root.visible || root.width <= 0)
+            if (!root.visible)
                 return -1
-            return root.anchorOffset + root.mapToItem(null, root.width / 2, 0).x
+            const custom = root.createdWidget?.panelAnchorX
+            const center = typeof custom === "number" ? custom : root.width / 2
+            return center > 0 ? root.anchorOffset + root.mapToItem(null, center, 0).x : -1
         }
         panelAnchors.set(anchoredPluginId, outputId, anchorResolver)
     }

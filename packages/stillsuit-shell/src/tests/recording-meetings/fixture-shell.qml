@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
+import "plugins/builtin/bar" as Bar
 import Quickshell
 import Quickshell.Io
 import "plugins/builtin/recording" as Recording
@@ -307,13 +309,52 @@ ShellRoot {
         screen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
         outputId: fixture.outputId
     }
-    Recording.RecordingWidget {
-        id: recordingWidget
-        context: context
-        service: microphoneService
-        outputId: fixture.outputId
+    readonly property var recordingWidget: recordingSlot.createdWidget
+    property var resolveAnchor: null
+
+    Component {
+        id: widgetComponent
+        Recording.RecordingWidget {}
     }
 
+    Window {
+        visible: true
+        width: 900
+        height: 28
+        RowLayout {
+            id: bar
+            spacing: 0
+            Item {
+                implicitWidth: 244
+                implicitHeight: 28
+            }
+            Bar.WidgetSlot {
+                id: recordingSlot
+                outputId: fixture.outputId
+                registration: ({
+                                   component: widgetComponent,
+                                   context: context,
+                                   service: microphoneService,
+                                   manifest: {
+                                       id: "stillsuit.recording"
+                                   }
+                               })
+                panelAnchors: QtObject {
+                    function set(pluginId, output, resolver) {
+                        fixture.resolveAnchor = resolver
+                    }
+                    function clear() {
+                        fixture.resolveAnchor = null
+                    }
+                }
+            }
+            Item {
+                id: nextKey
+                implicitWidth: 35
+                implicitHeight: 28
+            }
+        }
+    }
     Window {
         id: shortDisplay
         width: recordingPanel.implicitWidth
@@ -334,7 +375,7 @@ ShellRoot {
     IpcHandler {
         target: "stillsuit-recording-meetings-fixture"
         function ready(): string {
-            return Quickshell.screens.length > 0 ? "ready" : "loading"
+            return Quickshell.screens.length > 0 && fixture.resolveAnchor ? "ready" : "loading"
         }
         function outputId(): string {
             return fixture.outputId
@@ -637,7 +678,10 @@ ShellRoot {
             return "ok"
         }
         function state(): string {
+            bar.ensurePolished()
             return JSON.stringify({
+                                      anchorX: fixture.resolveAnchor(),
+                                      nextKeyX: nextKey.x,
                                       recordingOpen: recordingPanel.opened,
                                       panelMode: recordingPanel.mode,
                                       drawer: recordingPanel.drawer,

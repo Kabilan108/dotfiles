@@ -8,6 +8,8 @@ ShellRoot {
     id: root
 
     property int checks: 0
+    property var panel: null
+    property var activeRow: null
     property Window stage: Window {
         width: 420
         height: 600
@@ -84,6 +86,15 @@ ShellRoot {
         return null
     }
 
+    function findAll(item, name, found) {
+        found = found || []
+        if (item.objectName === name || item.accessibleName === name)
+            found.push(item)
+        for (var child of item.children)
+            findAll(child, name, found)
+        return found
+    }
+
     function run() {
         try {
             verify(service.checkouts.length === 3, "all checkouts parsed")
@@ -96,11 +107,18 @@ ShellRoot {
                 return c.name === "t3code-e52c4300"
             })[0]
             verify(service.title(coin) === "MCP-7160 COIN", "project is the title")
-            verify(service.subtitle(coin) === "Instance 1 · Branch dev/flake",
-                   "branch beside project")
+            verify(JSON.stringify(service.details(coin)) === JSON.stringify({
+                                                                                instance: "1",
+                                                                                checkout: "dev-server-1",
+                                                                                branch: "dev/flake",
+                                                                                database: "default"
+                                                                            }), "project checkouts list their real instance, name, branch and database")
             verify(service.title(unlabeled) === "t3code/sd-channels", "branch fallback title")
-            verify(service.subtitle(unlabeled) === "Instance 8 · t3code-e52c4300 · db 7304-work",
-                   "name and non-default checkpoint in subtitle")
+            verify(service.details(unlabeled).branch === "" && service.details(unlabeled).database
+                   === "7304-work", "branch-titled checkouts do not repeat the branch")
+            verify(service.details(service.idle.filter(function (c) {
+                return c.name === "broken"
+            })[0]).instance === "", "missing instance stays empty")
             verify(service.title(service.idle.filter(function (c) {
                 return c.name === "broken"
             })[0]) === "broken", "name fallback title")
@@ -134,23 +152,37 @@ ShellRoot {
                                 })
             verify(widget.label === "1", "chip shows running count")
             verify(widget.iconName === "branch", "checkout branch icon")
-            verify(String(widget.brandSource).endsWith("/assets/moberg.svg"), "chip brand mark")
-            var panel = create("plugins/dev-checkouts/Panel.qml", {
-                                   context: fakeContext,
-                                   service: service,
-                                   screen: Quickshell.screens.length > 0 ? Quickshell.screens[0] :
-                                                                           null,
-                                   outputId: "fixture-output"
-                               })
+            verify(String(widget.brandSource).endsWith("/brands/moberg.svg"), "chip brand mark")
+            var panel = root.panel = create("plugins/dev-checkouts/Panel.qml", {
+                                                context: fakeContext,
+                                                service: service,
+                                                screen: Quickshell.screens.length > 0
+                                                        ? Quickshell.screens[0] : null,
+                                                outputId: "fixture-output"
+                                            })
             panel.open("{}")
             verify(panel.hostedPanel && panel.implicitHeight > 0, "panel lays out")
 
             var stopped = find(panel, "checkout-" + unlabeled.name)
             var active = find(panel, "checkout-" + coin.name)
+            var broken = find(panel, "checkout-broken")
+            root.activeRow = active
             verify(stopped && active && stopped.index < active.index && stopped.primary.length === 0,
                    "running and stopped rows are shown together in service order")
-            verify(active.primary.length === 2 && active.others.length === 0,
+            verify(active.primary.length === 2 && find(active, "Open Dashboard for MCP-7160 COIN")
+                   && find(active, "Open Dask for MCP-7160 COIN"),
                    "Dashboard and Dask are primary actions")
+            verify(panel.countsLabel === "3 checkouts · 1 active" && find(panel, "checkout-counts")
+                   && panel.populated, "counts header: " + panel.countsLabel)
+            verify(findAll(panel, "Refresh dev checkouts").length === 1 && findAll(panel,
+                                                                                   "checkout-refresh").length
+                   === 1, "one refresh, in the header")
+            verify(find(active, "checkout-details").item === null && find(stopped,
+                                                                          "checkout-details").item
+                   === null, "collapsed rows build no details")
+            verify(find(broken, "checkout-details").item !== null && find(broken,
+                                                                          "checkout-issue").text
+                   === "checkout path or metadata is missing", "issue rows keep their warning line")
             panel.parent = stage.contentItem
             panel.visible = true
             var chevron = find(active, "checkout-chevron")
@@ -159,7 +191,7 @@ ShellRoot {
             var caretX = -1
             for (const row of [stopped, active, find(panel, "checkout-broken")]) {
                 const caret = find(row, "checkout-chevron")
-                const control = find(row, "action-" + row.modelData.name)
+                const control = find(row, "action-" + row.modelData)
                 control.parent.ensurePolished()
                 const x = caret.mapToItem(row, 0, 0).x
                 verify(x > control.mapToItem(row, control.width, 0).x && (caretX < 0 || x
@@ -171,6 +203,22 @@ ShellRoot {
                    && active.expanded && chevron.name === "chevron-up" && chevron.mapToItem(active,
                                                                                             0, 0).x
                    === caretX, "opening by name turns the caret up in place")
+            var details = find(active, "checkout-details")
+            verify(details.item !== null && details.visible, "expanded row shows details")
+            for (const [name, label, value] of [["detail-instance", "Instance", "1"],
+                                                ["detail-checkout", "Checkout", "dev-server-1"],
+                                                ["detail-database", "Database", "default"],
+                                                ["detail-branch", "Branch", "dev/flake"]]) {
+                const detail = find(details, name)
+                verify(detail && detail.visible && detail.label === label && detail.value === value,
+                       name + " shows its real value")
+            }
+            find(details, "detail-database").parent.ensurePolished()
+            verify(details.width > active.width * 0.8 && find(details, "detail-database").mapToItem(
+                       active, find(details, "detail-database").width, 0).x > caretX,
+                   "details span the row")
+            verify(findAll(panel, "Refresh dev checkouts").length === 1,
+                   "expanded details add no refresh")
             chevron.parent.clicked(null)
             verify(!active.expanded && chevron.visible && chevron.name === "chevron-down",
                    "clicking the caret closes the details")
@@ -194,20 +242,39 @@ ShellRoot {
                                        })
             var original = service.checkouts
             service.checkouts = [coin, second, unlabeled]
-            verify(widget.label === "2" && find(panel, "checkout-another").others.length === 1,
-                   "each active checkout has its own links")
+            var another = find(panel, "checkout-another")
+            verify(widget.label === "2" && another && another.primary.length === 1 && find(panel,
+                                                                                           "checkout-dev-server-1")
+                   === active,
+                   "each active checkout has its own links and kept rows survive a list change")
+            verify(panel.countsLabel === "3 checkouts · 2 active", "counts follow the list")
             verify(find(panel, "Open Dashboard for Another project").trigger() && root.openedUrl
                    === "https://example.test/", "dashboard targeted the wrong checkout")
             panel.expandedName = "another"
-            verify(find(panel, "Open Hub for Another project").trigger() && root.openedUrl
-                   === "https://example.test/hub", "secondary service link is unreachable")
+            verify(find(another, "checkout-details").item !== null && find(panel,
+                                                                           "Open Hub for Another project")
+                   === null && find(panel, "Open Query for Another project") === null,
+                   "secondary service links are not offered")
             panel.close()
-            verify(panel.expandedName === "" && !find(panel, "checkout-another"),
-                   "hidden panel retained checkout delegates")
+            verify(panel.expandedName === "" && find(panel, "checkout-another") === another && find(
+                       another, "checkout-details").item === null,
+                   "closing keeps rows but drops their details")
+            service.checkouts = original
+            verify(panel.shown.length === 3 && find(panel, "checkout-another") === another
+                   && panel.countsLabel === "3 checkouts · 2 active",
+                   "a closed panel ignores list changes")
+            panel.open("{}")
+            verify(find(panel, "checkout-another") === null && find(panel, "checkout-dev-server-1")
+                   === active && panel.countsLabel === "3 checkouts · 1 active",
+                   "reopening applies the list without rebuilding kept rows")
+            var before = service.checkouts
+            service._apply(service._appliedText)
+            verify(service.checkouts === before && service.lastError === "",
+                   "an unchanged payload keeps the list")
             service.checkouts = []
             verify(!panel.populated, "empty checkout list treated as populated")
             service.checkouts = original
-            panel.open("{}")
+            root.activeRow = find(panel, "checkout-dev-server-1")
             service._apply('{"schema_version": 2, "checkouts": []}')
             verify(service.lastError === "Unsupported dev co list schema"
                    && service.checkouts.length === 3, "unknown schema keeps last good list")
@@ -263,6 +330,8 @@ ShellRoot {
                             "action error survives the follow-up poll: " + service.actionError)
                 root.verify(service.lastError === "" && !service.refreshQueued,
                             "follow-up poll succeeded")
+                root.verify(root.find(root.panel, "checkout-dev-server-1") === root.activeRow,
+                            "refreshes with the same payload rebuilt checkout rows")
                 actionLog.reload()
                 root.verify(actionLog.text().trim() === "resume t3code-e52c4300\npause dev-server-1",
                             "helper received verb and name: " + actionLog.text())

@@ -24,7 +24,9 @@ Item {
     readonly property real textSize: theme.typography.captionSize - 0.5
     readonly property int columnGap: 6
     property int nameWidth: 48
-    readonly property int leftWidth: 51
+    readonly property int valueSpacing: 3
+    readonly property int leftWidth: Math.ceil(widestValue.implicitWidth + valueSpacing
+                                               + leftWord.implicitWidth)
     readonly property int segments: 25
     property real pulse: 1
 
@@ -122,18 +124,35 @@ Item {
         }
     }
 
+    Ui.ShellText {
+        id: widestValue
+
+        visible: false
+        theme: root.theme
+        text: "100%"
+        sizeRole: "caption"
+        font.pixelSize: root.textSize + 1
+        font.weight: Usage.strongWeight(root.theme.typography)
+        font.features: {
+            "tnum": 1
+        }
+    }
+
     Row {
         id: leftText
 
+        objectName: "remaining-column"
         anchors {
             right: parent.right
             verticalCenter: nameText.verticalCenter
         }
         width: root.leftWidth
         layoutDirection: Qt.RightToLeft
-        spacing: 3
+        spacing: root.valueSpacing
 
         Ui.ShellText {
+            id: leftWord
+
             anchors.baseline: valueText.baseline
             theme: root.theme
             text: "left"
@@ -145,6 +164,7 @@ Item {
         Ui.ShellText {
             id: valueText
 
+            objectName: "remaining-value"
             theme: root.theme
             text: root.known ? root.remaining + "%" : "–"
             sizeRole: "caption"

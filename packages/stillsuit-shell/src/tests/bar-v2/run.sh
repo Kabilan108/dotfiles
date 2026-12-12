@@ -99,7 +99,7 @@ jq -e '
     and .primaryProductionWorkspaces == 1 and .secondaryProductionWorkspaces == 2
     and .primaryWorkspaces == 1 and .secondaryWorkspaces == 2
     and .secondaryColumns == 4 and .secondaryFocusedColumn == 2
-    and .inline and .clockServiceInstances == 1
+    and .inline and .clockServiceInstances == 1 and .clockSeconds
     and .osdViews == 2 and .osdOutputIds[0] != .osdOutputIds[1]
     and .sharedOsdService and .stableOsdBar
     and .osdPanelBackground and .osdPlateLift and .osdPillRadius

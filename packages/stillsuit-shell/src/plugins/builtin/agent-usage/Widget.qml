@@ -29,6 +29,7 @@ Ui.ShellBarCluster {
     readonly property string claudeLabel: (_stale("claude") ? "~" : "") + claudeRemaining + "%"
     label: hasCodex ? codexLabel : hasClaude ? claudeLabel : ""
     secondaryLabel: hasCodex && hasClaude ? claudeLabel : ""
+    tooltipText: stale ? "Weekly limits · Last known usage" : "Weekly limits remaining"
     selected: context.panels && context.panels.selectedId === "stillsuit.agent-usage"
               && context.panels.selectedOutputId === outputId
     accessibleName: !service || !service.available ? "Agent usage unavailable" :

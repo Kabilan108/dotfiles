@@ -69,9 +69,10 @@ Ui.ShellAction {
                                      === "stillsuit.recording" && context.panels.selectedOutputId
                                      === outputId
     readonly property int horizontalPadding: Math.round(theme.metrics.spaceUnit * 2.5)
+    readonly property real panelAnchorX: horizontalPadding + recordingDot.box / 2
     property string panelSource: "recording"
     property string pendingClick: ""
-    property string tooltipText: effectiveAccessibleName
+    property string tooltipText: showsMeeting ? meetingDescription : microphoneDescription
     readonly property color recordingColor: paused ? theme.semantic.status.warning :
                                                      theme.semantic.signal.recording
     readonly property color meetingColor: failedMeeting ? theme.semantic.status.danger :
@@ -91,6 +92,7 @@ Ui.ShellAction {
                                                    ? "Meeting note ready. Click to copy its path." :
                                                      meetingLabel
     accessibleFallback: "Recording status"
+    visible: !collapsed
     implicitWidth: collapsed ? 0 : segments.implicitWidth
     implicitHeight: theme.metrics.barHeight
     onActivated: root.toggleRecording()

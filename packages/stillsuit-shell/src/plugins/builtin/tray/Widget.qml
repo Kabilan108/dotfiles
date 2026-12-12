@@ -22,8 +22,6 @@ Item {
     readonly property int edgeInset: Math.round(theme.metrics.spaceUnit * 2.5) - slotPadding
     readonly property int dividerHeight: 16
     property string menuItemId: ""
-    property string hoveredTooltip: ""
-    readonly property string tooltipText: hoveredTooltip
     readonly property string accessibleName: items.length === 0 ? "System tray, empty" :
                                                                   "System tray, " + items.length
                                                                   + " items"
@@ -92,6 +90,13 @@ Item {
                     }
                 }
 
+                Ui.ShellBarTooltip {
+                    theme: root.theme
+                    target: key
+                    hovering: entry.hovered && !root.panelOpen
+                    text: entry.Accessible.name
+                }
+
                 Image {
                     id: trayImage
                     anchors.centerIn: key
@@ -130,9 +135,6 @@ Item {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: root.hoveredTooltip = root.service.tooltipFor(entry.modelData)
-                    onExited: if (root.hoveredTooltip === root.service.tooltipFor(entry.modelData))
-                                  root.hoveredTooltip = ""
                     onClicked: function (mouse) {
                         if (mouse.button === Qt.RightButton)
                             root.openMenu(entry.modelData)

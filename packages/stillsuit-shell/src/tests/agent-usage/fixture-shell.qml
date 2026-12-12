@@ -144,6 +144,14 @@ ShellRoot {
             throw new Error(message)
     }
 
+    FontLoader {
+        id: interFont
+
+        readonly property string path: Quickshell.env("STILLSUIT_FIXTURE_INTER_FONT") || ""
+
+        source: path !== "" ? "file://" + path : ""
+    }
+
     Loader {
         id: visualPanel
     }
@@ -782,6 +790,33 @@ ShellRoot {
 
         verify(shown(panel, "agent-usage-meter").length === 7, "every reported window renders")
 
+        checkValueColumn(panel, "fixture font")
+        var interAvailable = interFont.status === FontLoader.Ready
+        if (interAvailable) {
+            var interTheme = FixtureTheme.create()
+            interTheme.typography.bodyFamily = interFont.name
+            interTheme.typography.captionSize = 12
+            interTheme.typography.letterSpacing = -0.15
+            interTheme.typography.weightRegular = 445
+            interTheme.typography.weightMedium = 500
+            interTheme.typography.weightBold = 570
+            var interPanel = panelComponent.createObject(stage.contentItem, {
+                                                             context: {
+                                                                 theme: interTheme,
+                                                                 settings: fakeContext.settings,
+                                                                 panels: fakeContext.panels,
+                                                                 actions: fakeContext.actions
+                                                             },
+                                                             service: usage,
+                                                             screen: null,
+                                                             outputId: "fixture-output"
+                                                         })
+            interPanel.visible = true
+            checkValueColumn(interPanel, "Inter")
+            interPanel.destroy()
+        }
+        console.log("AGENT_USAGE_INTER_COLUMN", interAvailable ? "checked" : "skipped")
+
         usage.lastError = "Agent usage helper exited with status 1"
         visibleTexts = texts(panel)
         verify(visibleTexts.indexOf("Update failed") >= 0 && visibleTexts.indexOf(
@@ -812,6 +847,51 @@ ShellRoot {
 
         verify(refreshes === panelStart + 3, "panel requests only on open, refresh and retry: " + (
                    refreshes - panelStart))
+    }
+
+    function checkValueColumn(panel, label) {
+        var full = duetAccounts()
+        full[0].windows[0].used = 0
+        full[1].windows[1].used = 0.05
+        var crowded = full.slice()
+        for (var copy = 0; copy < 10; copy++) {
+            crowded.push(Object.assign({}, full[0], {
+                                           id: "codex-copy-" + copy,
+                                           source: "shadow",
+                                           label: "copy " + copy
+                                       }))
+        }
+        [full, crowded].forEach(function (accounts, pass) {
+            fakeModel.accounts = accounts
+            var meters = shown(panel, "agent-usage-meter")
+            var scroll = shown(panel, "agent-usage-accounts")[0]
+            verify(meters[0].remaining === 100, label + ": a full meter shows 100%")
+            var list = scroll.contentItem.children[0]
+            verify(scroll.width - list.width >= 7, label + ": scrollbar gutter beside the values")
+            var trackEnd = -1
+            var columnStart = -1
+            meters.forEach(function (meter) {
+                var track = shown(meter, "remaining-track")[0]
+                var column = shown(meter, "remaining-column")[0]
+                var value = shown(meter, "remaining-value")[0]
+                column.forceLayout()
+                var valueLeft = value.mapToItem(meter, 0, 0).x
+                var right = track.x + track.width
+                verify(column.implicitWidth <= column.width + 0.5 && column.x + column.width
+                       <= meter.width + 0.5, label + ": " + value.text + " left fits its column: "
+                       + column.implicitWidth + " > " + column.width)
+                verify(valueLeft - right >= meter.columnGap - 0.5, label + ": " + value.text
+                       + " keeps the gap after the bar: " + (valueLeft - right))
+                if (trackEnd < 0) {
+                    trackEnd = meter.width - right
+                    columnStart = meter.width - column.x
+                }
+                verify(meter.nameWidth === meters[0].nameWidth && Math.abs(meter.width - right
+                                                                           - trackEnd) < 0.5
+                       && Math.abs(meter.width - column.x - columnStart) < 0.5, label
+                       + ": every row shares the bar and value columns")
+            })
+        })
     }
 
     Component {

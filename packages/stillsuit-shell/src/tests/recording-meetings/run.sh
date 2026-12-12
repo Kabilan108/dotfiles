@@ -52,6 +52,7 @@ cp "$fixture_dir/fixture-shell.qml" "$config_dir/shell.qml"
 cp -R "$source_root/ui" "$config_dir/ui"
 mkdir -p "$config_dir/tests"
 cp "$source_root/tests/FixtureTheme.js" "$config_dir/tests/FixtureTheme.js"
+cp -R "$source_root/plugins/builtin/bar" "$config_dir/plugins/builtin/bar"
 cp -R "$source_root/plugins/builtin/recording" "$config_dir/plugins/builtin/recording"
 
 qs --no-color -p "$config_dir" > "$tmp_dir/quickshell.log" 2>&1 &
@@ -60,17 +61,20 @@ ipc() { qs ipc --pid "$shell_pid" call stillsuit-recording-meetings-fixture "$@"
 for _ in {1..120}; do [[ $(ipc ready 2>/dev/null || true) == ready ]] && break; sleep 0.05; done
 [[ $(ipc ready) == ready ]]
 
-jq -e '.recordingWidgetCollapsed and .recordingWidgetWidth == 0
+anchor_x=$(jq -e '.anchorX | select(. > 244 and . < 270)' <<< "$(ipc state)")
+jq -e '.nextKeyX == 244 and .recordingWidgetCollapsed and .recordingWidgetWidth == 0
   and (.recordingKeyVisible | not) and (.meetingKeyVisible | not)' <<< "$(ipc state)" >/dev/null
 [[ $(ipc startFromPanel) == started ]]
 jq -e '.recordingPhase == "recording" and .recordingOpen == false
   and (.recordingWidgetCollapsed | not)
   and .recordingKeyVisible and (.meetingKeyVisible | not)' \
   <<< "$(ipc state)" >/dev/null
+jq -e --argjson x "$anchor_x" '.anchorX == $x and .nextKeyX > 244' <<< "$(ipc state)" >/dev/null
 [[ $(ipc togglePauseFromPanel recording) == started ]]
 jq -e '.recordingPhase == "paused" and .recordingOpen and .activeStatus == "Paused"
   and .recordingKeyVisible' \
   <<< "$(ipc state)" >/dev/null
+jq -e --argjson x "$anchor_x" '.anchorX == $x' <<< "$(ipc state)" >/dev/null
 [[ $(ipc togglePauseFromPanel paused) == started ]]
 jq -e '.recordingPhase == "recording" and .recordingOpen and .activeStatus == "Recording"' \
   <<< "$(ipc state)" >/dev/null
@@ -83,6 +87,7 @@ jq -e '.recordingOpen == false' <<< "$(ipc state)" >/dev/null
 
 [[ $(ipc completeExternally other-output) == closed ]]
 [[ $(ipc completeExternally "$(ipc outputId)") == opened ]]
+jq -e --argjson x "$anchor_x" '.anchorX == $x and .nextKeyX == 244' <<< "$(ipc state)" >/dev/null
 
 [[ $(ipc startFromPanel) == started ]]
 jq -e '.lastStartArgs[0:3] == ["--directory","/tmp/recordings","--monitor"]

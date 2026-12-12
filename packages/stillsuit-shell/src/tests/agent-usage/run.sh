@@ -11,6 +11,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+inter_font=$(fc-match -f '%{file}' 'Inter Variable:style=Regular' 2>/dev/null || true)
+[[ $inter_font == *InterVariable*.ttf ]] || inter_font=""
+export STILLSUIT_FIXTURE_INTER_FONT=$inter_font
+
 export HOME="$fixture_root/home"
 export XDG_CONFIG_HOME="$fixture_root/config"
 export XDG_DATA_HOME="$fixture_root/data"
@@ -90,5 +94,7 @@ if rg -n 'ERROR qml| ERROR:|AGENT_USAGE_FIXTURE_FAIL|TypeError|ReferenceError|Bi
     exit 1
 fi
 grep -F 'AGENT_USAGE_FIXTURE_OK' "$fixture_root/quickshell.log" >/dev/null
+inter_column=$(sed -n 's/.*AGENT_USAGE_INTER_COLUMN \([a-z]*\).*/\1/p' "$fixture_root/quickshell.log")
+printf 'agent usage Inter value column %s\n' "${inter_column:-missing}"
 printf 'agent usage QML fixture ok (%s checks)\n' \
     "$(sed -n 's/.*AGENT_USAGE_FIXTURE_OK \([0-9]*\).*/\1/p' "$fixture_root/quickshell.log")"

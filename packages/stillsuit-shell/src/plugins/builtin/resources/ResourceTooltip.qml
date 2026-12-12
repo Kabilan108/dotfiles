@@ -18,13 +18,18 @@ Item {
             PopupWindow {
                 visible: true
                 color: "transparent"
-                implicitWidth: rows.implicitWidth + root.theme.metrics.spaceUnit * 4
+                implicitWidth: rows.implicitWidth + root.theme.metrics.spaceUnit * 6
                 implicitHeight: rows.implicitHeight + root.theme.metrics.spaceUnit * 4
                 mask: Region {}
                 anchor.item: root.target
+                anchor.edges: Edges.Bottom
+                anchor.gravity: Edges.Bottom
+                anchor.adjustment: PopupAdjustment.SlideX
+                anchor.rect.width: root.target.width
                 anchor.rect.y: root.target.height + root.theme.metrics.spaceUnit
 
                 Ui.ShellSurface {
+                    radius: root.theme.metrics.radiusSmall
                     anchors.fill: parent
                     theme: root.theme
 
@@ -33,6 +38,8 @@ Item {
                         anchors {
                             fill: parent
                             margins: root.theme.metrics.spaceUnit * 2
+                            leftMargin: root.theme.metrics.spaceUnit * 3
+                            rightMargin: root.theme.metrics.spaceUnit * 3
                         }
                         spacing: root.theme.metrics.spaceUnit * 2
 

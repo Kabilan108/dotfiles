@@ -8,7 +8,13 @@ Ui.ShellBarCluster {
     required property var service
     required property string outputId
 
+    readonly property int percent: service && service.available ? Math.round(Math.min(1, Math.max(0,
+                                                                                                  service.volume))
+                                                                             * 100) : -1
+
     theme: context.theme
+    label: percent < 0 ? "" : percent + "%"
+    tooltipText: ""
     iconName: !service || !service.available || service.muted ? "volume-mute" : service.volume
                                                                 < 0.5 ? "volume-down" : "volume-up"
     contentColor: !service || !service.available ? theme.semantic.content.muted : service.muted
@@ -18,9 +24,8 @@ Ui.ShellBarCluster {
                                                        theme.component.bar.clusterText
     accessibleName: !service || !service.available ? "Audio unavailable" : service.muted
                                                      ? "Audio muted, open audio and media panel" :
-                                                       "Volume " + Math.round(Math.min(1,
-                                                                                       service.volume)
-                                                                              * 100) + " percent, open audio and media panel"
+                                                       "Volume " + percent
+                                                       + " percent, open audio and media panel"
     selected: context.panels && context.panels.selectedId === "stillsuit.audio"
               && context.panels.selectedOutputId === outputId
     onClicked: context.actions.surfaceToggle("stillsuit.audio", JSON.stringify({

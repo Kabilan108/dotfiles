@@ -34,7 +34,7 @@ Scope {
 
     readonly property var _ignoredEvents: ["KeyboardLayoutsChanged", "KeyboardLayoutSwitched",
         "OverviewOpenedOrClosed", "ConfigLoaded", "ScreenshotCaptured", "CastsChanged",
-        "CastStartedOrChanged", "CastStopped"]
+        "CastStartedOrChanged", "CastStopped", "TouchpadToggled"]
 
     CompositorAdapter {
         id: compositorAdapter
