@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+import argparse
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+PRESETS = {"user": 11, "srgb": 1, "warm": 5}
+CODES = {"brightness": "10", "contrast": "12", "temp": "14"}
+
+
+def monitor_bus(drm: Path) -> str:
+    monitors = []
+    for edid in drm.glob("card*-*/edid"):
+        data = edid.read_bytes()
+        if data[8:10] == b"\x05\xe3" and b"\x00\x00\x00\xfc\x00CU34G2XP\n" in data:
+            monitors.append(edid.parent)
+    if len(monitors) != 1:
+        raise RuntimeError(f"expected one AOC CU34G2XP, found {len(monitors)}")
+    connector = monitors[0]
+    buses = list(connector.glob("i2c-*")) or [(connector / "ddc").resolve()]
+    if len(buses) != 1 or not re.fullmatch(r"i2c-\d+", buses[0].name):
+        raise RuntimeError(f"cannot identify the monitor bus on {connector.name}")
+    return buses[0].name.removeprefix("i2c-")
+
+
+def ddc(bus: str, *args: str) -> str:
+    result = subprocess.run(
+        ["ddcutil", "--bus", bus, "--terse", *args],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip() or result.stdout.strip() or "DDC failed"
+        )
+    return result.stdout
+
+
+@dataclass(frozen=True)
+class Settings:
+    temp: int
+    brightness: int
+    contrast: int
+
+    @property
+    def temperature(self) -> str:
+        return next(
+            (k for k, v in PRESETS.items() if v == self.temp), f"0x{self.temp:02x}"
+        )
+
+    @property
+    def brightness_locked(self) -> bool:
+        return self.temperature == "srgb"
+
+
+def read_settings(bus: str) -> Settings:
+    output = ddc(bus, "getvcp", *CODES.values())
+    levels = {}
+    preset = None
+    for line in output.splitlines():
+        match line.split():
+            case ["VCP", code, "C", value, "100"] if code in ("10", "12"):
+                levels[code] = int(value)
+            case ["VCP", "14", "CNC", _, _, _, value]:
+                preset = int(value.removeprefix("x"), 16)
+    if preset is None or len(levels) != 2:
+        raise RuntimeError(f"incomplete monitor response: {output.strip()}")
+    return Settings(preset, levels["10"], levels["12"])
+
+
+def target(current: Settings, command: str, value: str) -> int:
+    if command == "temp":
+        if value == "cycle":
+            names = list(PRESETS)
+            if current.temperature not in names:
+                return PRESETS[names[0]]
+            value = names[(names.index(current.temperature) + 1) % len(names)]
+        return PRESETS[value]
+    if command == "brightness" and current.brightness_locked:
+        raise RuntimeError("sRGB locks brightness. Select warm or user first.")
+    if value.startswith(("+", "-")):
+        return min(100, max(0, getattr(current, command) + int(value)))
+    return int(value)
+
+
+def control(bus: str, command: str, value: str) -> Settings:
+    current = read_settings(bus)
+    if command == "status":
+        return current
+    wanted = target(current, command, value)
+    if getattr(current, command) == wanted:
+        return current
+    ddc(bus, "--noverify", "setvcp", CODES[command], str(wanted))
+    time.sleep(0.35 if command == "temp" else 0.12)
+    actual = read_settings(bus)
+    observed = getattr(actual, command)
+    if observed != wanted:
+        raise RuntimeError(f"requested {command} {wanted}, monitor reports {observed}")
+    return actual
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Control the AOC CU34G2XP.")
+    parser.add_argument("--json", action="store_true", help="print settings as JSON")
+    parser.add_argument(
+        "command", nargs="?", default="status", choices=["status", *CODES]
+    )
+    parser.add_argument(
+        "value",
+        nargs="?",
+        default="",
+        help="user, srgb, warm, cycle or a level (0..100, +N, -N)",
+    )
+    args = parser.parse_args()
+    if args.command == "status" and args.value:
+        parser.error("status takes no value")
+    if args.command == "temp" and args.value not in (*PRESETS, "cycle"):
+        parser.error("temp expects user, srgb, warm or cycle")
+    if args.command in ("brightness", "contrast") and not re.fullmatch(
+        r"[+-]?(?:[0-9]{1,2}|100)", args.value
+    ):
+        parser.error(f"{args.command} expects 0..100 or a signed step such as +5 or -5")
+
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    with (runtime / "monitorctl.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        bus = monitor_bus(Path("/sys/class/drm"))
+        device = Path(f"/dev/i2c-{bus}")
+        if not device.exists():
+            raise RuntimeError(f"{device} is missing. Load i2c-dev first.")
+        if not os.access(device, os.R_OK | os.W_OK):
+            raise RuntimeError(f"no access to {device}. Check the ddcutil udev rules.")
+        state = control(bus, args.command, args.value)
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "temperature": state.temperature,
+                    "brightness": state.brightness,
+                    "contrast": state.contrast,
+                    "brightness_locked": state.brightness_locked,
+                }
+            )
+        )
+    else:
+        locked = " (locked)" if state.brightness_locked else ""
+        print(
+            f"{state.temperature}  brightness {state.brightness}{locked}  contrast {state.contrast}"
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        sys.exit(f"monitorctl: {error}")
