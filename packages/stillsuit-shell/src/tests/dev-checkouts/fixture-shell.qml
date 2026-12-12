@@ -156,10 +156,24 @@ ShellRoot {
             var chevron = find(active, "checkout-chevron")
             verify(chevron.visible && chevron.name === "chevron-down",
                    "details are discoverable before hover without extra links")
-            verify(chevron.parent.trigger() && active.expanded && chevron.name === "chevron-up",
-                   "opening the checkout turns the caret up")
-            verify(chevron.parent.trigger() && !active.expanded && chevron.visible,
-                   "closing details keeps the caret")
+            var caretX = -1
+            for (const row of [stopped, active, find(panel, "checkout-broken")]) {
+                const caret = find(row, "checkout-chevron")
+                const control = find(row, "action-" + row.modelData.name)
+                control.parent.ensurePolished()
+                const x = caret.mapToItem(row, 0, 0).x
+                verify(x > control.mapToItem(row, control.width, 0).x && (caretX < 0 || x
+                                                                          === caretX),
+                       "carets align to the right of all actions")
+                caretX = x
+            }
+            verify(find(active, "MCP-7160 COIN, running, show details").trigger()
+                   && active.expanded && chevron.name === "chevron-up" && chevron.mapToItem(active,
+                                                                                            0, 0).x
+                   === caretX, "opening by name turns the caret up in place")
+            chevron.parent.clicked(null)
+            verify(!active.expanded && chevron.visible && chevron.name === "chevron-down",
+                   "clicking the caret closes the details")
             verify(find(panel, "action-broken").canActivate === false,
                    "broken checkout exposed a start action")
             var second = Object.assign({}, coin, {

@@ -189,7 +189,7 @@ Item {
                 Ui.ShellText {
                     anchors.left: lamp.right
                     anchors.leftMargin: root.inset
-                    anchors.right: more.left
+                    anchors.right: parent.right
                     anchors.rightMargin: root.unit
                     anchors.verticalCenter: parent.verticalCenter
                     theme: root.theme
@@ -198,17 +198,6 @@ Item {
                     font.weight: root.theme.typography.weightMedium
                     role: row.running ? "primary" : "secondary"
                     elide: Text.ElideRight
-                }
-                Ui.ShellIcon {
-                    id: more
-                    anchors.right: parent.right
-                    anchors.rightMargin: root.unit
-                    anchors.verticalCenter: parent.verticalCenter
-                    theme: root.theme
-                    objectName: "checkout-chevron"
-                    role: "muted"
-                    sizeRole: "small"
-                    name: row.expanded ? "chevron-up" : "chevron-down"
                 }
             }
 
@@ -239,6 +228,27 @@ Item {
                                 + row.title
                 onClicked: row.running ? root.service.pause(row.modelData) : root.service.resume(
                                              row.modelData)
+            }
+
+            MouseArea {
+                id: disclosure
+
+                Layout.preferredWidth: root.unit * 7
+                Layout.fillHeight: true
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onPressed: nameButton.focusFromPointer()
+                onClicked: nameButton.trigger()
+
+                Ui.ShellIcon {
+                    anchors.centerIn: parent
+                    theme: root.theme
+                    objectName: "checkout-chevron"
+                    role: disclosure.containsMouse || nameButton.hovered || nameButton.focusVisible
+                          ? "primary" : "muted"
+                    sizeRole: "small"
+                    name: row.expanded ? "chevron-up" : "chevron-down"
+                }
             }
         }
 
