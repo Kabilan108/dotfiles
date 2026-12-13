@@ -64,6 +64,7 @@ in
       {
         "= /healthz" = cpaProxy;
         "^~ /v1/tunnel".return = "404";
+        "^~ /v1/decisions".return = "404";
       }
       // lib.genAttrs inferencePrefixes (_: cpaProxy)
     );

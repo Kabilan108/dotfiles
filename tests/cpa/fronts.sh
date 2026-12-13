@@ -176,6 +176,7 @@ direct_checks() {
   expect_http 200 "loopback GET /management.html" "$api/management.html"
   ws_upgrade "$api/v1/tunnel?$tunnel_query"
   check "CPA itself upgrades /v1/tunnel with the inference key" grep -q "^HTTP/1.1 101" "$out/ws-headers"
+  expect_http "400 422 500 502 503" "CPA itself routes POST /v1/decisions with the inference key" -X POST -H "Authorization: Bearer $ikey" -H "Content-Type: application/json" -d '{}' "$api/v1/decisions"
 }
 
 write_nginx_conf() {
@@ -289,6 +290,10 @@ models_front_checks() {
     ws_upgrade "$f$path?$tunnel_query"
     check "refuses the websocket tunnel on $path" grep -q "^HTTP/1.1 404" "$out/ws-headers"
     expect_http 404 "nginx itself answers GET $path" -H "Authorization: Bearer $ikey" "$f$path?$tunnel_query"
+    check "nginx 404 page for $path" body_has "<center>nginx</center>"
+  done
+  for path in /v1/decisions /v1/decisions/ /v1//decisions /v1/./decisions /v1/%64ecisions /v1/x/../decisions; do
+    expect_http 404 "nginx itself answers POST $path" -X POST -H "Authorization: Bearer $ikey" -H "Content-Type: application/json" -d '{}' "$f$path"
     check "nginx 404 page for $path" body_has "<center>nginx</center>"
   done
   expect_http "400 404" "refuses POST /v0/management/api-call" -X POST -H "Authorization: Bearer $mkey" -H "Content-Type: application/json" -d '{}' "$f/v0/management/api-call"
