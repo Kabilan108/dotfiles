@@ -285,6 +285,8 @@ ShellRoot {
             required property var screen
             required property string outputId
             readonly property bool hostedPanel: true
+            property bool centered: false
+            property bool keepOnOutputFocusChange: false
             property bool opened: false
             implicitWidth: 380
             implicitHeight: 200
@@ -399,6 +401,15 @@ ShellRoot {
                        "panel geometry is in output coordinates")
                 var first = host.panelContent
                 verify(first && first.opened && host.shown, "first panel displayed")
+                first.centered = true
+                var point = first.mapToItem(host.contentItem, 0, 0)
+                verify(Math.abs(point.x * 2 + first.width - host.width) <= 1 && Math.abs(point.y
+                                                                                         * 2 + first.height
+                                                                                         - host.height)
+                       <= 1, "centered on output")
+                first.centered = false
+                verify(first.parent.y === host.edge && first.parent.x === host.width - first.width
+                       - host.edge, "default remains top right")
                 verify(testRouter.open("b", "") === "ok", "request delayed replacement")
                 verify(host.panelContent === first && first.opened,
                        "outgoing stays during compilation")
@@ -428,6 +439,15 @@ ShellRoot {
                 testRouter.open("a", "")
                 var otherId = Quickshell.screens[1].name
                 var otherHost = testRouter.panelHosts[otherId]
+                first.keepOnOutputFocusChange = true
+                testCompositor.focusedOutputId = otherId
+                verify(host.shown && testRouter.isOpen("a"), "layout survives a focus change")
+                testCompositor.focusedOutputId = host.outputId
+                first.keepOnOutputFocusChange = false
+                testCompositor.focusedOutputId = otherId
+                verify(!host.shown, "ordinary panel closes on a focus change")
+                testCompositor.focusedOutputId = host.outputId
+                testRouter.open("a", "")
                 testRouter.toggle("a", JSON.stringify({
                                                           outputId: otherId
                                                       }))

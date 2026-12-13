@@ -30,6 +30,23 @@ useful bash tools. some of these are used as part of my desktop env others are j
   and `brightness_locked`. A failed read or a change the monitor ignored
   exits nonzero and prints an error to stderr.
 
+  `monitorctl picture` shows the current settings alongside three saved
+  profiles: day (user, brightness 72, contrast 50), evening (warm, 36, 50)
+  and night (warm, 12, 45). Reading changes nothing. `monitorctl picture apply
+  night` selects the profile's preset first, then sets brightness and
+  contrast, and checks each write. `monitorctl picture save evening` stores
+  the monitor's current settings as that profile and writes nothing to the
+  monitor. `monitorctl picture brightness 40`, `picture contrast +5` and
+  `picture temp warm` behave like the plain commands. With `--json`, every
+  picture command prints the plain fields plus `monitor`, `modes` (user, warm,
+  srgb) and `profiles`. An sRGB profile's brightness is never written and never
+  compared.
+
+  Saved profiles live in `$XDG_CONFIG_HOME/monitorctl/<id>.json`. The id comes
+  from the EDID vendor, product code and serials, so each monitor keeps its
+  own profiles across ports. Saves replace the file atomically. A malformed
+  file is an error, reported before the monitor is touched.
+
   Jacurutu supplies `ddcutil` and loads `i2c-dev`. Enable DDC/CI under Extra
   on the monitor. Exactly one CU34G2XP must be connected.
 

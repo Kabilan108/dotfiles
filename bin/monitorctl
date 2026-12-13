@@ -6,27 +6,61 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+MONITOR = "AOC CU34G2XP"
 PRESETS = {"user": 11, "srgb": 1, "warm": 5}
+MODES = ["user", "warm", "srgb"]
 CODES = {"brightness": "10", "contrast": "12", "temp": "14"}
+LEVEL = r"[+-]?(?:[0-9]{1,2}|100)"
+DEFAULT_PROFILES = {
+    "day": {"temperature": "user", "brightness": 72, "contrast": 50},
+    "evening": {"temperature": "warm", "brightness": 36, "contrast": 50},
+    "night": {"temperature": "warm", "brightness": 12, "contrast": 45},
+}
+PICTURE_ACTIONS = ("apply", "save", "brightness", "contrast", "temp")
 
 
-def monitor_bus(drm: Path) -> str:
+@dataclass(frozen=True)
+class Monitor:
+    bus: str
+    identity: str
+
+
+def edid_identity(data: bytes) -> str:
+    if len(data) < 128 or data[:8] != b"\x00\xff\xff\xff\xff\xff\xff\x00":
+        raise RuntimeError("the monitor's EDID is too short or has a bad header")
+    packed = int.from_bytes(data[8:10], "big")
+    vendor = "".join(chr(64 + (packed >> shift & 0x1F)) for shift in (10, 5, 0))
+    product = int.from_bytes(data[10:12], "little")
+    serial = int.from_bytes(data[12:16], "little")
+    identity = f"{vendor}-{product:04X}-{serial:08X}"
+    for start in range(54, 126, 18):
+        if data[start : start + 5] == b"\x00\x00\x00\xff\x00":
+            text = (
+                data[start + 5 : start + 18].split(b"\n")[0].decode("ascii", "replace")
+            )
+            if cleaned := re.sub(r"[^A-Za-z0-9]", "", text):
+                identity += f"-{cleaned}"
+    return identity
+
+
+def find_monitor(drm: Path) -> Monitor:
     monitors = []
     for edid in drm.glob("card*-*/edid"):
         data = edid.read_bytes()
         if data[8:10] == b"\x05\xe3" and b"\x00\x00\x00\xfc\x00CU34G2XP\n" in data:
-            monitors.append(edid.parent)
+            monitors.append((edid.parent, data))
     if len(monitors) != 1:
-        raise RuntimeError(f"expected one AOC CU34G2XP, found {len(monitors)}")
-    connector = monitors[0]
+        raise RuntimeError(f"expected one {MONITOR}, found {len(monitors)}")
+    connector, data = monitors[0]
     buses = list(connector.glob("i2c-*")) or [(connector / "ddc").resolve()]
     if len(buses) != 1 or not re.fullmatch(r"i2c-\d+", buses[0].name):
         raise RuntimeError(f"cannot identify the monitor bus on {connector.name}")
-    return buses[0].name.removeprefix("i2c-")
+    return Monitor(buses[0].name.removeprefix("i2c-"), edid_identity(data))
 
 
 def ddc(bus: str, *args: str) -> str:
@@ -91,11 +125,7 @@ def target(current: Settings, command: str, value: str) -> int:
     return int(value)
 
 
-def control(bus: str, command: str, value: str) -> Settings:
-    current = read_settings(bus)
-    if command == "status":
-        return current
-    wanted = target(current, command, value)
+def write_level(bus: str, current: Settings, command: str, wanted: int) -> Settings:
     if getattr(current, command) == wanted:
         return current
     ddc(bus, "--noverify", "setvcp", CODES[command], str(wanted))
@@ -107,54 +137,205 @@ def control(bus: str, command: str, value: str) -> Settings:
     return actual
 
 
+def control(bus: str, command: str, value: str) -> Settings:
+    current = read_settings(bus)
+    if command == "status":
+        return current
+    return write_level(bus, current, command, target(current, command, value))
+
+
+def matches(state: Settings, profile: dict) -> bool:
+    return (
+        state.temperature == profile["temperature"]
+        and state.contrast == profile["contrast"]
+        and (state.brightness_locked or state.brightness == profile["brightness"])
+    )
+
+
+def apply_profile(bus: str, profile: dict) -> Settings:
+    state = read_settings(bus)
+    state = write_level(bus, state, "temp", PRESETS[profile["temperature"]])
+    if not state.brightness_locked:
+        state = write_level(bus, state, "brightness", profile["brightness"])
+    state = write_level(bus, state, "contrast", profile["contrast"])
+    if not matches(state, profile):
+        raise RuntimeError(
+            f"applied {profile}, monitor reports {state.temperature} "
+            f"brightness {state.brightness} contrast {state.contrast}"
+        )
+    return state
+
+
+def profile_path(identity: str) -> Path:
+    config = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(config) / "monitorctl" / f"{identity}.json"
+
+
+def valid_profile(name: str, profile: object) -> dict:
+    if (
+        not isinstance(profile, dict)
+        or set(profile) != {"temperature", "brightness", "contrast"}
+        or profile["temperature"] not in MODES
+        or not all(
+            type(profile[key]) is int and 0 <= profile[key] <= 100
+            for key in ("brightness", "contrast")
+        )
+    ):
+        raise RuntimeError(
+            f"profile {name} needs temperature ({', '.join(MODES)}) "
+            "and brightness and contrast from 0 to 100"
+        )
+    return dict(profile)
+
+
+def load_profiles(path: Path) -> dict:
+    profiles = {name: dict(values) for name, values in DEFAULT_PROFILES.items()}
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        return profiles
+    try:
+        stored = json.loads(text)["profiles"]
+        if not isinstance(stored, dict):
+            raise TypeError("profiles must be an object")
+    except (ValueError, KeyError, TypeError) as error:
+        raise RuntimeError(f"cannot read profiles from {path}: {error!r}") from error
+    for name, values in stored.items():
+        if name not in DEFAULT_PROFILES:
+            raise RuntimeError(f"{path}: unknown profile {name!r}")
+        try:
+            profiles[name] = valid_profile(name, values)
+        except RuntimeError as error:
+            raise RuntimeError(f"{path}: {error}") from error
+    return profiles
+
+
+def store_profiles(path: Path, identity: str, profiles: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = {"monitor": MONITOR, "edid": identity, "profiles": profiles}
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            json.dump(document, handle, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def picture(monitor: Monitor, action: str, value: str) -> tuple[Settings, dict]:
+    path = profile_path(monitor.identity)
+    profiles = load_profiles(path)
+    if action == "":
+        return read_settings(monitor.bus), profiles
+    if action == "apply":
+        return apply_profile(monitor.bus, profiles[value]), profiles
+    if action == "save":
+        state = read_settings(monitor.bus)
+        if state.temperature not in MODES:
+            raise RuntimeError(
+                f"the monitor reports preset {state.temperature}, "
+                f"which is not one of {', '.join(MODES)}"
+            )
+        profiles[value] = {
+            "temperature": state.temperature,
+            "brightness": state.brightness,
+            "contrast": state.contrast,
+        }
+        store_profiles(path, monitor.identity, profiles)
+        return state, profiles
+    return control(monitor.bus, action, value), profiles
+
+
+def validate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    command, value, level = args.command, args.value, args.level
+    if command != "picture":
+        if level:
+            parser.error(f"{command} takes at most one value")
+    elif value in ("", "apply", "save"):
+        if value == "" and level:
+            parser.error("picture takes an action before a value")
+        if value and level not in DEFAULT_PROFILES:
+            parser.error(f"picture {value} expects day, evening or night")
+        return
+    elif value in PICTURE_ACTIONS:
+        command, value = value, level
+    else:
+        parser.error(f"picture expects one of {', '.join(PICTURE_ACTIONS)}")
+    if command == "status" and value:
+        parser.error("status takes no value")
+    if command == "temp" and value not in (*PRESETS, "cycle"):
+        parser.error("temp expects user, srgb, warm or cycle")
+    if command in ("brightness", "contrast") and not re.fullmatch(LEVEL, value):
+        parser.error(f"{command} expects 0..100 or a signed step such as +5 or -5")
+
+
+def summary(state: Settings) -> str:
+    locked = " (locked)" if state.brightness_locked else ""
+    return f"{state.temperature}  brightness {state.brightness}{locked}  contrast {state.contrast}"
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Control the AOC CU34G2XP.")
+    parser = argparse.ArgumentParser(description=f"Control the {MONITOR}.")
     parser.add_argument("--json", action="store_true", help="print settings as JSON")
     parser.add_argument(
-        "command", nargs="?", default="status", choices=["status", *CODES]
+        "command", nargs="?", default="status", choices=["status", *CODES, "picture"]
     )
     parser.add_argument(
         "value",
         nargs="?",
         default="",
-        help="user, srgb, warm, cycle or a level (0..100, +N, -N)",
+        help="user, srgb, warm, cycle or a level (0..100, +N, -N); "
+        "after picture: apply, save, brightness, contrast or temp",
+    )
+    parser.add_argument(
+        "level",
+        nargs="?",
+        default="",
+        help="after picture apply or save: day, evening or night; "
+        "after picture brightness, contrast or temp: its value",
     )
     args = parser.parse_args()
-    if args.command == "status" and args.value:
-        parser.error("status takes no value")
-    if args.command == "temp" and args.value not in (*PRESETS, "cycle"):
-        parser.error("temp expects user, srgb, warm or cycle")
-    if args.command in ("brightness", "contrast") and not re.fullmatch(
-        r"[+-]?(?:[0-9]{1,2}|100)", args.value
-    ):
-        parser.error(f"{args.command} expects 0..100 or a signed step such as +5 or -5")
+    validate(parser, args)
 
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
     with (runtime / "monitorctl.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        bus = monitor_bus(Path("/sys/class/drm"))
-        device = Path(f"/dev/i2c-{bus}")
+        monitor = find_monitor(Path("/sys/class/drm"))
+        device = Path(f"/dev/i2c-{monitor.bus}")
         if not device.exists():
             raise RuntimeError(f"{device} is missing. Load i2c-dev first.")
         if not os.access(device, os.R_OK | os.W_OK):
             raise RuntimeError(f"no access to {device}. Check the ddcutil udev rules.")
-        state = control(bus, args.command, args.value)
+        if args.command == "picture":
+            state, profiles = picture(monitor, args.value, args.level)
+        else:
+            state, profiles = control(monitor.bus, args.command, args.value), None
 
+    report = {
+        "temperature": state.temperature,
+        "brightness": state.brightness,
+        "contrast": state.contrast,
+        "brightness_locked": state.brightness_locked,
+    }
+    if profiles is not None:
+        report |= {"monitor": MONITOR, "modes": MODES, "profiles": profiles}
     if args.json:
+        print(json.dumps(report))
+        return
+    print(summary(state))
+    for name, profile in (profiles or {}).items():
         print(
-            json.dumps(
-                {
-                    "temperature": state.temperature,
-                    "brightness": state.brightness,
-                    "contrast": state.contrast,
-                    "brightness_locked": state.brightness_locked,
-                }
-            )
-        )
-    else:
-        locked = " (locked)" if state.brightness_locked else ""
-        print(
-            f"{state.temperature}  brightness {state.brightness}{locked}  contrast {state.contrast}"
+            f"{name:<8} {profile['temperature']}  brightness {profile['brightness']}"
+            f"  contrast {profile['contrast']}"
         )
 
 

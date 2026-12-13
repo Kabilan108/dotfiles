@@ -13,6 +13,10 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     readonly property bool shown: panelContent !== null
+    readonly property bool centered: wantsCenter(panelContent)
+    function wantsCenter(item) {
+        return item?.centered === true
+    }
     readonly property real barBottom: theme.metrics ? theme.metrics.barHeight
                                                       + theme.metrics.barOuterGap : 0
     readonly property real edge: theme.metrics ? 3 * theme.metrics.spaceUnit : 0
@@ -29,7 +33,8 @@ PanelWindow {
     }
     WlrLayershell.namespace: "stillsuit.panel"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: centered ? WlrKeyboardFocus.Exclusive : shown
+                                            ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: shown ? panelRegion : emptyRegion
     MouseArea {
         id: dismissArea
@@ -59,6 +64,8 @@ PanelWindow {
             id: contentArea
             objectName: "panel-host-content"
             x: {
+                if (root.centered)
+                    return Math.round((parent.width - width) / 2)
                 var right = Math.max(0, root.width - width - root.edge)
                 if (root.anchorCenterX < 0)
                     return right
@@ -66,7 +73,8 @@ PanelWindow {
                                                                       / 2)))
 
             }
-            y: root.edge
+            y: root.centered ? Math.max(root.edge, Math.round((root.height - height) / 2)
+                                        - root.barBottom) : root.edge
             width: Math.min(root.panelContent?.implicitWidth ?? 0, Math.max(0, parent.width - 2
                                                                             * root.edge))
             height: Math.min(root.panelContent?.implicitHeight ?? 0, Math.max(0, parent.height - 2

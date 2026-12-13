@@ -21,6 +21,16 @@ let
     inherit meetingEnqueueHelper;
     omarecord = inputs.omarecord.packages.${pkgs.stdenv.hostPlatform.system}.omarecord;
   };
+  displayHelper = pkgs.callPackage ../../../../packages/stillsuit-shell/display-helper.nix {
+    niri = niriPackage;
+  };
+  pictureHelper = pkgs.writeShellApplication {
+    name = "stillsuit-picture";
+    runtimeInputs = [ pkgs.ddcutil ];
+    text = ''
+      exec ${lib.getExe pkgs.python3} -P ${../../../../bin/monitorctl} "$@"
+    '';
+  };
   networkHelper = pkgs.callPackage ../../../../packages/stillsuit-shell/network-helper.nix { };
   remminaListHelper =
     pkgs.callPackage ../../../../packages/stillsuit-shell/remmina-list-helper.nix
@@ -181,6 +191,8 @@ in
       }
     )
     (builtinPlugin "clock")
+    ((builtinPlugin "displays") // { settings.helperPath = lib.getExe displayHelper; })
+    ((builtinPlugin "picture") // { settings.helperPath = lib.getExe pictureHelper; })
     (
       (builtinPlugin "dev-checkouts")
       // {

@@ -236,6 +236,10 @@ QtObject {
 
         function onFocusedOutputIdChanged() {
             root._closeMenusAwayFrom(root._currentFocusedOutputId())
+            if (root.presentedId && root.presentedId === root.internalActiveId
+                    && root._placedInstance(root.presentedId, "panel")?.keepOnOutputFocusChange
+                    === true)
+                return
             if (root.presentedId !== "" && root.placementOutputId(root.presentedId)
                     !== root._currentFocusedOutputId()) {
                 root.dismissPanels()

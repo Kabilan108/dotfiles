@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Display arrangement helper for the Stillsuit displays plugin.
+
+One request per invocation, one JSON object on stdout:
+
+    status                  connected outputs, their arrangement, and mirror state
+    extend OUTPUT SIDE      enable OUTPUT beside the others (left/right/above/below)
+    move OUTPUT ANCHOR SIDE move an active output without enabling any others
+    mirror OUTPUT           show the primary output fullscreen on OUTPUT via wl-mirror
+    only OUTPUT             enable OUTPUT and turn every other output off
+    laptop                  turn every output except the primary off
+
+Changes go through `niri msg output`, so they are temporary: niri forgets them
+when the output section of its config changes.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from typing import Any
+
+MIRROR_APP_ID = "at.yrlf.wl_mirror"
+MIRROR_TITLE = "Stillsuit display mirror"
+MIRROR_UNIT = "stillsuit-display-mirror"
+SIDES = ("left", "right", "above", "below")
+OUTPUT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+class HelperError(Exception):
+    pass
+
+
+def _run(command: list[str], *, check: bool = True, timeout: int = 10) -> str:
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=timeout, check=False
+    )
+    if check and result.returncode != 0:
+        detail = result.stderr.strip().splitlines()
+        raise HelperError(detail[-1] if detail else f"{command[0]} exited {result.returncode}")
+    return result.stdout
+
+
+def _niri_json(*request: str) -> Any:
+    return json.loads(_run(["niri", "msg", "--json", *request]))
+
+
+def _niri_output(name: str, *action: str) -> None:
+    _run(["niri", "msg", "output", name, *action])
+
+
+def primary_name(outputs: dict[str, Any]) -> str:
+    builtin = sorted(name for name in outputs if name.startswith(("eDP", "LVDS", "DSI")))
+    if builtin:
+        return builtin[0]
+    if not outputs:
+        raise HelperError("No outputs connected")
+    return min(outputs)
+
+
+def rect(output: dict[str, Any]) -> tuple[int, int, int, int] | None:
+    logical = output.get("logical")
+    if not logical:
+        return None
+    return (
+        int(logical["x"]),
+        int(logical["y"]),
+        int(logical["width"]),
+        int(logical["height"]),
+    )
+
+
+def side_of(target: tuple[int, int, int, int], anchor: tuple[int, int, int, int]) -> str:
+    tx, ty, tw, th = target
+    ax, ay, aw, ah = anchor
+    if tx >= ax + aw:
+        return "right"
+    if tx + tw <= ax:
+        return "left"
+    if ty + th <= ay:
+        return "above"
+    if ty >= ay + ah:
+        return "below"
+    return "overlap"
+
+
+def placement(
+    side: str,
+    size: tuple[int, int],
+    anchor: tuple[int, int, int, int],
+    others: list[tuple[int, int, int, int]],
+) -> tuple[int, int]:
+    """Position beyond every other enabled output on `side`, centred on the anchor."""
+    width, height = size
+    ax, ay, aw, ah = anchor
+    boxes = [anchor, *others]
+    if side == "right":
+        return max(x + w for x, _, w, _ in boxes), ay + (ah - height) // 2
+    if side == "left":
+        return min(x for x, _, _, _ in boxes) - width, ay + (ah - height) // 2
+    if side == "above":
+        return ax + (aw - width) // 2, min(y for _, y, _, _ in boxes) - height
+    if side == "below":
+        return ax + (aw - width) // 2, max(y + h for _, y, _, h in boxes)
+    raise HelperError(f"Unknown side {side}")
+
+
+def is_mirror(window: dict[str, Any]) -> bool:
+    return window.get("app_id") == MIRROR_APP_ID and window.get("title") == MIRROR_TITLE
+
+
+def mirror_target(windows: list[dict[str, Any]], workspaces: list[dict[str, Any]]) -> str:
+    outputs_by_workspace = {w.get("id"): w.get("output") for w in workspaces}
+    for window in windows:
+        if is_mirror(window):
+            return str(outputs_by_workspace.get(window.get("workspace_id")) or "")
+    return ""
+
+
+def describe(
+    outputs: dict[str, Any], windows: list[dict[str, Any]], workspaces: list[dict[str, Any]]
+) -> dict[str, Any]:
+    primary = primary_name(outputs)
+    primary_rect = rect(outputs[primary])
+    mirrored = mirror_target(windows, workspaces)
+    enabled = [name for name, output in outputs.items() if rect(output) is not None]
+    rows = []
+    for name in sorted(outputs, key=lambda n: (n != primary, n)):
+        output = outputs[name]
+        box = rect(output)
+        if box is None:
+            mode = "off"
+        elif name == mirrored:
+            mode = "mirror"
+        elif enabled == [name] and name != primary:
+            mode = "only"
+        else:
+            mode = "extend"
+        side = ""
+        if name != primary and box is not None and primary_rect is not None:
+            side = side_of(box, primary_rect)
+        current = output.get("current_mode")
+        modes = output.get("modes") or []
+        resolution = ""
+        if isinstance(current, int) and 0 <= current < len(modes):
+            resolution = f"{modes[current]['width']}x{modes[current]['height']}"
+        label = " ".join(str(part) for part in (output.get("make"), output.get("model")) if part)
+        rows.append({
+            "name": name,
+            "label": label or name,
+            "primary": name == primary,
+            "enabled": box is not None,
+            "mode": mode,
+            "side": side,
+            "resolution": resolution,
+            "x": box[0] if box else 0,
+            "y": box[1] if box else 0,
+            "width": box[2] if box else 0,
+            "height": box[3] if box else 0,
+        })
+    return {
+        "schema_version": 1,
+        "primary": primary,
+        "mirror": {"active": mirrored != "", "source": primary, "target": mirrored},
+        "outputs": rows,
+    }
+
+
+def status() -> dict[str, Any]:
+    return describe(_niri_json("outputs"), _niri_json("windows"), _niri_json("workspaces"))
+
+
+def _require_external(outputs: dict[str, Any], name: str) -> str:
+    if not OUTPUT_NAME.match(name) or name not in outputs:
+        raise HelperError(f"Output {name} is not connected")
+    primary = primary_name(outputs)
+    if name == primary:
+        raise HelperError(f"{name} is the primary output")
+    return primary
+
+
+def _ensure_on(name: str) -> dict[str, Any]:
+    _niri_output(name, "on")
+    for _ in range(20):
+        outputs = _niri_json("outputs")
+        if rect(outputs[name]) is not None:
+            return outputs
+        time.sleep(0.1)
+    raise HelperError(f"{name} did not turn on")
+
+
+def stop_mirror() -> None:
+    _run(["systemctl", "--user", "stop", f"{MIRROR_UNIT}.service"], check=False)
+
+
+def extend(name: str, side: str) -> dict[str, Any]:
+    if side not in SIDES:
+        raise HelperError(f"Unknown side {side}")
+    outputs = _niri_json("outputs")
+    primary = _require_external(outputs, name)
+    if mirror_target(_niri_json("windows"), _niri_json("workspaces")) == name:
+        stop_mirror()
+    if rect(outputs[primary]) is None:
+        _niri_output(primary, "on")
+    outputs = _ensure_on(name)
+    for _ in range(20):
+        if rect(outputs[primary]) is not None:
+            break
+        time.sleep(0.1)
+        outputs = _niri_json("outputs")
+    return position(outputs, name, primary, side)
+
+
+def position(
+    outputs: dict[str, Any], name: str, reference: str, side: str
+) -> dict[str, Any]:
+    if name == reference or not all(
+        OUTPUT_NAME.fullmatch(key) and key in outputs for key in (name, reference)
+    ):
+        raise HelperError("Select two connected displays")
+    anchor = rect(outputs[reference])
+    target = rect(outputs[name])
+    if anchor is None or target is None:
+        raise HelperError("Both displays must be enabled")
+    others = [
+        box
+        for other, output in outputs.items()
+        if other not in (name, reference) and (box := rect(output)) is not None
+    ]
+    x, y = placement(side, (target[2], target[3]), anchor, others)
+    _niri_output(name, "position", "set", "--", str(x), str(y))
+    return status()
+
+
+def mirror(name: str) -> dict[str, Any]:
+    outputs = _niri_json("outputs")
+    primary = _require_external(outputs, name)
+    stop_mirror()
+    if rect(outputs[primary]) is None:
+        _niri_output(primary, "on")
+    _ensure_on(name)
+    wl_mirror = shutil.which("wl-mirror")
+    if wl_mirror is None:
+        raise HelperError("wl-mirror is not installed")
+    _run([
+        "systemd-run", "--user", "--quiet", "--collect",
+        f"--unit={MIRROR_UNIT}", "--setenv=WAYLAND_DISPLAY",
+        wl_mirror, "--title", MIRROR_TITLE, "--fullscreen-output", name, primary,
+    ])
+    window = None
+    for _ in range(30):
+        window = next(
+            (w for w in _niri_json("windows") if is_mirror(w)), None
+        )
+        if window is not None:
+            break
+        time.sleep(0.1)
+    if window is None:
+        raise HelperError("wl-mirror window never appeared")
+    if mirror_target([window], _niri_json("workspaces")) != name:
+        _run(["niri", "msg", "action", "move-window-to-monitor", "--id", str(window["id"]), name])
+    return status()
+
+
+def only(name: str) -> dict[str, Any]:
+    outputs = _niri_json("outputs")
+    _require_external(outputs, name)
+    stop_mirror()
+    _ensure_on(name)
+    for other in outputs:
+        if other != name and rect(outputs[other]) is not None:
+            _niri_output(other, "off")
+    return status()
+
+
+def laptop() -> dict[str, Any]:
+    outputs = _niri_json("outputs")
+    primary = primary_name(outputs)
+    stop_mirror()
+    if rect(outputs[primary]) is None:
+        _ensure_on(primary)
+    for other, output in outputs.items():
+        if other != primary and rect(output) is not None:
+            _niri_output(other, "off")
+    return status()
+
+
+def main(argv: list[str]) -> int:
+    request = argv[1:] or ["status"]
+    handlers = {
+        ("status", 0): lambda: status(),
+        ("extend", 2): lambda: extend(request[1], request[2]),
+        ("move", 3): lambda: position(_niri_json("outputs"), *request[1:]),
+        ("mirror", 1): lambda: mirror(request[1]),
+        ("only", 1): lambda: only(request[1]),
+        ("laptop", 0): lambda: laptop(),
+    }
+    handler = handlers.get((request[0], len(request) - 1))
+    if handler is None:
+        print(json.dumps({"error": f"Unknown request: {' '.join(request)}"}))
+        return 2
+    try:
+        print(json.dumps(handler()))
+    except (HelperError, subprocess.TimeoutExpired, json.JSONDecodeError, KeyError) as error:
+        print(json.dumps({"error": str(error)}))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -246,6 +246,8 @@ binds {
     Mod+V hotkey-overlay-title="Clipboard" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.launcher" "{\"mode\":\"clipboard\"}"; }
 
     Mod+A hotkey-overlay-title="Audio Mixer" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.audio" "{}"; }
+    Mod+M hotkey-overlay-title="Picture" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.picture" "{}"; }
+    Mod+Alt+M hotkey-overlay-title="Display Layout" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.displays" "{}"; }
     Mod+Alt+B hotkey-overlay-title="Bluetooth" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.bluetooth" "{}"; }
     Mod+N hotkey-overlay-title="Toggle Quiet Mode" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-notifications" "toggleQuiet"; }
     Mod+Alt+R hotkey-overlay-title="Screen Recording" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.recording" "{}"; }
