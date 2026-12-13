@@ -88,10 +88,13 @@ in
     };
   };
 
-  systemd.services.podman-executor-v2.serviceConfig.ExecCondition = utils.escapeSystemdExecArgs [
-    (lib.getExe gate)
-    executor.image
-  ];
+  systemd.services.podman-executor-v2 = {
+    after = [ "tailscaled.service" ];
+    serviceConfig.ExecCondition = utils.escapeSystemdExecArgs [
+      (lib.getExe gate)
+      executor.image
+    ];
+  };
 
   dotfiles.alerts.exclude = [
     "restic-backups-executor.service"

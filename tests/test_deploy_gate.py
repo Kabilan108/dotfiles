@@ -74,6 +74,7 @@ STUBS = {
     "nixos-rebuild": (
         'root=${{TEST_ROOT:-{tmp}}}\n'
         'echo "$*" >> "$root/rebuilds"\n'
+        'if [[ -n ${{TEST_REBUILD_ERROR:-}} ]]; then echo "$TEST_REBUILD_ERROR" >&2; fi\n'
         '[[ ${{NIXOS_REBUILD_EXIT:-0}} == 0 ]] || exit "$NIXOS_REBUILD_EXIT"\n'
         "case $1 in\n"
         "build)\n"
@@ -1103,6 +1104,15 @@ class Deploy(DeployGate):
         message = self.git("cat-file", "tag", tag, cwd=self.origin)
         self.assertIn(" fixthing", message)
         self.assertNotIn("\r", message)
+
+    def test_reports_nvidia_mismatch_on_failed_host(self) -> None:
+        r = self.deploy(
+            "--yes", "--key", str(KEYS["yk"]), "sietch",
+            NIXOS_REBUILD_EXIT="4",
+            TEST_REBUILD_ERROR="failed to initialize NVML: Driver/library version mismatch",
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("NVIDIA driver/library mismatch. Reboot sietch, then run deploy sietch", r.stdout)
 
     def test_reports_a_failed_deploy(self) -> None:
         r = self.deploy("--yes", "--key", str(KEYS["yk"]), "sietch", NIXOS_REBUILD_EXIT="1")

@@ -24,7 +24,19 @@ if [ "$recorded" = "$version" ]; then
 fi
 
 echo "backup: Executor changes from $recorded to $version; taking a snapshot first"
-if "$GATE_REPOSITORY_READY" \
+repository_ready() {
+  local delay
+  for delay in 3 6; do
+    if "$GATE_REPOSITORY_READY"; then
+      return 0
+    fi
+    echo "backup: retrying repository access in ${delay}s" >&2
+    sleep "$delay"
+  done
+  "$GATE_REPOSITORY_READY"
+}
+
+if repository_ready \
   && restic backup --retry-lock 1h --tag executor --tag pre-update "$GATE_DATA_DIR"; then
   record
   echo "backup: snapshot taken; starting $version"

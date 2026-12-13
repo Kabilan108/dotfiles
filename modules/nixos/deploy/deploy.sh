@@ -237,6 +237,9 @@ for host in "${hosts[@]}"; do
   status=$(cat "$logs/$host.status" 2>/dev/null || echo unknown)
   if [[ $status != 0 ]]; then
     result[$host]="failed: the deploy exited $status; see its log above"
+    if grep -Fiq 'failed to initialize nvml: Driver/library version mismatch' "$logs/$host.log"; then
+      result[$host]+=". NVIDIA driver/library mismatch. Reboot $host, then run deploy $host"
+    fi
   elif ! grep -qxF "$host deployed $tag $commit" "$logs/$host.log"; then
     result[$host]="failed: it didn't report deploying $tag; see its log above"
   elif ! grep -qxF "$host runs $commit" "$logs/$host.log"; then
