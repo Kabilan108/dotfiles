@@ -127,6 +127,14 @@ window-rule {
 }
 
 window-rule {
+  match app-id=r#"^com.onepassword.OnePassword$"#
+  open-floating true
+  default-column-width { fixed 1150; }
+  default-window-height { fixed 700; }
+  default-floating-position x=64 y=64 relative-to="bottom-right"
+}
+
+window-rule {
     match app-id=r#"^nm-connection-editor$"#
     open-floating true
     default-column-width { fixed 560; }
@@ -146,8 +154,9 @@ window-rule {
 window-rule {
     match app-id=r#"^scout$"#
     open-floating true
-    default-column-width { proportion 0.6; }
-    default-window-height { proportion 0.7; }
+    default-column-width { fixed 1150; }
+    default-window-height { fixed 850; }
+    default-floating-position x=64 y=64 relative-to="bottom-left"
 }
 
 window-rule {
