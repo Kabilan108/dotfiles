@@ -1,6 +1,6 @@
 model = "gpt-6.3-astra"
 
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 
 personality = "pragmatic"
 service_tier = "priority"
