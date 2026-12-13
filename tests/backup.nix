@@ -232,8 +232,29 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl reset-failed")
         machine.succeed("systemctl start restic-backups-files.service")
 
-    with subtest("the monthly check passes"):
+    with subtest("the monthly check records a readable success status"):
         machine.succeed("systemctl start restic-backups-check.service")
+        check_success = status("check")
+        assert check_success["host"] == "testhost", check_success
+        assert check_success["job"] == "check", check_success
+        assert check_success["last_result"] == "success", check_success
+        assert check_success["last_exit_status"] == "0", check_success
+        assert check_success["last_success"] == check_success["last_attempt"], check_success
+        assert check_success["repository_bytes"] > 0 and check_success["nas_free_bytes"] > 0, check_success
+        assert machine.succeed("stat -c %a /var/lib/backup-status/testhost-check.json").strip() == "644"
+
+    with subtest("a failed check records failure and preserves its last success"):
+        machine.succeed("echo incorrect-horse > /var/lib/backup-password")
+        run_to_failure("check")
+        check_failure = status("check")
+        assert check_failure["last_result"] == "exit-code", check_failure
+        assert check_failure["last_exit_status"] != "0", check_failure
+        assert check_failure["last_success"] == check_success["last_success"], check_failure
+        assert check_failure["repository_bytes"] == check_success["repository_bytes"], check_failure
+        machine.succeed("echo correct-horse > /var/lib/backup-password")
+        machine.succeed("systemctl reset-failed")
+        machine.succeed("systemctl start restic-backups-check.service")
+        assert status("check")["last_result"] == "success", status("check")
 
     with subtest("a one-off archive is tagged for keeps"):
         machine.succeed("echo thesis > /data/drexel/paper.tex")

@@ -501,7 +501,10 @@ in
               ${guard}
               ${repositoryCheck}
             '';
-            backupCleanupCommand = retryCommand "check";
+            backupCleanupCommand = ''
+              ${lib.getExe status} check || echo "backup: recording the status failed" >&2
+              ${retryCommand "check"}
+            '';
           };
         };
 
