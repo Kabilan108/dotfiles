@@ -1545,6 +1545,40 @@ ShellRoot {
             }
         },
         {
+            name: "clipboard search reorders visible and offscreen rows",
+            act: function () {
+                var items = root.noteItems()
+                var alphabet = "onet abcdef"
+                var seed = 24
+                for (var item of items) {
+                    item.preview = ""
+                    for (var i = 0; i < 35; i++) {
+                        seed = seed * 16807 % 2147483647
+                        item.preview += alphabet[seed % alphabet.length]
+                    }
+                }
+                var saved = root.fakeClipboard.items
+                root.fakeClipboard.items = items
+                root.fakeClipboard.revision++
+                root.openMenu('{"mode":"clipboard"}')
+                var list = root.resultList()
+                for (var query of ["", "n", "no", "not", "note", "not", "no", "n", "", "o", "on"]) {
+                    root.type(query)
+                    menu.revealSelection()
+                    list.forceLayout()
+                    root.expect(list.count === service.rows.length, "result count for " + query)
+                    for (var index = 0; index < 8; index++) {
+                        var row = list.itemAtIndex(index)
+                        root.expect(row && row.row && row.row.key === service.rows[index].key,
+                                    "result " + index + " for " + query)
+                    }
+                }
+                root.fakeClipboard.items = saved
+                root.fakeClipboard.revision++
+                root.fakeActions.surfaceClose("stillsuit.launcher")
+            }
+        },
+        {
             name: "narrowed rows keep their delegates",
             act: function () {
                 root.savedItems = root.fakeClipboard.items

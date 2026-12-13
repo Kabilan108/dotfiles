@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
-import Quickshell
 import "../../../ui" as Ui
 
 FocusScope {
@@ -244,6 +243,31 @@ FocusScope {
         }
     }
 
+    ListModel {
+        id: resultKeys
+        readonly property var keys: root.keyedRows.keys
+
+        onKeysChanged: {
+            const positions = Object.create(null)
+            for (let i = 0; i < keys.length; i++)
+                positions[keys[i]] = i
+            let next = keys.length
+            for (let i = count - 1; i >= 0; i--) {
+                const position = positions[get(i).rowKey]
+                if (position !== undefined && position < next)
+                    next = position
+                else
+                    remove(i)
+            }
+            for (let i = 0; i < keys.length; i++) {
+                if (i >= count || get(i).rowKey !== keys[i])
+                    insert(i, {
+                               rowKey: keys[i]
+                           })
+            }
+        }
+    }
+
     Connections {
         target: root.service
         function onSelectedIndexChanged() {
@@ -391,9 +415,7 @@ FocusScope {
                         reuseItems: true
                         boundsBehavior: Flickable.StopAtBounds
                         interactive: contentHeight > height
-                        model: ScriptModel {
-                            values: root.keyedRows.keys
-                        }
+                        model: resultKeys
                         delegate: resultRow
 
                         Controls.ScrollBar.vertical: Ui.ShellScrollBar {
@@ -628,9 +650,9 @@ FocusScope {
             id: rowItem
             objectName: "launcher-row"
             required property int index
-            required property string modelData
-            readonly property var row: root.keyedRows.rows[modelData] || null
-            readonly property bool selected: modelData === root.selectedKey
+            required property string rowKey
+            readonly property var row: root.keyedRows.rows[rowKey] || null
+            readonly property bool selected: rowKey === root.selectedKey
             readonly property string shellIcon: root.shellIconName(row)
             readonly property string detail: root.rowDetail(row)
             readonly property real textStart: icon.x + icon.width + root.unit * 3

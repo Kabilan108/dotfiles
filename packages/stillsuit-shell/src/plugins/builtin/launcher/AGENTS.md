@@ -24,3 +24,4 @@
 ## Menu
 
 - Keep `availableHeight` in `Menu.qml` reading the window height minus its parent's and its own `y`. It matches the cap in `packages/stillsuit-shell/src/core/MenuHost.qml` only while the host puts the menu in a content item at window coordinates; if the host nests the menu deeper or starts passing its own limit, read that limit instead, or the clipboard preview overflows on short outputs.
+- Keep result updates in `Menu.qml` to removals and insertions. Quickshell 0.3.2 with Qt 6.12.0 can segfault in `QQmlDelegateModelPrivate::itemsMoved` when `ScriptModel` reorders search results, even with unique string keys. The clipboard search case in `packages/stillsuit-shell/src/tests/launcher-qml/fixture-shell.qml` reproduces it with seed 24.
