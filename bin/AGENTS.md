@@ -7,6 +7,12 @@
 - Clear inherited OP_ variables with the `${!OP_@}` expansion, not compgen. The bash that env finds may lack the completion builtins.
 - Review the argument checks after any op upgrade that changes its flag parser or env-file expansion. They mirror op's parsing: op expands dollar variables in env files from its own environment (which holds the token), takes a bare word before the separator as the command, and lets a value-taking flag consume the next argument even when it is the separator.
 
+## monitorctl
+
+- Keep model-specific controls and preset restrictions in `monitorctl` and report them to the Stillsuit Picture panel. Two monitors can use different control codes for the same preset name.
+- Use the monitor's EDID identity for saved profiles and resolve its current I²C bus before each operation. Ports and bus numbers can change, and two monitors of the same model need separate profiles. If the identity is ambiguous, refuse the write.
+- Verify controls on each new model before exposing them in Picture. The AOC CU34G2XP locks brightness in sRGB and remembers brightness separately for each preset. Other models may behave differently.
+
 ## Other scripts
 
 - `try-session` reads `TRY_BIN` and `TRY_PATH` from the `try-session.env` file that `home/shell.nix` writes under the XDG config directory, not from the environment. It runs in a tmux popup, and a long-lived tmux server never sees session variables added after it started.
