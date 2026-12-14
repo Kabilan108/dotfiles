@@ -166,6 +166,12 @@ in
         icon = "jetkvm";
         class = "SietchKVM";
       }
+      {
+        name = "Crunchyroll";
+        url = "https://www.crunchyroll.com";
+        icon = "crunchyroll";
+        class = "Crunchyroll";
+      }
     ];
   };
 
