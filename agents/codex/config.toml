@@ -49,6 +49,9 @@ wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = true
 
+[model_providers.cpa.capabilities]
+remote_compaction = "v2"
+
 [mcp_servers.executor]
 url = "https://executor-v2.sole-pierce.ts.net/mcp?elicitation_mode=browser"
 
