@@ -116,7 +116,7 @@ EXECUTOR_KEY_FILE = Path(
     )
 ).expanduser()
 RESULT_SCHEMA_VERSION = 3
-GENERATION_VERSION = "2026-11-11.1"
+GENERATION_VERSION = "2026-12-14.1"
 UNKNOWN_SPEAKER_MIN_SECONDS = 15.0
 SPEAKER_LABEL_PATTERN = re.compile(r"\bSPEAKER_\d+\b")
 ANCHOR_MAX_SECONDS = 25.0
@@ -177,7 +177,6 @@ CODEX_EXPECTED_TOOLS = frozenset(
         "namespace:functions",
         "exec",
         "wait",
-        "request_user_input",
         "request_user_input_async",
         "apply_patch",
         "list_mcp_resource_templates",

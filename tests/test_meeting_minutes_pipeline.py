@@ -532,7 +532,6 @@ if probe:
                 )
             )},
             {"type": "function", "name": "wait"},
-            {"type": "function", "name": "request_user_input"},
             {"type": "function", "name": "request_user_input_async"},
         ]}
     ]
@@ -1920,7 +1919,6 @@ def test_tool_check_requires_the_exact_tool_set(
                             "description": "### `apply_patch`\n",
                         },
                         {"type": "function", "name": "wait"},
-                        {"type": "function", "name": "request_user_input"},
                         {"type": "function", "name": "request_user_input_async"},
                     ],
                 }
