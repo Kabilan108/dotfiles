@@ -63,8 +63,6 @@ in
     sietch
     jacurutu
   ];
-  "secrets/hark/sietch-config.json.age".publicKeys = [ sietch ];
-  "secrets/hark/jacurutu-config.json.age".publicKeys = [ jacurutu ];
   "secrets/hark/e-boost-automations.curl.age".publicKeys = [
     sietch
     jacurutu

@@ -1,16 +1,17 @@
 # Fleet credentials and integration provisioning
 
-Sietch and jacurutu use the same `harkctl` commands. The dotfiles flake selects
-the machine credential at activation:
+## Renew a machine token
 
-| Purpose | Runtime path | Encrypted source under `~/dotfiles` |
-| --- | --- | --- |
-| Sietch agent identity | `~/.config/hark/config.json` | `secrets/hark/sietch-config.json.age` |
-| Jacurutu agent identity | `~/.config/hark/config.json` | `secrets/hark/jacurutu-config.json.age` |
+Run `harkctl auth login --client-name "Jacurutu agents"` on jacurutu. On
+sietch, run `harkctl auth login --client-name "Sietch agents" --no-open`
+in a private terminal. Open the displayed URL and approve the code for
+that host. Keep the code out of chat and logs.
 
-Each host credential is encrypted only for that host, so one can be revoked
-without disabling the other. The same machine connection sends work for every
-project. Projects need no token, webhook, local config, or agenix declaration.
+Check the login with `harkctl auth status | jq '{authenticated, expiresAt: .token.expiresAt}'`.
+The CLI saves each login in `~/.config/hark/config.json`. Renew it on the
+same machine when it expires. No rebuild is needed. Each login covers every
+project and can be revoked independently. Agenix manages the integration
+webhooks.
 
 ## Provision a service integration
 
@@ -44,16 +45,3 @@ user, uses the machine connection and `--project` instead.
 
 An integration can still set a project in its request payload. The webhook
 selects the sender and authentication; the project controls inbox grouping.
-
-## Renew a machine token
-
-The live config path is an agenix-managed symlink. `harkctl auth login` could
-replace it, and `auth logout` could remove it and revoke the host token. Use a
-private temporary config for renewal.
-
-Create a directory with `umask 077` and `hark_provision_dir=$(mktemp -d)`, then
-set `HARK_CONFIG="$hark_provision_dir/config.json"` for login and validation.
-Authorize the login as `Sietch agents` or `Jacurutu agents`. Validate it with
-`auth status`, encrypt it only for the target host, and rebuild that host. Revoke
-the old token after the replacement works. Record its expiry in the handoff;
-agenix does not extend the API token's lifetime.

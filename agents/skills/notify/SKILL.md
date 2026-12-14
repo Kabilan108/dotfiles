@@ -34,9 +34,9 @@ artifact URL when available. Notify once per meaningful boundary. Accepted
 delivery is not proof of phone display. Inspect errors before retrying with the
 same idempotency key.
 
-The flake selects the host-specific `~/.config/hark/config.json` on sietch and
-jacurutu. Keep credential contents out of prompts, commands, logs, and Git. If a
-machine credential needs renewal, read [fleet credentials](references/fleet.md).
+Each host stores its own login in `~/.config/hark/config.json`. Keep credential
+contents out of prompts, commands, logs, and Git. For renewal, read
+[fleet credentials](references/fleet.md).
 
 ## Replies and approvals
 

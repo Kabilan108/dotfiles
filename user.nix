@@ -23,13 +23,12 @@ let
     "sietch"
     "jacurutu"
   ];
-  harkConfigFile =
-    if hostName == "sietch" then
-      ./secrets/hark/sietch-config.json.age
-    else
-      ./secrets/hark/jacurutu-config.json.age;
 in
 {
+  systemd.tmpfiles.rules = lib.optionals isHarkHost [
+    "d ${home}/.config/hark 0700 kabilan users -"
+  ];
+
   users.users.kabilan = {
     isNormalUser = true;
     description = "Tony Kabilan Okeke";
@@ -178,14 +177,6 @@ in
     secrets."secrets/hark/fleet-maintenance.curl.age" = lib.mkIf isHarkHost {
       file = ./secrets/hark/fleet-maintenance.curl.age;
       path = "${home}/.config/hark/integrations/fleet-maintenance.curl";
-      mode = "0600";
-      owner = "kabilan";
-      group = "users";
-    };
-
-    secrets."secrets/hark/config.json.age" = lib.mkIf isHarkHost {
-      file = harkConfigFile;
-      path = "${home}/.config/hark/config.json";
       mode = "0600";
       owner = "kabilan";
       group = "users";
