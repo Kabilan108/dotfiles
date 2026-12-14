@@ -89,7 +89,7 @@ in
     selfhost.tailnetServices.executor-v2.port = port;
 
     virtualisation.oci-containers.containers.executor-v2 = {
-      image = "ghcr.io/usefulsoftwareco/executor-selfhost:2.0.0-beta.83@sha256:cc23d9ead751c53ae75a9d42122f7139fd130c4d6b2ac66506cdad07e61a786c";
+      image = "ghcr.io/usefulsoftwareco/executor-selfhost:2.0.0-beta.90@sha256:f3b7d4d0dcafafcfd755a08b92ad2552e07de5fb5929f82a24e6c72ec305ff1e";
       user = "${id}:${id}";
       volumes = [
         "/var/lib/executor-v2:/app/data"
@@ -110,6 +110,7 @@ in
           map (p: "http://127.0.0.1:${toString p}") localPorts ++ cfg.officeServices
         );
         EXECUTOR_APP_WORKERS = "16";
+        EXECUTOR_APPS_PLATFORM = "false";
       };
       extraOptions = [
         "--network=host"

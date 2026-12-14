@@ -24,6 +24,7 @@
 - To update Executor, bump the image tag, then re-pin the digest. Each beta release is a new tag.
 - Keep `--stop-timeout=30` above Executor's shutdown grace. On SIGTERM the Executor host gives workerd 15 seconds before killing it, and Podman's default of 10 would kill the container first. Raise it if that grace period grows.
 - `SuccessExitStatus=1` is on podman-executor-v2 because Executor exits 1 whenever that grace runs out, which happens on any stop while a client holds a stream open (the nightly backup and deploys hit it about half the time). Without it each such stop alerts. A crash that exits 1 no longer alerts, so the unit forces `Restart=always`: with oci-containers' `on-failure` that crash would also leave Executor down.
+- Keep `EXECUTOR_APPS_PLATFORM = "false"` until Tony decides otherwise. Since beta.88 new-format apps run unless it is exactly `false`. Those apps get raw access tokens and arbitrary npm dependencies, and the platform's registry proxy opens a loopback TCP port, which breaks the one-listener rule for host networking.
 - Reject IPv6 in the `executor` nftables chain; do not drop it. workerd tries a name's next address only after a connection fails, so a drop hangs until timeout. The mounted gai config prefers IPv4 for the same reason.
 - Route only the office subnet (10.1.10.0/24) through the Moberg VPN. Pushed routes and DNS are ignored on purpose; the office names resolve on public DNS. The profile is tleilax's own "tony2" credential, encrypted on jacurutu to this host and the YubiKeys.
 
