@@ -9,10 +9,10 @@ checksum = "sha1:cee50aeaa35762e84702c03310734d6bc30b0ebe"
 url = "https://registry.npmjs.org/@agent-browser/cli-linux-x64-musl/-/cli-linux-x64-musl-0.45.0.tgz"
 
 [[tools.gog]]
-version = "0.48.2"
+version = "0.48.3"
 backend = "aqua:openclaw/gogcli"
 
 [tools.gog."platforms.linux-x64"]
-checksum = "sha256:c7b36811552604714006891a5856feb8cfb98b580e9a5eec1888b554acc5cba1"
-url = "https://github.com/openclaw/gogcli/releases/download/v0.48.2/gogcli_0.48.2_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/openclaw/gogcli/releases/assets/806092542"
+checksum = "sha256:b39bcf79392def0f6df58d317c78b971dfbc7a3afae2a228b9fb1f675e0419e2"
+url = "https://github.com/openclaw/gogcli/releases/download/v0.48.3/gogcli_0.48.3_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/openclaw/gogcli/releases/assets/838133665"
