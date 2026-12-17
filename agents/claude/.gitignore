@@ -34,3 +34,5 @@ daemon-auth-status.json
 uploads/
 state/
 plugins/
+cc-plugin-buddy
+rm-guard
