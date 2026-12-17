@@ -267,6 +267,7 @@ in
   };
 
   home.packages = with pkgs; [
+    ardia
     (withElectronA11y discord [
       "Discord"
       "discord"

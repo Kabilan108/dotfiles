@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+pin_file="$repo_root/packages/ardia-version.json"
+signing_key="$repo_root/packages/ardia-signing-key.pem"
+mode="${1:---check}"
+if [[ $# -gt 1 || ( "$mode" != --check && "$mode" != --write ) ]]; then
+  echo 'Usage: update-ardia [--check|--write]' >&2
+  exit 2
+fi
+
+current="$(jq -er .version "$pin_file")"
+tag="$(gh api repos/ardia-browser/ardia/releases/latest --jq .tag_name)"
+if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Unexpected Ardia release tag '$tag'." >&2
+  exit 1
+fi
+version=${tag#v}
+printf 'Pinned: %s\nPublished: %s\n' "$current" "$version"
+if [[ "$version" == "$current" ]]; then
+  echo 'Already current.'
+  exit 0
+fi
+if ! printf '%s\n%s\n' "$current" "$version" | sort -VC; then
+  echo "Refusing to downgrade Ardia to $version." >&2
+  exit 1
+fi
+if [[ "$mode" == --check ]]; then
+  echo 'Run update-ardia --write to update the pin, then build and rebuild.'
+  exit 0
+fi
+
+url="https://github.com/ardia-browser/ardia/releases/download/$tag/Ardia-$version-linux-update.txt"
+manifest="$(nix store prefetch-file --json "$url")"
+signature="$(nix store prefetch-file --json "$url.sig")"
+file="$(jq -er .storePath <<< "$manifest")"
+openssl pkeyutl -verify -pubin -inkey "$signing_key" -rawin \
+  -in "$file" -sigfile "$(jq -er .storePath <<< "$signature")"
+
+digest="$(jq -Rser --arg name "Ardia-$version-linux-x64.tar.xz" '
+  split("\n") | map(split(" ") | select(.[0] == "tarball" and .[1] == $name) | .[2])
+  | select(length == 1) | .[0] | select(test("^[0-9a-f]{64}$"))
+' "$file")"
+hash="$(nix hash convert --hash-algo sha256 --to sri "$digest")"
+candidate="$(mktemp "$pin_file.candidate.XXXXXX")"
+trap 'rm -f "$candidate"' EXIT
+jq -n --arg version "$version" --arg hash "$hash" \
+  --argjson manifest "$manifest" --argjson signature "$signature" \
+  '{version: $version, hash: $hash, manifestHash: $manifest.hash, signatureHash: $signature.hash}' > "$candidate"
+chmod --reference="$pin_file" "$candidate"
+mv -- "$candidate" "$pin_file"
+echo "Updated $pin_file. Review the diff and build before rebuilding."

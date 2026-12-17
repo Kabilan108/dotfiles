@@ -9,7 +9,7 @@ let
 in
 {
   options.dotfiles.services.update-app-pins.enable =
-    lib.mkEnableOption "daily Helium, ChatGPT desktop, grok-bot and browse pin updates";
+    lib.mkEnableOption "daily Ardia, Helium, ChatGPT desktop, grok-bot and browse pin updates";
 
   config = lib.mkIf cfg.enable {
     systemd.user.services.update-app-pins = {
@@ -32,6 +32,7 @@ in
               pkgs.git
               pkgs.gnupg
               pkgs.jq
+              pkgs.openssl
               pkgs.openssh
               pkgs.util-linux
             ]

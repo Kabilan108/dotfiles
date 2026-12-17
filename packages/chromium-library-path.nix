@@ -1,0 +1,62 @@
+{ pkgs }:
+let
+  inherit (pkgs) lib;
+  deps = with pkgs; [
+    alsa-lib
+    at-spi2-atk
+    at-spi2-core
+    atk
+    bzip2
+    cairo
+    cups
+    curl
+    dbus
+    expat
+    flac
+    fontconfig
+    freetype
+    gcc-unwrapped.lib
+    gdk-pixbuf
+    glib
+    gtk3
+    gtk4
+    harfbuzz
+    icu
+    libcap
+    libdrm
+    libexif
+    libglvnd
+    libkrb5
+    libpng
+    libpulseaudio
+    libva
+    libx11
+    libxcb
+    libxcomposite
+    libxcursor
+    libxdamage
+    libxext
+    libxfixes
+    libxi
+    libxkbcommon
+    libxrandr
+    libxrender
+    libxscrnsaver
+    libxshmfence
+    libxtst
+    libgbm
+    nspr
+    nss
+    (libopus.override { withCustomModes = true; })
+    pango
+    pciutils
+    pipewire
+    snappy
+    speechd-minimal
+    systemdLibs
+    util-linux
+    vulkan-loader
+    wayland
+  ];
+in
+lib.makeLibraryPath deps + ":" + lib.makeSearchPathOutput "lib" "lib64" deps
