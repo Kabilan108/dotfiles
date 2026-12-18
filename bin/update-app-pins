@@ -35,8 +35,9 @@ apps=(
   "ChatGPT desktop:update-chatgpt-desktop:packages/chatgpt-desktop-version.json:chatgpt-desktop"
   "Grok bot:update-grok-bot:packages/grok-bot-version.json:grok-bot"
   "browse:update-opencode-browse:packages/opencode-browse-version.json:opencode-browse"
+  "Darkline:update-darkline:packages/darkline-version.json:darkline"
 )
-build_inputs=(packages flake.nix flake.lock bin/update-ardia bin/update-helium bin/update-chatgpt-desktop bin/update-grok-bot bin/update-opencode-browse)
+build_inputs=(packages flake.nix flake.lock bin/update-ardia bin/update-helium bin/update-chatgpt-desktop bin/update-grok-bot bin/update-opencode-browse bin/update-darkline)
 
 if [[ $(git branch --show-current) != nixos ]]; then
   skip 'Skipping app pin update: checkout must be on nixos.'

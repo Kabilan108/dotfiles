@@ -14,6 +14,7 @@
           ghostty = inputs.ghostty.packages.${final.stdenv.hostPlatform.system}.default;
           ardia = import ./packages/ardia.nix { pkgs = final; };
           chatgpt-desktop = import ./packages/chatgpt-desktop.nix { pkgs = final; };
+          darkline = import ./packages/darkline.nix { pkgs = final; };
           grok-bot = import ./packages/grok-bot.nix { pkgs = final; };
           helium = import ./packages/helium.nix { pkgs = final; };
           modretro-chromatic-plugin = import ./packages/modretro-chromatic-plugin.nix { pkgs = final; };

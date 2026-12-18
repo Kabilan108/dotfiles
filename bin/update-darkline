@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
+pin_file="$repo_root/packages/darkline-version.json"
+signing_key="$repo_root/packages/darkline-signing-key.pub"
+channel=dev
+release_base=https://anoma.ly/release/darkline
+mode="${1:---check}"
+if [[ $# -gt 1 || ( "$mode" != --check && "$mode" != --write ) ]]; then
+  echo 'Usage: update-darkline [--check|--write]' >&2
+  exit 2
+fi
+
+if ! command -v jq >/dev/null || ! command -v curl >/dev/null || ! command -v openssl >/dev/null; then
+  tools_expr="let p = (builtins.getFlake \"git+file://$repo_root\").nixosConfigurations.jacurutu.pkgs; in p.buildEnv { name = \"darkline-update-tools\"; paths = [ p.curl p.jq p.openssl ]; }"
+  exec direnv exec "$repo_root" nix shell --impure --expr "$tools_expr" --command "$0" "$mode"
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+curl -fsSL "$release_base/desktop/$channel.json" -o "$work/desktop.json"
+curl -fsSL "$release_base/cli/$channel.json" -o "$work/cli.json"
+manifest_filter='select(.app == "darkline" and .channel == $channel and .artifact == $artifact) | .release'
+desktop="$(jq -e --arg channel "$channel" --arg artifact desktop "$manifest_filter" "$work/desktop.json")"
+cli="$(jq -e --arg channel "$channel" --arg artifact cli "$manifest_filter" "$work/cli.json")"
+
+current_version="$(jq -er .version "$pin_file")"
+version="$(jq -er .version <<< "$desktop")"
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev-[0-9]+)?$ ]]; then
+  echo "Unexpected version '$version'; pin was not changed." >&2
+  exit 1
+fi
+if [[ "$(jq -er .version <<< "$cli")" != "$version" ]]; then
+  echo 'The desktop and CLI manifests name different releases; pin was not changed. This clears once both publish.'
+  exit 0
+fi
+printf 'Pinned: %s\nPublished (%s): %s\n' "$current_version" "$channel" "$version"
+if [[ "$version" == "$current_version" ]]; then
+  echo 'Already current.'
+  exit 0
+fi
+if [[ "$(printf '%s\n%s\n' "$current_version" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
+  echo "Published $version is older than pinned $current_version; pin was not changed." >&2
+  exit 1
+fi
+if [[ "$mode" == --check ]]; then
+  echo 'Run update-darkline --write to update the pin, then build and rebuild.'
+  exit 0
+fi
+
+target_sha() { jq -er --arg t "$2" '.targets[$t].sha256 | select(test("^[0-9a-f]{64}$"))' <<< "$1"; }
+fetch() {
+  local sha=$1 file=$2
+  curl -fsSL "$release_base/files/$sha/$file" -o "$work/$file"
+  if [[ "$(sha256sum "$work/$file" | cut -d' ' -f1)" != "$sha" ]]; then
+    echo "$file does not match its manifest SHA-256; pin was not changed." >&2
+    exit 1
+  fi
+}
+
+tarball_sha="$(target_sha "$desktop" linux-x64)"
+sums_sha="$(target_sha "$cli" sha256sums)"
+signature_sha="$(target_sha "$cli" sha256sums-sig)"
+tarball="darkline-$version-linux-x64.tar.gz"
+if [[ "$(jq -er '.targets["linux-x64"].url' <<< "$desktop")" != "/release/darkline/files/$tarball_sha/$tarball" ]]; then
+  echo 'The linux-x64 tarball is not at the expected path; pin was not changed.' >&2
+  exit 1
+fi
+
+fetch "$sums_sha" SHA256SUMS
+fetch "$signature_sha" SHA256SUMS.sig
+if ! openssl pkeyutl -verify -rawin -pubin -inkey "$signing_key" -in "$work/SHA256SUMS" -sigfile "$work/SHA256SUMS.sig" >/dev/null; then
+  echo 'SHA256SUMS is not signed by the Darkline release key; pin was not changed.' >&2
+  exit 1
+fi
+if ! grep -qxF "$tarball_sha  $tarball" "$work/SHA256SUMS"; then
+  echo "The signed SHA256SUMS does not list $tarball with the manifest's SHA-256; pin was not changed." >&2
+  exit 1
+fi
+
+candidate="$(mktemp "$pin_file.candidate.XXXXXX")"
+trap 'rm -rf "$work" "$candidate"' EXIT
+jq -n --arg version "$version" --arg sha256 "$tarball_sha" \
+  --arg sumsSha256 "$sums_sha" --arg signatureSha256 "$signature_sha" \
+  '{version: $version, sha256: $sha256, sumsSha256: $sumsSha256, signatureSha256: $signatureSha256}' > "$candidate"
+chmod --reference="$pin_file" "$candidate"
+mv -- "$candidate" "$pin_file"
+echo "Updated $pin_file. Review the diff and build before rebuilding."
