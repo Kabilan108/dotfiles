@@ -274,6 +274,7 @@ in
     ])
     darkline
     foliate
+    poppler-utils
     loupe
     mpv
     networkmanagerapplet

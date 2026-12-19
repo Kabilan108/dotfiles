@@ -4,6 +4,8 @@
 
 This machine runs nixos with home-manager. The flake is managed at ~/dotfiles. Various dev tools are installed in the base environment (e.g. uv, pnpm, npm, python, etc); if you need additional dependencies, use `nix-shell -p` to grab them. Execute commands via the flake dev shell if one is present for the current project. For new projects, set up a flake devshell with the necessary dependencies. Where applicable, `nix-direnv` may auto-load a project's dev shell.
 
+For PDFs, use the `darkline` CLI, which is on PATH: `darkline text|export|search|grep|render|info … --json` covers reading, searching and rendering pages, and `darkline --help` lists the editing commands. `pdftoppm` and `pdftotext` (poppler) are installed too; don't fetch PDF tools through `nix-shell`.
+
 ## Working together
 
 Complete the requested work through its stated stopping point. Carry forward decisions and authorization across follow-ups. An investigation produces an assessment unless implementation was requested. Make routine choices yourself; ask good questions when an unresolved decision materially affects the outcome or scope. When you introduce a term, environment, or name I haven't used, define it in one line or use my words. Continue independent work while waiting for an answer, unless the question(s) is blocking.
