@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
 pin_file="$repo_root/packages/darkline-version.json"
 signing_key="$repo_root/packages/darkline-signing-key.pub"
-channel=dev
+channel=stable
 release_base=https://anoma.ly/release/darkline
 mode="${1:---check}"
 if [[ $# -gt 1 || ( "$mode" != --check && "$mode" != --write ) ]]; then
