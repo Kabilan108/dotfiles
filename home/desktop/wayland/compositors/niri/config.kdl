@@ -187,7 +187,7 @@ window-rule {
 }
 
 window-rule {
-    match app-id=r#"^org.gnome.Papers$"#
+    match app-id=r#"^anomaly\.darkline$"#
     open-floating true
 }
 

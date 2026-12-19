@@ -242,11 +242,11 @@ in
       "image/x-xbitmap" = "org.gnome.Loupe.desktop";
       "image/x-xpixmap" = "org.gnome.Loupe.desktop";
 
-      "application/pdf" = "org.gnome.Papers.desktop";
-      "application/epub+zip" = "org.gnome.Papers.desktop";
-      "application/x-mobipocket-ebook" = "org.gnome.Papers.desktop";
-      "application/vnd.comicbook+zip" = "org.gnome.Papers.desktop";
-      "application/x-cbz" = "org.gnome.Papers.desktop";
+      "application/pdf" = "anomaly.darkline.desktop";
+      "application/epub+zip" = "com.github.johnfactotum.Foliate.desktop";
+      "application/x-mobipocket-ebook" = "com.github.johnfactotum.Foliate.desktop";
+      "application/vnd.comicbook+zip" = "com.github.johnfactotum.Foliate.desktop";
+      "application/x-cbz" = "com.github.johnfactotum.Foliate.desktop";
 
       "application/xhtml+xml" = defaultBrowserDesktop;
       "application/x-extension-htm" = defaultBrowserDesktop;
@@ -272,7 +272,8 @@ in
       "Discord"
       "discord"
     ])
-    papers
+    darkline
+    foliate
     loupe
     mpv
     networkmanagerapplet
