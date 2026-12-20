@@ -40,7 +40,7 @@ Each run uses fresh loopback ports, a temp state directory and dummy keys. It ne
 
 **Sandboxed user unit.** The script runs preStart and CPA with `systemd-run --user`. It passes every `[Service]` line of the generated `cliproxyapi.service`, so new sandbox settings are tested without editing the script. It drops `User`, `Group`, `EnvironmentFile`, `Restart` and `RestartSec`. It replaces `ExecStart`, `StateDirectory`, `WorkingDirectory` and `CLIPROXY_CONFIG` with test values. `ProtectHome=true` becomes `ProtectHome=tmpfs` plus `BindPaths=` on the state directory. A user unit's state directory lives under home, and `true` would hide it. Under the sandbox, the unit has to start, preStart has to fix the config and CPA has to write its config and auth files. A websocket turn has to complete. The journal has to show CPA's log lines and no denials, and no `main.log` may appear.
 
-**Dashboard, with `--browser`.** agent-browser opens the admin front's `/` in its own session and logs in with the dummy key. Management Center Info has to list `test-model` under Available Models. Auth Files has to list the dummy Codex credential. Screenshots go to `out/`.
+**Dashboard, with `--browser`.** agent-browser opens the admin front's `/` in its own session and logs in with the dummy key. The System Information page has to list `test-model` under Available Models. Auth Files has to list the dummy Codex credential. Screenshots go to `out/`.
 
 ## Known CPA behavior
 
