@@ -296,6 +296,14 @@ models_front_checks() {
     expect_http 404 "nginx itself answers POST $path" -X POST -H "Authorization: Bearer $ikey" -H "Content-Type: application/json" -d '{}' "$f$path"
     check "nginx 404 page for $path" body_has "<center>nginx</center>"
   done
+  for path in /v1/files /v1/files/ /v1//files /v1/./files /v1/%66iles /v1/x/../files; do
+    expect_http 404 "nginx itself answers POST $path" -X POST -H "Authorization: Bearer $ikey" -F "purpose=user_data" -F "file=@$here/README.md" "$f$path"
+    check "nginx 404 page for POST $path" body_has "<center>nginx</center>"
+  done
+  for path in /v1/files/file-test /v1//files/file-test /v1/%66iles/file-test; do
+    expect_http 404 "nginx itself answers DELETE $path" -X DELETE -H "Authorization: Bearer $ikey" "$f$path"
+    check "nginx 404 page for DELETE $path" body_has "<center>nginx</center>"
+  done
   expect_http "400 404" "refuses POST /v0/management/api-call" -X POST -H "Authorization: Bearer $mkey" -H "Content-Type: application/json" -d '{}' "$f/v0/management/api-call"
   expect_http "400 404" "refuses PUT /v0/management/config.yaml" -X PUT -H "Authorization: Bearer $mkey" --data-binary 'x: 1' "$f/v0/management/config.yaml"
 }
