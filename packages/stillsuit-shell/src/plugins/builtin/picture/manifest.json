@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "stillsuit.picture",
   "name": "Picture",
-  "description": "Adjust monitor brightness, contrast and color mode with saved profiles.",
+  "description": "Adjust brightness, contrast and color mode on one or more monitors with saved profiles.",
   "version": "1.0.0",
   "apiVersion": "1",
   "kinds": ["service", "panel"],
