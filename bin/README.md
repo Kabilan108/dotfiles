@@ -17,29 +17,38 @@ useful bash tools. some of these are used as part of my desktop env others are j
 - [tkncount](./tkncount):
   counts tokens in stdin using anthropic’s token-counting API.
 
-- [monitorctl](./monitorctl) controls the AOC CU34G2XP over the display cable.
-  `monitorctl` shows the current color temperature, brightness and contrast.
+- [monitorctl](./monitorctl) controls the AOC CU34G2XP and the Dell S2721HN and
+  S2721H over the display cable. `monitorctl` shows each connected monitor's
+  brightness and contrast, and the AOC's color temperature. Commands act on
+  every connected monitor; `--monitor DP-13` (a connector or a monitor id)
+  limits them to one and can be repeated.
+
   `monitorctl temp user`, `monitorctl temp srgb` and `monitorctl temp warm` select
-  the monitor's saved settings. `monitorctl temp cycle` steps through them in
+  the AOC's saved settings. `monitorctl temp cycle` steps through them in
   that order. The monitor remembers each preset's brightness. The CLI refuses
   brightness changes in sRGB.
 
   Set a level with `monitorctl brightness 20` or `monitorctl contrast 50`.
-  Signed steps such as `monitorctl brightness -5` stop at 0 and 100.
-  Add `--json` to any command for `temperature`, `brightness`, `contrast`
-  and `brightness_locked`. A failed read or a change the monitor ignored
-  exits nonzero and prints an error to stderr.
+  Signed steps such as `monitorctl brightness -5` stop at 0 and 100 and keep
+  the difference between two monitors. `monitorctl brightness ID=25 ID=15` sets
+  each monitor to its own level. Add `--json` to any command for `monitors`,
+  each with `id`, `monitor`, `connector`, `temperature`, `brightness`,
+  `contrast` and `brightness_locked`, and `failures`. One monitor failing does
+  not stop the others: with `--json` it is listed in `failures`, otherwise the
+  command prints the error and exits nonzero. If every monitor fails, the
+  command exits nonzero either way.
 
   `monitorctl picture` shows the current settings alongside three saved
   profiles: day (user, brightness 72, contrast 50), evening (warm, 36, 50)
-  and night (warm, 12, 45). Reading changes nothing. `monitorctl picture apply
+  and night (warm, 12, 45) on the AOC. The Dells have their own levels and no
+  color preset. Reading changes nothing. `monitorctl picture apply
   night` selects the profile's preset first, then sets brightness and
   contrast, and checks each write. `monitorctl picture save evening` stores
   the monitor's current settings as that profile and writes nothing to the
   monitor. `monitorctl picture brightness 40`, `picture contrast +5` and
   `picture temp warm` behave like the plain commands. With `--json`, every
-  picture command prints the plain fields plus `monitor`, `modes` (user, warm,
-  srgb) and `profiles`. An sRGB profile's brightness is never written and never
+  picture command adds `modes` (user, warm and srgb, or empty) and `profiles`
+  to each monitor. An sRGB profile's brightness is never written and never
   compared.
 
   Saved profiles live in `$XDG_CONFIG_HOME/monitorctl/<id>.json`. The id comes
@@ -48,7 +57,7 @@ useful bash tools. some of these are used as part of my desktop env others are j
   file is an error, reported before the monitor is touched.
 
   Jacurutu supplies `ddcutil` and loads `i2c-dev`. Enable DDC/CI under Extra
-  on the monitor. Exactly one CU34G2XP must be connected.
+  on the AOC. Two monitors that report the same id are refused.
 
 - [pathurl](./pathurl):
   converts a file path to a file:// url, useful for easy copy-paste.

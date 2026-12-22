@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import Quickshell
 import Stillsuit.Ui as Ui
 
 Item {
@@ -15,20 +16,52 @@ Item {
     readonly property bool centered: true
     readonly property var theme: context.theme
     readonly property real space: theme.metrics.spaceUnit
-    readonly property var picture: service.loaded ? service.state : null
-    readonly property bool showPlaceholder: !picture
+    readonly property bool showPlaceholder: !service.loaded
     readonly property real compactHeight: compactMetric.implicitHeight
+    readonly property var displays: {
+        const rows = service.monitors.map(monitor => {
+            const output = context.compositor?.outputs?.find(row => row.name === monitor.connector)
+            return {
+                monitor: monitor,
+                output: output,
+                area: output?.logical ?? null,
+                label: monitor.connector
+            }
+        })
+        if (rows.length !== 2 || rows.some(row => !row.area))
+            return rows
+        const across = rows.slice().sort((a, b) => a.area.x - b.area.x)
+        if (across[0].area.x + across[0].area.width <= across[1].area.x)
+            return named(across, ["Left", "Right"])
+        const down = rows.slice().sort((a, b) => a.area.y - b.area.y)
+        if (down[0].area.y + down[0].area.height <= down[1].area.y)
+            return named(down, ["Top", "Bottom"])
+        return rows
+    }
+    readonly property var active: displays.filter(row => service.active.some(monitor => monitor.id
+                                                                                        === row.monitor.id))
     readonly property string monitorLabel: {
-        if (!picture)
+        if (showPlaceholder || !active.length)
             return ""
-        const output = context.compositor?.outputs?.find(row => row.model
-                                                                && picture.monitor.endsWith(
-                                                                    row.model))
-        const mode = output?.modes?.[output.current_mode]
+        if (active.length > 1) {
+            const maker = active[0].monitor.monitor.split(" ")[0]
+            const shared = active.every(row => row.monitor.monitor.split(" ")[0] === maker)
+            return active.length + (shared ? " " + maker : "") + " displays"
+        }
+        const row = active[0]
+        const mode = row.output?.modes?.[row.output.current_mode]
         if (!mode)
-            return picture.monitor
+            return row.monitor.monitor
         const rate = mode.refresh_rate ? " · " + Math.round(mode.refresh_rate / 1000) + " Hz" : ""
-        return picture.monitor + " · " + mode.width + " × " + mode.height + rate
+        return row.monitor.monitor + " · " + mode.width + " × " + mode.height + rate
+    }
+    readonly property string profileLabel: {
+        if (service.selected)
+            return title(service.selected) + (service.dirty ? " · Edited" : " profile")
+        if (active.length > 1 && active.some(row => service.chosen[row.monitor.id]))
+            return active.map(row => row.label + " " + title(service.chosen[row.monitor.id]
+                                                             || "custom")).join(" · ")
+        return "Custom"
     }
     property bool saving: false
     implicitWidth: theme.metrics.panelWidth
@@ -40,6 +73,17 @@ Item {
         service.refresh()
     }
     function close() {
+    }
+    function named(rows, labels) {
+        return rows.map((row, index) => Object.assign({}, row, {
+                                                          label: labels[index]
+                                                      }))
+    }
+    function levelText(level) {
+        const values = active.map(row => service.reading(row.monitor, level))
+        if (values.every(value => value === values[0]))
+            return ""
+        return active.map((row, index) => row.label + " " + values[index] + "%").join(" · ")
     }
     function title(value) {
         return value === "srgb" ? "sRGB" : value.charAt(0).toUpperCase() + value.slice(1)
@@ -67,8 +111,8 @@ Item {
                 Layout.fillWidth: true
                 theme: root.theme
                 title: "Picture"
-                subtitle: root.picture ? root.monitorLabel : root.service.lastError
-                                         ? "Monitor unavailable" : "Reading monitor…"
+                subtitle: !root.showPlaceholder ? root.monitorLabel : root.service.lastError
+                                                  ? "Monitor unavailable" : "Reading monitor…"
                 Ui.ShellBusyIndicator {
                     theme: root.theme
                     visible: root.service.busy
@@ -88,6 +132,35 @@ Item {
                     }
                     spacing: root.space * 3
                     opacity: root.showPlaceholder ? 0 : 1
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: root.displays.length > 1
+                        spacing: root.space * 1.5
+                        uniformCellSizes: true
+                        Repeater {
+                            model: ScriptModel {
+                                values: root.displays.length > 1 ? [""].concat(root.displays.map(
+                                                                                   row => row.monitor.id)) :
+                                                                   []
+                            }
+                            delegate: Ui.ShellButton {
+                                required property string modelData
+                                readonly property var row: root.displays.find(display
+                                                                              => display.monitor.id
+                                                                                 === modelData)
+                                objectName: "picture-monitor-" + label
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                label: modelData ? row?.label ?? "" : root.displays.length > 2 ? "All" :
+                                                                                                 "Both"
+                                active: modelData ? root.service.active.length === 1
+                                                    && root.service.active[0].id === modelData :
+                                                    root.service.active.length > 1
+                                interactive: !root.saving
+                                onClicked: root.service.focusOn(modelData)
+                            }
+                        }
+                    }
                     RowLayout {
                         id: cards
                         Layout.fillWidth: true
@@ -231,7 +304,7 @@ Item {
                             to: 100
                             stepSize: 1
                             suffix: "%"
-                            valueText: locked ? "Locked by sRGB" : ""
+                            valueText: locked ? "Locked by sRGB" : root.levelText(modelData)
                             value: root.service.levelValue(modelData)
                             onMoved: value => root.service.adjust(modelData, value)
                             Ui.ShellText {
@@ -253,24 +326,48 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.minimumHeight: root.compactHeight
+                        visible: root.service.modes.length > 0 || !root.service.monitors.length
                         Ui.ShellText {
                             Layout.fillWidth: true
                             theme: root.theme
                             text: "Color mode"
                         }
                         Repeater {
-                            model: root.picture?.modes ?? []
+                            model: root.service.modes
                             delegate: Ui.ShellButton {
                                 required property string modelData
                                 objectName: "picture-mode-" + modelData
                                 theme: root.theme
                                 compact: true
                                 label: root.title(modelData)
-                                active: root.picture?.temperature === modelData
+                                active: root.service.temperature === modelData
                                 busy: root.running("temp", modelData)
                                 interactive: root.service.ready && !root.saving
                                 onClicked: if (!active)
                                                root.service.request("temp", modelData)
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: root.service.failures
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Ui.ShellText {
+                                objectName: "picture-failure"
+                                Layout.fillWidth: true
+                                theme: root.theme
+                                role: "danger"
+                                sizeRole: "caption"
+                                wrapMode: Text.Wrap
+                                text: root.service.failureText(parent.modelData)
+                            }
+                            Ui.ShellButton {
+                                theme: root.theme
+                                compact: true
+                                label: "Retry"
+                                interactive: root.service.ready
+                                onClicked: root.service.refresh()
                             }
                         }
                     }
@@ -290,10 +387,8 @@ Item {
                                 theme: root.theme
                                 role: "secondary"
                                 sizeRole: "caption"
-                                text: !root.service.selected ? "Custom" : root.title(
-                                                                   root.service.selected) + (
-                                                                   root.service.dirty ? " · Edited" :
-                                                                                        " profile")
+                                elide: Text.ElideRight
+                                text: root.profileLabel
                             }
                             Ui.ShellButton {
                                 theme: root.theme
@@ -392,6 +487,7 @@ Item {
                                 required property int index
                                 readonly property real gap: cards.spacing
                                 x: index * (width + gap)
+                                y: cards.y
                                 width: (cards.width - gap * (root.service.names.length - 1))
                                        / root.service.names.length
                                 height: cards.height

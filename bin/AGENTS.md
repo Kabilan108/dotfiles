@@ -11,7 +11,8 @@
 
 - Keep model-specific controls and preset restrictions in `monitorctl` and report them to the Stillsuit Picture panel. Two monitors can use different control codes for the same preset name.
 - Use the monitor's EDID identity for saved profiles and resolve its current I²C bus before each operation. Ports and bus numbers can change, and two monitors of the same model need separate profiles. If the identity is ambiguous, refuse the write.
-- Verify controls on each new model before exposing them in Picture. The AOC CU34G2XP locks brightness in sRGB and remembers brightness separately for each preset. Other models may behave differently.
+- Verify controls on each new model before exposing them in Picture. The AOC CU34G2XP locks brightness in sRGB and remembers brightness separately for each preset. Other models may behave differently. The Dell S2721HN and S2721H take brightness and contrast; their color presets are untested, so they are not offered.
+- Talk DDC directly to a monitor behind a DisplayPort MST dock. ddcutil 3.0.2 reports no monitor on those buses, although the monitors answer. Read their EDID as one combined write-and-read transfer; the dock returns nothing usable to a separate write and read.
 
 ## Other scripts
 

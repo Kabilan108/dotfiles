@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import ctypes
 import fcntl
 import json
 import os
@@ -8,59 +9,276 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-MONITOR = "AOC CU34G2XP"
 PRESETS = {"user": 11, "srgb": 1, "warm": 5}
-MODES = ["user", "warm", "srgb"]
 CODES = {"brightness": "10", "contrast": "12", "temp": "14"}
 LEVEL = r"[+-]?(?:[0-9]{1,2}|100)"
-DEFAULT_PROFILES = {
-    "day": {"temperature": "user", "brightness": 72, "contrast": 50},
-    "evening": {"temperature": "warm", "brightness": 36, "contrast": 50},
-    "night": {"temperature": "warm", "brightness": 12, "contrast": 45},
-}
+ASSIGNED_LEVEL = r"([^=]+)=([0-9]{1,2}|100)"
+PROFILE_NAMES = ("day", "evening", "night")
 PICTURE_ACTIONS = ("apply", "save", "brightness", "contrast", "temp")
+DDC_ADDRESS = 0x37
+EDID_ADDRESS = 0x50
+I2C_READ = 1
+I2C_RDWR = 0x0707
+DDC_ATTEMPTS = 5
+
+
+@dataclass(frozen=True)
+class Model:
+    name: str
+    vendor: str
+    product: str
+    modes: tuple[str, ...]
+    profiles: dict[str, dict]
+
+    @property
+    def codes(self) -> list[str]:
+        return [CODES[key] for key in CODES if key != "temp" or self.modes]
+
+
+def dell(product: str, day: int, evening: int, night: int) -> Model:
+    return Model(
+        product.replace("DELL", "Dell"),
+        "DEL",
+        product,
+        (),
+        {
+            "day": {"brightness": day, "contrast": 75},
+            "evening": {"brightness": evening, "contrast": 75},
+            "night": {"brightness": night, "contrast": 70},
+        },
+    )
+
+
+MODELS = (
+    Model(
+        "AOC CU34G2XP",
+        "AOC",
+        "CU34G2XP",
+        ("user", "warm", "srgb"),
+        {
+            "day": {"temperature": "user", "brightness": 72, "contrast": 50},
+            "evening": {"temperature": "warm", "brightness": 36, "contrast": 50},
+            "night": {"temperature": "warm", "brightness": 12, "contrast": 45},
+        },
+    ),
+    dell("DELL S2721HN", 25, 15, 6),
+    dell("DELL S2721H", 15, 8, 2),
+)
 
 
 @dataclass(frozen=True)
 class Monitor:
     bus: str
     identity: str
+    model: Model
+    connector: str = ""
+    direct: bool = False
+
+
+@dataclass(frozen=True)
+class Failure:
+    connector: str
+    model: Model
+    message: str
+    identity: str = ""
+
+
+class I2cMessage(ctypes.Structure):
+    _fields_ = [
+        ("address", ctypes.c_uint16),
+        ("flags", ctypes.c_uint16),
+        ("length", ctypes.c_uint16),
+        ("data", ctypes.POINTER(ctypes.c_uint8)),
+    ]
+
+
+class I2cTransfer(ctypes.Structure):
+    _fields_ = [
+        ("messages", ctypes.POINTER(I2cMessage)),
+        ("count", ctypes.c_uint32),
+    ]
+
+
+def i2c_transfer(fd: int, address: int, data: bytes = b"", length: int = 0) -> bytes:
+    outgoing = (ctypes.c_uint8 * len(data))(*data)
+    incoming = (ctypes.c_uint8 * length)()
+    parts = []
+    if data:
+        parts.append(I2cMessage(address, 0, len(data), outgoing))
+    if length:
+        parts.append(I2cMessage(address, I2C_READ, length, incoming))
+    messages = (I2cMessage * len(parts))(*parts)
+    fcntl.ioctl(fd, I2C_RDWR, I2cTransfer(messages, len(parts)))
+    return bytes(incoming)
+
+
+def xor(seed: int, data: bytes) -> int:
+    for byte in data:
+        seed ^= byte
+    return seed
+
+
+def ddc_packet(*payload: int) -> bytes:
+    body = bytes([0x51, 0x80 | len(payload), *payload])
+    return body + bytes([xor(DDC_ADDRESS << 1, body)])
+
+
+def parse_level_reply(reply: bytes, code: int) -> int:
+    if len(reply) != 11 or xor(0x50, reply) or reply[1:3] != b"\x88\x02":
+        raise RuntimeError(f"unreadable DDC reply {reply.hex()}")
+    if reply[3] or reply[4] != code:
+        raise RuntimeError(f"the monitor refused DDC control {code:02x}")
+    maximum = int.from_bytes(reply[6:8], "big")
+    if maximum != 100:
+        raise RuntimeError(f"DDC control {code:02x} ends at {maximum}, expected 100")
+    return int.from_bytes(reply[8:10], "big")
+
+
+def direct_read(bus: str, code: str) -> int:
+    number = int(code, 16)
+    fd = os.open(f"/dev/i2c-{bus}", os.O_RDWR)
+    try:
+        for attempt in range(1, DDC_ATTEMPTS + 1):
+            try:
+                i2c_transfer(fd, DDC_ADDRESS, ddc_packet(0x01, number))
+                time.sleep(0.06)
+                return parse_level_reply(
+                    i2c_transfer(fd, DDC_ADDRESS, length=11), number
+                )
+            except (OSError, RuntimeError):
+                if attempt == DDC_ATTEMPTS:
+                    raise
+            time.sleep(0.1)
+    finally:
+        os.close(fd)
+    raise AssertionError("unreachable")
+
+
+def direct_write(bus: str, code: str, value: int) -> None:
+    fd = os.open(f"/dev/i2c-{bus}", os.O_RDWR)
+    try:
+        i2c_transfer(
+            fd, DDC_ADDRESS, ddc_packet(0x03, int(code, 16), value >> 8, value & 0xFF)
+        )
+    finally:
+        os.close(fd)
+
+
+def bus_edid(device: Path) -> bytes:
+    fd = os.open(device, os.O_RDWR)
+    try:
+        return i2c_transfer(fd, EDID_ADDRESS, b"\x00", 128)
+    finally:
+        os.close(fd)
+
+
+def edid_vendor(data: bytes) -> str:
+    packed = int.from_bytes(data[8:10], "big")
+    return "".join(chr(64 + (packed >> shift & 0x1F)) for shift in (10, 5, 0))
+
+
+def edid_text(data: bytes, tag: int) -> str:
+    for start in range(54, 126, 18):
+        if data[start : start + 5] == bytes([0, 0, 0, tag, 0]):
+            text = data[start + 5 : start + 18].split(b"\n")[0]
+            return text.decode("ascii", "replace").strip()
+    return ""
 
 
 def edid_identity(data: bytes) -> str:
     if len(data) < 128 or data[:8] != b"\x00\xff\xff\xff\xff\xff\xff\x00":
         raise RuntimeError("the monitor's EDID is too short or has a bad header")
-    packed = int.from_bytes(data[8:10], "big")
-    vendor = "".join(chr(64 + (packed >> shift & 0x1F)) for shift in (10, 5, 0))
+    vendor = edid_vendor(data)
     product = int.from_bytes(data[10:12], "little")
     serial = int.from_bytes(data[12:16], "little")
     identity = f"{vendor}-{product:04X}-{serial:08X}"
-    for start in range(54, 126, 18):
-        if data[start : start + 5] == b"\x00\x00\x00\xff\x00":
-            text = (
-                data[start + 5 : start + 18].split(b"\n")[0].decode("ascii", "replace")
-            )
-            if cleaned := re.sub(r"[^A-Za-z0-9]", "", text):
-                identity += f"-{cleaned}"
+    if serial_text := re.sub(r"[^A-Za-z0-9]", "", edid_text(data, 0xFF)):
+        identity += f"-{serial_text}"
     return identity
 
 
-def find_monitor(drm: Path) -> Monitor:
-    monitors = []
-    for edid in drm.glob("card*-*/edid"):
-        data = edid.read_bytes()
-        if data[8:10] == b"\x05\xe3" and b"\x00\x00\x00\xfc\x00CU34G2XP\n" in data:
-            monitors.append((edid.parent, data))
-    if len(monitors) != 1:
-        raise RuntimeError(f"expected one {MONITOR}, found {len(monitors)}")
-    connector, data = monitors[0]
-    buses = list(connector.glob("i2c-*")) or [(connector / "ddc").resolve()]
+def dock_bus(edid: bytes, i2c: Path) -> str:
+    matches = []
+    denied = []
+    for name in i2c.glob("i2c-*/name"):
+        if name.read_text().strip() != "DPMST":
+            continue
+        device = Path("/dev") / name.parent.name
+        try:
+            if bus_edid(device) == edid[:128]:
+                matches.append(name.parent.name.removeprefix("i2c-"))
+        except PermissionError:
+            denied.append(str(device))
+        except OSError:
+            continue
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        raise RuntimeError(f"{len(matches)} dock buses report this monitor")
+    if denied:
+        raise RuntimeError(
+            f"no access to {', '.join(sorted(denied))}. Check the ddcutil udev rules."
+        )
+    raise RuntimeError("no display bus reaches this monitor")
+
+
+def locate(
+    connector: Path, data: bytes, identity: str, model: Model, i2c: Path
+) -> Monitor:
+    name = connector.name.split("-", 1)[1]
+    buses = list(connector.glob("i2c-*"))
+    if not buses and (connector / "ddc").exists():
+        buses = [(connector / "ddc").resolve()]
+    if not buses:
+        return Monitor(dock_bus(data, i2c), identity, model, name, direct=True)
     if len(buses) != 1 or not re.fullmatch(r"i2c-\d+", buses[0].name):
         raise RuntimeError(f"cannot identify the monitor bus on {connector.name}")
-    return Monitor(buses[0].name.removeprefix("i2c-"), edid_identity(data))
+    return Monitor(buses[0].name.removeprefix("i2c-"), identity, model, name)
+
+
+def find_monitors(
+    drm: Path = Path("/sys/class/drm"), i2c: Path = Path("/sys/class/i2c-dev")
+) -> tuple[list[Monitor], list[Failure]]:
+    monitors = []
+    failures = []
+    for path in sorted(drm.glob("card*-*/edid")):
+        data = path.read_bytes()
+        model = next(
+            (
+                model
+                for model in MODELS
+                if len(data) >= 128
+                and edid_vendor(data) == model.vendor
+                and edid_text(data, 0xFC) == model.product
+            ),
+            None,
+        )
+        if model is None:
+            continue
+        identity = ""
+        try:
+            identity = edid_identity(data)
+            monitors.append(locate(path.parent, data, identity, model, i2c))
+        except (OSError, RuntimeError) as error:
+            connector = path.parent.name.split("-", 1)[1]
+            failures.append(Failure(connector, model, str(error), identity))
+    identities = [monitor.identity for monitor in monitors]
+    for monitor in list(monitors):
+        if identities.count(monitor.identity) > 1:
+            monitors.remove(monitor)
+            failures.append(
+                Failure(
+                    monitor.connector,
+                    monitor.model,
+                    "another monitor reports the same identity",
+                    monitor.identity,
+                )
+            )
+    return monitors, failures
 
 
 def ddc(bus: str, *args: str) -> str:
@@ -80,12 +298,14 @@ def ddc(bus: str, *args: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    temp: int
+    temp: int | None
     brightness: int
     contrast: int
 
     @property
-    def temperature(self) -> str:
+    def temperature(self) -> str | None:
+        if self.temp is None:
+            return None
         return next(
             (k for k, v in PRESETS.items() if v == self.temp), f"0x{self.temp:02x}"
         )
@@ -95,8 +315,12 @@ class Settings:
         return self.temperature == "srgb"
 
 
-def read_settings(bus: str) -> Settings:
-    output = ddc(bus, "getvcp", *CODES.values())
+def read_settings(monitor: Monitor) -> Settings:
+    codes = monitor.model.codes
+    if monitor.direct:
+        values = {code: direct_read(monitor.bus, code) for code in codes}
+        return Settings(None, values["10"], values["12"])
+    output = ddc(monitor.bus, "getvcp", *codes)
     levels = {}
     preset = None
     for line in output.splitlines():
@@ -105,7 +329,7 @@ def read_settings(bus: str) -> Settings:
                 levels[code] = int(value)
             case ["VCP", "14", "CNC", _, _, _, value]:
                 preset = int(value.removeprefix("x"), 16)
-    if preset is None or len(levels) != 2:
+    if len(levels) != 2 or (preset is None and monitor.model.modes):
         raise RuntimeError(f"incomplete monitor response: {output.strip()}")
     return Settings(preset, levels["10"], levels["12"])
 
@@ -125,44 +349,47 @@ def target(current: Settings, command: str, value: str) -> int:
     return int(value)
 
 
-def write_level(bus: str, current: Settings, command: str, wanted: int) -> Settings:
+def write_level(
+    monitor: Monitor, current: Settings, command: str, wanted: int
+) -> Settings:
     if getattr(current, command) == wanted:
         return current
-    ddc(bus, "--noverify", "setvcp", CODES[command], str(wanted))
-    time.sleep(0.35 if command == "temp" else 0.12)
-    actual = read_settings(bus)
+    if monitor.direct:
+        direct_write(monitor.bus, CODES[command], wanted)
+    else:
+        ddc(monitor.bus, "--noverify", "setvcp", CODES[command], str(wanted))
+    time.sleep(0.35 if command == "temp" else 0.15)
+    actual = read_settings(monitor)
     observed = getattr(actual, command)
     if observed != wanted:
         raise RuntimeError(f"requested {command} {wanted}, monitor reports {observed}")
     return actual
 
 
-def control(bus: str, command: str, value: str) -> Settings:
-    current = read_settings(bus)
+def control(monitor: Monitor, command: str, value: str) -> Settings:
+    current = read_settings(monitor)
     if command == "status":
         return current
-    return write_level(bus, current, command, target(current, command, value))
+    return write_level(monitor, current, command, target(current, command, value))
 
 
 def matches(state: Settings, profile: dict) -> bool:
     return (
-        state.temperature == profile["temperature"]
+        state.temperature == profile.get("temperature")
         and state.contrast == profile["contrast"]
         and (state.brightness_locked or state.brightness == profile["brightness"])
     )
 
 
-def apply_profile(bus: str, profile: dict) -> Settings:
-    state = read_settings(bus)
-    state = write_level(bus, state, "temp", PRESETS[profile["temperature"]])
+def apply_profile(monitor: Monitor, profile: dict) -> Settings:
+    state = read_settings(monitor)
+    if monitor.model.modes:
+        state = write_level(monitor, state, "temp", PRESETS[profile["temperature"]])
     if not state.brightness_locked:
-        state = write_level(bus, state, "brightness", profile["brightness"])
-    state = write_level(bus, state, "contrast", profile["contrast"])
+        state = write_level(monitor, state, "brightness", profile["brightness"])
+    state = write_level(monitor, state, "contrast", profile["contrast"])
     if not matches(state, profile):
-        raise RuntimeError(
-            f"applied {profile}, monitor reports {state.temperature} "
-            f"brightness {state.brightness} contrast {state.contrast}"
-        )
+        raise RuntimeError(f"applied {profile}, monitor reports {summary(state)}")
     return state
 
 
@@ -171,25 +398,26 @@ def profile_path(identity: str) -> Path:
     return Path(config) / "monitorctl" / f"{identity}.json"
 
 
-def valid_profile(name: str, profile: object) -> dict:
+def valid_profile(name: str, profile: object, model: Model) -> dict:
     if (
         not isinstance(profile, dict)
-        or set(profile) != {"temperature", "brightness", "contrast"}
-        or profile["temperature"] not in MODES
+        or set(profile) != set(model.profiles[name])
+        or (model.modes and profile["temperature"] not in model.modes)
         or not all(
             type(profile[key]) is int and 0 <= profile[key] <= 100
             for key in ("brightness", "contrast")
         )
     ):
+        temperature = f"temperature ({', '.join(model.modes)}), " if model.modes else ""
         raise RuntimeError(
-            f"profile {name} needs temperature ({', '.join(MODES)}) "
-            "and brightness and contrast from 0 to 100"
+            f"profile {name} needs only {temperature}"
+            "brightness and contrast from 0 to 100"
         )
     return dict(profile)
 
 
-def load_profiles(path: Path) -> dict:
-    profiles = {name: dict(values) for name, values in DEFAULT_PROFILES.items()}
+def load_profiles(path: Path, model: Model) -> dict:
+    profiles = {name: dict(values) for name, values in model.profiles.items()}
     try:
         text = path.read_text()
     except FileNotFoundError:
@@ -201,18 +429,22 @@ def load_profiles(path: Path) -> dict:
     except (ValueError, KeyError, TypeError) as error:
         raise RuntimeError(f"cannot read profiles from {path}: {error!r}") from error
     for name, values in stored.items():
-        if name not in DEFAULT_PROFILES:
+        if name not in PROFILE_NAMES:
             raise RuntimeError(f"{path}: unknown profile {name!r}")
         try:
-            profiles[name] = valid_profile(name, values)
+            profiles[name] = valid_profile(name, values, model)
         except RuntimeError as error:
             raise RuntimeError(f"{path}: {error}") from error
     return profiles
 
 
-def store_profiles(path: Path, identity: str, profiles: dict) -> None:
+def store_profiles(path: Path, monitor: Monitor, profiles: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    document = {"monitor": MONITOR, "edid": identity, "profiles": profiles}
+    document = {
+        "monitor": monitor.model.name,
+        "edid": monitor.identity,
+        "profiles": profiles,
+    }
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(fd, "w") as handle:
@@ -233,110 +465,209 @@ def store_profiles(path: Path, identity: str, profiles: dict) -> None:
 
 def picture(monitor: Monitor, action: str, value: str) -> tuple[Settings, dict]:
     path = profile_path(monitor.identity)
-    profiles = load_profiles(path)
-    if action == "":
-        return read_settings(monitor.bus), profiles
+    profiles = load_profiles(path, monitor.model)
     if action == "apply":
-        return apply_profile(monitor.bus, profiles[value]), profiles
+        return apply_profile(monitor, profiles[value]), profiles
     if action == "save":
-        state = read_settings(monitor.bus)
-        if state.temperature not in MODES:
-            raise RuntimeError(
-                f"the monitor reports preset {state.temperature}, "
-                f"which is not one of {', '.join(MODES)}"
-            )
-        profiles[value] = {
-            "temperature": state.temperature,
-            "brightness": state.brightness,
-            "contrast": state.contrast,
-        }
-        store_profiles(path, monitor.identity, profiles)
+        state = read_settings(monitor)
+        levels = {"brightness": state.brightness, "contrast": state.contrast}
+        if monitor.model.modes:
+            if state.temperature not in monitor.model.modes:
+                raise RuntimeError(
+                    f"the monitor reports preset {state.temperature}, "
+                    f"which is not one of {', '.join(monitor.model.modes)}"
+                )
+            levels = {"temperature": state.temperature} | levels
+        profiles[value] = levels
+        store_profiles(path, monitor, profiles)
         return state, profiles
-    return control(monitor.bus, action, value), profiles
+    return control(monitor, action, value), profiles
 
 
-def validate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    command, value, level = args.command, args.value, args.level
-    if command != "picture":
-        if level:
-            parser.error(f"{command} takes at most one value")
-    elif value in ("", "apply", "save"):
-        if value == "" and level:
-            parser.error("picture takes an action before a value")
-        if value and level not in DEFAULT_PROFILES:
-            parser.error(f"picture {value} expects day, evening or night")
-        return
-    elif value in PICTURE_ACTIONS:
-        command, value = value, level
-    else:
-        parser.error(f"picture expects one of {', '.join(PICTURE_ACTIONS)}")
-    if command == "status" and value:
-        parser.error("status takes no value")
-    if command == "temp" and value not in (*PRESETS, "cycle"):
-        parser.error("temp expects user, srgb, warm or cycle")
-    if command in ("brightness", "contrast") and not re.fullmatch(LEVEL, value):
-        parser.error(f"{command} expects 0..100 or a signed step such as +5 or -5")
+@dataclass(frozen=True)
+class Request:
+    action: str
+    value: str
+    assigned: dict[str, str]
+    selectors: list[str]
+    with_profiles: bool
+
+    def value_for(self, monitor: Monitor) -> str:
+        return self.assigned.get(monitor.identity, self.value)
 
 
-def summary(state: Settings) -> str:
-    locked = " (locked)" if state.brightness_locked else ""
-    return f"{state.temperature}  brightness {state.brightness}{locked}  contrast {state.contrast}"
+def parse_request(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Request:
+    action, values = args.command, args.values
+    with_profiles = action == "picture"
+    if with_profiles:
+        action, values = (values[0], values[1:]) if values else ("status", [])
+        if action not in (*PICTURE_ACTIONS, "status"):
+            parser.error(f"picture expects one of {', '.join(PICTURE_ACTIONS)}")
+    if action == "status":
+        if values:
+            parser.error("status takes no value")
+        return Request(action, "", {}, args.monitor, with_profiles)
+    if action in ("brightness", "contrast"):
+        assigned = [re.fullmatch(ASSIGNED_LEVEL, value) for value in values]
+        if values and all(assigned):
+            levels = {match[1]: match[2] for match in assigned if match}
+            if args.monitor or len(levels) != len(values):
+                parser.error("name each monitor once, without --monitor")
+            return Request(action, "", levels, list(levels), with_profiles)
+        if len(values) != 1 or not re.fullmatch(LEVEL, values[0]):
+            parser.error(
+                f"{action} expects 0..100, a signed step such as +5 or -5, "
+                "or one ID=LEVEL for each monitor"
+            )
+    elif action == "temp":
+        if len(values) != 1 or values[0] not in (*PRESETS, "cycle"):
+            parser.error("temp expects user, srgb, warm or cycle")
+    elif len(values) != 1 or values[0] not in PROFILE_NAMES:
+        parser.error(f"picture {action} expects day, evening or night")
+    return Request(action, values[0], {}, args.monitor, with_profiles)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=f"Control the {MONITOR}.")
-    parser.add_argument("--json", action="store_true", help="print settings as JSON")
-    parser.add_argument(
-        "command", nargs="?", default="status", choices=["status", *CODES, "picture"]
-    )
-    parser.add_argument(
-        "value",
-        nargs="?",
-        default="",
-        help="user, srgb, warm, cycle or a level (0..100, +N, -N); "
-        "after picture: apply, save, brightness, contrast or temp",
-    )
-    parser.add_argument(
-        "level",
-        nargs="?",
-        default="",
-        help="after picture apply or save: day, evening or night; "
-        "after picture brightness, contrast or temp: its value",
-    )
-    args = parser.parse_args()
-    validate(parser, args)
+def choose(
+    request: Request, monitors: list[Monitor], failures: list[Failure]
+) -> tuple[list[Monitor], list[Failure]]:
+    if request.selectors:
+        for selector in request.selectors:
+            matching = [
+                found
+                for found in (*monitors, *failures)
+                if selector in (found.identity, found.connector)
+            ]
+            if not matching:
+                raise RuntimeError(f"monitor {selector} is not available")
+        monitors = [
+            monitor
+            for monitor in monitors
+            if {monitor.identity, monitor.connector} & set(request.selectors)
+        ]
+        failures = [
+            failure
+            for failure in failures
+            if {failure.identity, failure.connector} & set(request.selectors)
+        ]
+    if request.action == "temp":
+        monitors = [monitor for monitor in monitors if monitor.model.modes]
+        if not monitors:
+            raise RuntimeError("no connected monitor has switchable color presets")
+    if not monitors and not failures:
+        names = ", ".join(model.name for model in MODELS)
+        raise RuntimeError(f"no supported monitor found ({names})")
+    return monitors, failures
 
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
-    with (runtime / "monitorctl.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        monitor = find_monitor(Path("/sys/class/drm"))
+
+def run(request: Request, monitor: Monitor) -> dict | Failure:
+    try:
         device = Path(f"/dev/i2c-{monitor.bus}")
         if not device.exists():
             raise RuntimeError(f"{device} is missing. Load i2c-dev first.")
         if not os.access(device, os.R_OK | os.W_OK):
             raise RuntimeError(f"no access to {device}. Check the ddcutil udev rules.")
-        if args.command == "picture":
-            state, profiles = picture(monitor, args.value, args.level)
+        value = request.value_for(monitor)
+        report = {
+            "id": monitor.identity,
+            "monitor": monitor.model.name,
+            "connector": monitor.connector,
+        }
+        if request.with_profiles:
+            state, profiles = picture(monitor, request.action, value)
+            report |= {"modes": list(monitor.model.modes), "profiles": profiles}
         else:
-            state, profiles = control(monitor.bus, args.command, args.value), None
-
-    report = {
-        "temperature": state.temperature,
-        "brightness": state.brightness,
-        "contrast": state.contrast,
-        "brightness_locked": state.brightness_locked,
-    }
-    if profiles is not None:
-        report |= {"monitor": MONITOR, "modes": MODES, "profiles": profiles}
-    if args.json:
-        print(json.dumps(report))
-        return
-    print(summary(state))
-    for name, profile in (profiles or {}).items():
-        print(
-            f"{name:<8} {profile['temperature']}  brightness {profile['brightness']}"
-            f"  contrast {profile['contrast']}"
+            state = control(monitor, request.action, value)
+        return report | {
+            "temperature": state.temperature,
+            "brightness": state.brightness,
+            "contrast": state.contrast,
+            "brightness_locked": state.brightness_locked,
+        }
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        return Failure(
+            monitor.connector, monitor.model, str(error), identity=monitor.identity
         )
+
+
+def summary(state: Settings) -> str:
+    temperature = f"{state.temperature}  " if state.temperature else ""
+    locked = " (locked)" if state.brightness_locked else ""
+    return (
+        f"{temperature}brightness {state.brightness}{locked}  contrast {state.contrast}"
+    )
+
+
+def describe(report: dict) -> str:
+    keys = ("temperature", "brightness", "contrast")
+    lines = [
+        f"{report['monitor']} ({report['connector']})  "
+        + "  ".join(f"{key} {report[key]}" for key in keys if report[key] is not None)
+        + ("  (brightness locked)" if report["brightness_locked"] else "")
+    ]
+    for name, profile in report.get("profiles", {}).items():
+        levels = "  ".join(f"{key} {profile[key]}" for key in keys if key in profile)
+        lines.append(f"  {name:<8} {levels}")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    names = ", ".join(model.name for model in MODELS)
+    parser = argparse.ArgumentParser(description=f"Control these monitors: {names}.")
+    parser.add_argument("--json", action="store_true", help="print settings as JSON")
+    parser.add_argument(
+        "--monitor",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="act on this monitor id or connector only; repeat for more",
+    )
+    parser.add_argument(
+        "command", nargs="?", default="status", choices=["status", *CODES, "picture"]
+    )
+    parser.add_argument(
+        "values",
+        nargs="*",
+        help="user, srgb, warm, cycle or a level (0..100, +N, -N, ID=N); "
+        "after picture: apply or save with day, evening or night, "
+        "or brightness, contrast or temp with its value",
+    )
+    args = parser.parse_intermixed_args()
+    request = parse_request(parser, args)
+
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    with (runtime / "monitorctl.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        monitors, failures = choose(request, *find_monitors())
+        with ThreadPoolExecutor(max_workers=max(1, len(monitors))) as pool:
+            results = list(pool.map(lambda monitor: run(request, monitor), monitors))
+
+    reports = [result for result in results if isinstance(result, dict)]
+    failures += [result for result in results if isinstance(result, Failure)]
+    messages = [
+        f"{failure.model.name} ({failure.connector}): {failure.message}"
+        for failure in failures
+    ]
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "monitors": reports,
+                    "failures": [
+                        {
+                            "id": failure.identity,
+                            "monitor": failure.model.name,
+                            "connector": failure.connector,
+                            "error": failure.message,
+                        }
+                        for failure in failures
+                    ],
+                }
+            )
+        )
+    elif reports:
+        print("\n".join(describe(report) for report in reports))
+    if messages and not (args.json and reports):
+        raise RuntimeError("; ".join(messages))
 
 
 if __name__ == "__main__":

@@ -46,8 +46,10 @@ rg -F 'title: "Display layout"' "$plugin_root/Panel.qml" >/dev/null
 rg -F 'required property var screen' "$plugin_root/Panel.qml" >/dev/null
 
 python3 -P "$script_dir/helper_test.py"
+node "$script_dir/arrange.test.js"
 
 export DISPLAYS_FIXTURE_STATE="$fixture_root/niri-state.json"
+export DISPLAYS_FIXTURE_RENDER_DIR=${DISPLAYS_FIXTURE_RENDER_DIR:-}
 printf '#!%s\nexec python3 %q "$@"\n' "$(command -v bash)" "$script_dir/fake-helper.py" \
     >"$fixture_root/helper.sh"
 chmod +x "$fixture_root/helper.sh"

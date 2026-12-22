@@ -25,25 +25,16 @@ Item {
     readonly property var peer: service.outputs.find(o => o.enabled && o.name !== selected?.name)
                                 ?? service.outputs.find(o => o.name !== selected?.name)
     readonly property var external: selected?.primary ? peer : selected
-    readonly property string sideForExtend: ["left", "right", "above", "below"].includes(external
-                                                                                         ?.side) ? external.side :
-                                                                                                   "above"
     readonly property bool paired: !!selected?.enabled && !!peer?.enabled
     readonly property bool mirrored: service.mirrorState.active && service.mirrorState.target
                                      === external?.name
     readonly property bool extended: paired && !mirrored
-    readonly property string side: {
-        if (!extended)
-            return ""
-        if (selected.x >= peer.x + peer.width)
-            return "right"
-        if (selected.x + selected.width <= peer.x)
-            return "left"
-        if (selected.y >= peer.y + peer.height)
-            return "below"
-        if (selected.y + selected.height <= peer.y)
-            return "above"
-        return ""
+    readonly property bool arrangeable: service.enabledOutputs.length > 1
+    readonly property bool laptopToggleShown: service.builtinPrimary
+                                              && service.enabledExternalCount > 1
+    readonly property string arrangeMessage: {
+        const moved = service.outputs.find(o => o.name === service.lastMoved)
+        return moved ? "Moved " + shortName(moved) : "Drag to arrange"
     }
     implicitWidth: theme.metrics.panelWidth
     implicitHeight: content.implicitHeight + 2 * theme.metrics.panelPadding
@@ -54,6 +45,7 @@ Item {
         service.refresh()
     }
     function close() {
+        map.cancelDrag()
     }
     function shortName(output) {
         if (!output)
@@ -86,16 +78,53 @@ Item {
                 }
             }
             ArrangementPreview {
+                id: map
                 objectName: "displays-map"
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(root.space * 36, width * bounds.height
-                                                 / bounds.width + root.space * 4)
+                Layout.preferredHeight: root.space * 44
                 theme: root.theme
-                outputs: root.service.outputs
+                outputs: root.service.displayOutputs
                 mirrorTarget: root.service.mirrorState.target
+                locked: root.service.acting || !root.service.loaded
                 selectedName: root.selected?.name ?? ""
                 onSelected: name => root.selectedName = name
+                onArranged: (name, rects) => root.service.arrange(rects, name)
+                onDragStarted: if (!root.service.beginDrag())
+                                   cancelDrag()
+                onDragFinished: root.service.endDrag()
                 visible: root.service.hasExternal
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.service.hasExternal && root.arrangeable
+                spacing: root.space * 2
+                Ui.ShellText {
+                    objectName: "displays-arrange-message"
+                    Layout.fillWidth: true
+                    theme: root.theme
+                    role: "secondary"
+                    sizeRole: "caption"
+                    elide: Text.ElideRight
+                    text: root.arrangeMessage
+                }
+                Ui.ShellButton {
+                    objectName: "displays-laptop-toggle"
+                    theme: root.theme
+                    compact: true
+                    visible: root.laptopToggleShown
+                    label: root.service.primaryOutput?.enabled ? "Laptop off" : "Laptop on"
+                    interactive: !root.service.acting
+                    onClicked: root.service.primaryOutput?.enabled ? root.service.laptopOff() :
+                                                                     root.service.laptopOn()
+                }
+                Ui.ShellButton {
+                    objectName: "displays-undo"
+                    theme: root.theme
+                    compact: true
+                    label: "Undo"
+                    enabled: root.service.canUndo
+                    onClicked: root.service.undo()
+                }
             }
             RowLayout {
                 visible: root.service.hasExternal && root.inactive.length > 0
@@ -162,7 +191,7 @@ Item {
                         label: "Extend"
                         active: root.extended
                         interactive: !root.service.acting && !active
-                        onClicked: root.service.extend(root.external.name, root.sideForExtend)
+                        onClicked: root.service.extend(root.external.name)
                     }
                     Ui.ShellButton {
                         Layout.fillWidth: true
@@ -185,38 +214,6 @@ Item {
                         active: !!root.selected?.enabled && !root.peer?.enabled
                         interactive: !root.service.acting && !active
                         onClicked: root.useOnly()
-                    }
-                }
-            }
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: root.extended
-                spacing: root.space * 2
-                Ui.ShellText {
-                    theme: root.theme
-                    role: "secondary"
-                    sizeRole: "caption"
-                    text: "Position " + root.shortName(root.selected) + " relative to "
-                          + root.shortName(root.peer)
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: root.space * 1.5
-                    uniformCellSizes: true
-                    Repeater {
-                        model: ["left", "above", "below", "right"]
-                        delegate: Ui.ShellButton {
-                            required property string modelData
-                            objectName: "displays-move-" + modelData
-                            Layout.fillWidth: true
-                            theme: root.theme
-                            compact: true
-                            label: modelData.charAt(0).toUpperCase() + modelData.slice(1)
-                            active: root.side === modelData
-                            interactive: !root.service.acting && !active
-                            onClicked: root.service.move(root.selected.name, root.peer.name,
-                                                         modelData)
-                        }
                     }
                 }
             }
