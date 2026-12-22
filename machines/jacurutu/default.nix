@@ -73,6 +73,7 @@ in
   environment.etc."1password/custom_allowed_browsers" = {
     text = ''
       helium
+      ardia
     '';
     mode = "0755";
   };
