@@ -25,7 +25,7 @@ browser_checks() {
   check "admin front / opens the dashboard login" ab open "http://127.0.0.1:$test_admin_port/"
   check "login form is shown" ab wait --text "Management Key"
   check "login with the management key shows the sidebar" login_with_retry
-  ab find role link click --name "Management Center Info"
+  ab find role link click --name "System Information"
   check "Available Models lists $model" ab wait --text "$model"
   ab screenshot "$out/dashboard-models.png"
   ab find role link click --name "Auth Files"
