@@ -14,7 +14,7 @@
           ghostty = inputs.ghostty.packages.${final.stdenv.hostPlatform.system}.default;
           ardia = import ./packages/ardia.nix { pkgs = final; };
           chatgpt-desktop = import ./packages/chatgpt-desktop.nix { pkgs = final; };
-          darkline = import ./packages/darkline.nix { pkgs = final; };
+          darkline = final.callPackage "${inputs.darkline}/packaging/nix/package.nix" { };
           grok-bot = import ./packages/grok-bot.nix { pkgs = final; };
           helium = import ./packages/helium.nix { pkgs = final; };
           modretro-chromatic-plugin = import ./packages/modretro-chromatic-plugin.nix { pkgs = final; };
@@ -162,6 +162,10 @@
 
     agenix = {
       url = "github:ryantm/agenix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    darkline = {
+      url = "github:anomalyco/darkline/production";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     disko = {
