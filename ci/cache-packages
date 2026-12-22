@@ -14,6 +14,7 @@ ghostty # wait
 dictator-gui # wait
 dictator # wait
 disktree # wait
+darkline # wait
 dictator-gui-deps
 dictator-deps
 mbx

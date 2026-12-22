@@ -198,6 +198,27 @@
         "type": "github"
       }
     },
+    "darkline": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797942514,
+        "narHash": "sha256-BRe0c2S01b01ZoiIJ5Iw5LuUTQC963dgg0I/Q8dac9g=",
+        "owner": "anomalyco",
+        "repo": "darkline",
+        "rev": "767cb8c834771481843c020fcd9efb76d9b88668",
+        "type": "github"
+      },
+      "original": {
+        "owner": "anomalyco",
+        "ref": "production",
+        "repo": "darkline",
+        "type": "github"
+      }
+    },
     "dictator": {
       "inputs": {
         "crane": "crane_2",
@@ -810,6 +831,7 @@
         "atlas": "atlas",
         "atuin": "atuin",
         "baliset": "baliset",
+        "darkline": "darkline",
         "dictator": "dictator",
         "disko": "disko",
         "disktree": "disktree",
