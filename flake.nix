@@ -20,7 +20,6 @@
           modretro-chromatic-plugin = import ./packages/modretro-chromatic-plugin.nix { pkgs = final; };
           opencode-browse = import ./packages/opencode-browse.nix { pkgs = final; };
         })
-        (import ./packages/security-overrides.nix)
         inputs.pagebin.overlays.default
         inputs.atlas.overlays.default
         inputs.hark.overlays.default
@@ -89,10 +88,7 @@
           specialArgs = { inherit inputs; };
           modules = [
             {
-              nixpkgs = {
-                hostPlatform = "aarch64-linux";
-                overlays = [ (import ./packages/security-overrides.nix) ];
-              };
+              nixpkgs.hostPlatform = "aarch64-linux";
             }
             configurationRevision
             ./machines/tleilax
