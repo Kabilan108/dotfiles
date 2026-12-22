@@ -114,6 +114,7 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(monitors, [])
         self.assertIn("2 dock buses", failures[0].message)
         self.assertIn("no display bus", failures[1].message)
+        self.assertTrue(failures[1].identity.endswith("-LEFT"))
         scan.side_effect = PermissionError
         failures = monitor["find_monitors"](drm, i2c)[1]
         self.assertIn("no access to /dev/i2c-23, /dev/i2c-24", failures[0].message)
@@ -530,6 +531,34 @@ class DockedDellTests(unittest.TestCase):
         self.dead = {"23", "24"}
         with self.assertRaisesRegex(RuntimeError, "DP-11.*DP-13"):
             self.run_main("picture")
+
+    def test_a_monitor_without_a_bus_does_not_block_the_other(self) -> None:
+        lost = monitor["Failure"]("DP-13", DELL_LEFT, "no display bus", "LEFT")
+        with patch.dict(
+            control.__globals__, find_monitors=lambda: ([self.right], [lost])
+        ):
+            report = self.run_main("picture", "brightness", "LEFT=40", "RIGHT=30")
+            self.assertEqual([m["id"] for m in report["monitors"]], ["RIGHT"])
+            self.assertEqual([f["id"] for f in report["failures"]], ["LEFT"])
+            report = self.run_main("--monitor", "RIGHT", "picture", "apply", "day")
+            self.assertEqual(report["failures"], [])
+
+    def test_total_failure_still_reports_json(self) -> None:
+        self.dead = {"24"}
+        out = io.StringIO()
+        with (
+            patch.object(
+                sys, "argv", ["monitorctl", "--json", "picture", "contrast", "LEFT=40"]
+            ),
+            patch("os.access", return_value=True),
+            patch.object(Path, "exists", return_value=True),
+            contextlib.redirect_stdout(out),
+            self.assertRaisesRegex(RuntimeError, "DP-13.*no reply"),
+        ):
+            monitor["main"]()
+        report = json.loads(out.getvalue())
+        self.assertEqual(report["monitors"], [])
+        self.assertEqual([f["id"] for f in report["failures"]], ["LEFT"])
 
     def test_color_presets_are_refused(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "switchable color presets"):

@@ -226,9 +226,10 @@ def dock_bus(edid: bytes, i2c: Path) -> str:
     raise RuntimeError("no display bus reaches this monitor")
 
 
-def locate(connector: Path, data: bytes, model: Model, i2c: Path) -> Monitor:
+def locate(
+    connector: Path, data: bytes, identity: str, model: Model, i2c: Path
+) -> Monitor:
     name = connector.name.split("-", 1)[1]
-    identity = edid_identity(data)
     buses = list(connector.glob("i2c-*"))
     if not buses and (connector / "ddc").exists():
         buses = [(connector / "ddc").resolve()]
@@ -258,11 +259,13 @@ def find_monitors(
         )
         if model is None:
             continue
+        identity = ""
         try:
-            monitors.append(locate(path.parent, data, model, i2c))
+            identity = edid_identity(data)
+            monitors.append(locate(path.parent, data, identity, model, i2c))
         except (OSError, RuntimeError) as error:
             connector = path.parent.name.split("-", 1)[1]
-            failures.append(Failure(connector, model, str(error)))
+            failures.append(Failure(connector, model, str(error), identity))
     identities = [monitor.identity for monitor in monitors]
     for monitor in list(monitors):
         if identities.count(monitor.identity) > 1:
@@ -272,6 +275,7 @@ def find_monitors(
                     monitor.connector,
                     monitor.model,
                     "another monitor reports the same identity",
+                    monitor.identity,
                 )
             )
     return monitors, failures
@@ -541,7 +545,9 @@ def choose(
             if {monitor.identity, monitor.connector} & set(request.selectors)
         ]
         failures = [
-            failure for failure in failures if failure.connector in request.selectors
+            failure
+            for failure in failures
+            if {failure.identity, failure.connector} & set(request.selectors)
         ]
     if request.action == "temp":
         monitors = [monitor for monitor in monitors if monitor.model.modes]
@@ -641,8 +647,6 @@ def main() -> None:
         f"{failure.model.name} ({failure.connector}): {failure.message}"
         for failure in failures
     ]
-    if not reports:
-        raise RuntimeError("; ".join(messages))
     if args.json:
         print(
             json.dumps(
@@ -660,9 +664,9 @@ def main() -> None:
                 }
             )
         )
-        return
-    print("\n".join(describe(report) for report in reports))
-    if messages:
+    elif reports:
+        print("\n".join(describe(report) for report in reports))
+    if messages and not (args.json and reports):
         raise RuntimeError("; ".join(messages))
 
 

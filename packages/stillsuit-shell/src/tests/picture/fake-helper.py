@@ -102,9 +102,8 @@ def main() -> None:
     ]
     lost = {failure["id"] for failure in failures}
     report = [monitor for monitor in touched if monitor["id"] not in lost]
-    if not report:
-        sys.exit("Monitor disconnected")
     print(json.dumps({"monitors": report, "failures": failures}))
+    sys.exit(0 if report else 1)
 
 
 if __name__ == "__main__":

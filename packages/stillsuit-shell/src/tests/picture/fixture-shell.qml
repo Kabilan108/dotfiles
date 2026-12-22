@@ -302,7 +302,16 @@ ShellRoot {
     }, () => {
         if (!settled())
             return "pending"
-        return backend.monitors.length === 2 && backend.failures.length === 0 && stable()
+        if (backend.monitors.length !== 2 || backend.failures.length !== 0 || !stable())
+            return false
+        control("picture-monitor-Left").trigger()
+        control("picture-slider-contrast").moveTo(60)
+        return true
+    }, () => {
+        if (!settled())
+            return "pending"
+        return levels("contrast") === "-1 80" && backend.failures.length === 1 &&
+                !panel.showPlaceholder && !backend.lastError
     }]
 
     Component.onCompleted: Qt.callLater(() => panel.open("{}"))

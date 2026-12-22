@@ -159,9 +159,9 @@ QtObject {
 
         function accept(data) {
             const rows = data.monitors
-            if (!rows?.length || !data.failures || rows.some(row => !row.id || !row.modes ||
-                                                                    !row.profiles || names.some(
-                                                                        name => !row.profiles[name])))
+            if (!rows || !data.failures || rows.some(row => !row.id || !row.modes || !row.profiles
+                                                            || names.some(name =>
+                                                            !row.profiles[name])))
                 throw new Error("Incomplete monitor response")
             const lost = data.failures.map(failure => failure.id)
             if (operation === "read") {
@@ -174,6 +174,8 @@ QtObject {
                                                                                                  ?? monitor)
                 failures = failures.concat(data.failures)
             }
+            if (!monitors.length)
+                throw new Error(failures.map(failureText).join("\n") || "Monitor unavailable")
             if (data.failures.length)
                 groups = {}
             const picks = Object.assign({}, chosen)
@@ -186,6 +188,10 @@ QtObject {
             chosen = picks
             loaded = true
             settleLevel(operation)
+        }
+
+        function failureText(failure) {
+            return failure.monitor + " (" + failure.connector + "): " + failure.error
         }
 
         function fail(message) {
@@ -211,7 +217,7 @@ QtObject {
             }
             onExited: function (code) {
                 try {
-                    if (code !== 0)
+                    if (code !== 0 && !result.text.trim())
                         throw new Error(errors.text.trim().split("\n").pop()
                                         || "Monitor unavailable")
                     root.accept(JSON.parse(result.text))

@@ -85,9 +85,6 @@ Item {
             return ""
         return active.map((row, index) => row.label + " " + values[index] + "%").join(" · ")
     }
-    function failureText(failure) {
-        return failure.monitor + " (" + failure.connector + "): " + failure.error
-    }
     function title(value) {
         return value === "srgb" ? "sRGB" : value.charAt(0).toUpperCase() + value.slice(1)
     }
@@ -363,7 +360,7 @@ Item {
                                 role: "danger"
                                 sizeRole: "caption"
                                 wrapMode: Text.Wrap
-                                text: root.failureText(parent.modelData)
+                                text: root.service.failureText(parent.modelData)
                             }
                             Ui.ShellButton {
                                 theme: root.theme
