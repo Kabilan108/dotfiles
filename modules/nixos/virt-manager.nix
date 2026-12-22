@@ -6,6 +6,10 @@
     qemu.runAsRoot = false;
     qemu.vhostUserPackages = [ pkgs.virtiofsd ];
   };
+  systemd.services.systemd-machined = {
+    requires = [ "systemd-machined.socket" ];
+    after = [ "systemd-machined.socket" ];
+  };
   security.polkit.extraConfig = lib.mkBefore ''
     polkit.addRule(function(action, subject) {
       if (action.id == "org.libvirt.unix.manage" || action.id == "org.libvirt.unix.monitor") {
