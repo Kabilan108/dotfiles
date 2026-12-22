@@ -31,6 +31,33 @@ def load() -> dict:
     return json.loads(STATE.read_text()) if STATE.exists() else json.loads(json.dumps(INITIAL))
 
 
+def overlaps(a: dict, b: dict) -> bool:
+    return (a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"]
+            and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"])
+
+
+def relayout(state: dict) -> None:
+    """Place outputs the way niri does: configured positions in name order,
+    and any output that would overlap one already placed to the right of them all."""
+    configured = state.setdefault("configured", {})
+    placed: list[dict] = []
+    clashing: list[dict] = []
+    for name in sorted(state["outputs"]):
+        logical = state["outputs"][name]["logical"]
+        if logical is None:
+            continue
+        if name in configured:
+            logical["x"], logical["y"] = configured[name]
+        if any(overlaps(logical, other) for other in placed):
+            clashing.append(logical)
+        else:
+            placed.append(logical)
+    for logical in clashing:
+        logical["x"] = max((o["x"] + o["width"] for o in placed), default=0)
+        logical["y"] = 0
+        placed.append(logical)
+
+
 def main() -> int:
     helper = importlib.machinery.SourceFileLoader("stillsuit_display", str(HELPER)).load_module()
     state = load()
@@ -40,6 +67,25 @@ def main() -> int:
     request = sys.argv[1:]
     if request[:1] == ["fixture-fail-next"]:
         state["fail_next"] = request[1]
+        STATE.write_text(json.dumps(state))
+        return 0
+    if request[:1] == ["fixture-plug"]:
+        name, width, height, x, y = request[1], *map(int, request[2:6])
+        state["outputs"][name] = {
+            "make": "Dell Inc.", "model": "S2721H", "current_mode": 0,
+            "modes": [{"width": width, "height": height}],
+            "logical": {"x": x, "y": y, "width": width, "height": height}}
+        state["workspaces"].append({"id": len(state["workspaces"]) + 1, "output": name})
+        state.setdefault("configured", {})[name] = [x, y]
+        STATE.write_text(json.dumps(state))
+        return 0
+    if request[:1] == ["fixture-ignore-position"]:
+        state["ignore_position"] = request[1]
+        STATE.write_text(json.dumps(state))
+        return 0
+    if request[:1] == ["fixture-move"]:
+        state.setdefault("configured", {})[request[1]] = [int(request[2]), int(request[3])]
+        relayout(state)
         STATE.write_text(json.dumps(state))
         return 0
     if request[:1] == ["fixture-unplug"]:
@@ -64,7 +110,11 @@ def main() -> int:
                 output["logical"] = {"x": 0, "y": -height, "width": width, "height": height}
             elif action == "position":
                 assert command[6] == "--"
-                output["logical"]["x"], output["logical"]["y"] = int(command[7]), int(command[8])
+                if state.get("ignore_position") == name:
+                    del state["ignore_position"]
+                else:
+                    state.setdefault("configured", {})[name] = [int(command[7]), int(command[8])]
+            relayout(state)
         elif command[0] == "systemd-run":
             target = command[command.index("--fullscreen-output") + 1]
             workspace = next(w["id"] for w in state["workspaces"] if w["output"] == target)
