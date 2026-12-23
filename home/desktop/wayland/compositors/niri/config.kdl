@@ -110,11 +110,6 @@ window-rule {
 }
 
 window-rule {
-    match app-id=r#"^HeliumAgentsDevTools$"#
-    open-focused false
-}
-
-window-rule {
     match title="^Picture[- ]in[- ][Pp]icture$"
     open-floating true
     default-column-width { fixed 650; }
