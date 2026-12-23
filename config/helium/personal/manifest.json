@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Obsidian",
+  "version": "1.1",
+  "theme": {
+    "colors": {
+      "frame": [7, 7, 8],
+      "frame_inactive": [14, 14, 16],
+      "frame_incognito": [33, 28, 43],
+      "frame_incognito_inactive": [25, 23, 30],
+      "toolbar": [19, 19, 21],
+      "tab_background_text": [177, 177, 186],
+      "tab_text": [243, 243, 245],
+      "tab_selected": [41, 41, 46],
+      "tab_background_text_inactive": [150, 150, 159],
+      "bookmark_text": [232, 232, 237],
+      "toolbar_button_icon": [212, 212, 222],
+      "toolbar_button_icon_inactive": [148, 148, 158],
+      "toolbar_text": [232, 232, 237],
+      "omnibox_background": [5, 5, 6],
+      "omnibox_text": [243, 243, 245],
+      "ntp_background": [8, 8, 9],
+      "ntp_text": [221, 221, 227],
+      "ntp_link": [197, 201, 213],
+      "button_background": [40, 40, 45],
+      "background_tab": [7, 7, 8]
+    }
+  }
+}

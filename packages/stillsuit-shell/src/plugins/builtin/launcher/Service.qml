@@ -108,6 +108,8 @@ Scope {
     property var _iconCache: ({})
     property var _windows: []
     property int _windowsRevision: -1
+    property string _windowLabels: ""
+    property bool _readWindowLabels: true
     property var _currentWindowId: null
     property var _profiles: ({
                                  active: "",
@@ -137,6 +139,7 @@ Scope {
     property bool _filesRestart: false
 
     function open(payload) {
+        _readWindowLabels = true
         var request = _request(payload)
         _ensureHistory()
         var focusedId = _focusedWindowId()
@@ -514,7 +517,7 @@ Scope {
             revisions: {
                 connections: connectionsRevision,
                 apps: _appsRevision,
-                windows: _windowsRevision,
+                windows: _windowsRevision + ":" + _windowLabels,
                 profiles: _profilesRevision,
                 clipboardItems: _clipboardRevision
             }
@@ -570,8 +573,22 @@ Scope {
     function _ensureWindows() {
         var compositor = context ? context.compositor : null
         var revision = compositor ? compositor.revision : 0
-        if (revision === _windowsRevision)
+        if (_readWindowLabels) {
+            _readWindowLabels = false
+            windowLabels.reload()
+        }
+        var raw = windowLabels.text()
+        if (revision === _windowsRevision && raw === _windowLabels)
             return
+        _windowLabels = raw
+        var labels = {}
+        if (raw) {
+            try {
+                labels = JSON.parse(raw) || {}
+            } catch (error) {
+                labels = {}
+            }
+        }
         var workspaces = {}
         var sourceWorkspaces = compositor ? compositor.workspaces || [] : []
         for (var w = 0; w < sourceWorkspaces.length; w++) {
@@ -594,6 +611,8 @@ Scope {
                                                   ? String(owner.idx) : ""
                 copy.outputName = owner.output ? String(owner.output) : ""
             }
+            if (copy.app_id === "helium" && copy.pid)
+                copy.heliumProfile = labels[copy.pid + ":" + copy.id]
             windows.push(copy)
         }
         _windows = windows
@@ -902,6 +921,15 @@ Scope {
             if (exitCode !== 0 && root.opened)
                 root.actionError = "Could not read saved Remmina connections"
         }
+    }
+
+    FileView {
+        id: windowLabels
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/helium-windows.json"
+        preload: false
+        blockLoading: true
+        blockAllReads: true
+        printErrors: false
     }
 
     FileView {

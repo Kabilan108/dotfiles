@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Midnight",
+  "version": "1.1",
+  "theme": {
+    "colors": {
+      "frame": [9, 22, 44],
+      "frame_inactive": [11, 20, 35],
+      "frame_incognito": [33, 28, 43],
+      "frame_incognito_inactive": [25, 23, 30],
+      "toolbar": [17, 33, 58],
+      "tab_background_text": [166, 186, 216],
+      "tab_text": [230, 239, 255],
+      "tab_selected": [32, 57, 94],
+      "tab_background_text_inactive": [136, 157, 189],
+      "bookmark_text": [216, 230, 251],
+      "toolbar_button_icon": [144, 187, 255],
+      "toolbar_button_icon_inactive": [120, 148, 187],
+      "toolbar_text": [224, 236, 255],
+      "omnibox_background": [7, 16, 35],
+      "omnibox_text": [230, 239, 255],
+      "ntp_background": [8, 15, 30],
+      "ntp_text": [204, 220, 245],
+      "ntp_link": [147, 193, 255],
+      "button_background": [32, 56, 90],
+      "background_tab": [9, 22, 44]
+    }
+  }
+}
