@@ -2,21 +2,7 @@
 
 Each recipe follows the contract: route first, see→act→verify, restore at the end.
 
-## 1. Background research window (browser, fully invisible)
-
-No desktop control needed at all — the helium agents instance exposes CDP on
-9222 whenever it is running (start it with `helium-agents-devtools` if not):
-
-```bash
-curl -fsS 127.0.0.1:9222/json/version    # reachable? if not: helium-agents-devtools &
-agent-browser open https://docs.example.com --new-tab
-agent-browser snapshot                   # @refs for clicking/reading
-```
-
-The helium window can sit on any workspace; nothing you do via CDP touches focus.
-Only use `acu` here to *show* the user something: `acu shot --app helium`.
-
-## 2. Read a chat app without disturbing the user (Discord/Slack)
+## 1. Read a chat app without disturbing the user (Discord/Slack)
 
 ```bash
 acu state                                    # find the window id
@@ -26,7 +12,7 @@ acu shot --window <id> -o /tmp/discord.png   # works even on hidden workspaces
 
 No focus change, no flicker, clipboard preserved.
 
-## 3. Interact with a chat app (compose, click)
+## 2. Interact with a chat app (compose, click)
 
 Prefer the semantic path — it needs no focus at all (recipe 9): `acu ui` to find
 the composer and buttons, `acu act --set-text` to draft, `acu act` to press.
@@ -52,7 +38,7 @@ acu restore                            # back to where the user was
 Either path: for unattended sending, stop after the draft shot and confirm with
 the user unless they explicitly authorized sending.
 
-## 4. Launch a GUI app and inspect its window
+## 3. Launch a GUI app and inspect its window
 
 ```bash
 acu spawn --wait -- scout
@@ -62,7 +48,7 @@ acu shot --app scout
 This is a normal visible launch and may take focus. Use CDP, AT-SPI, or tmux if
 the task must leave the visible desktop unchanged.
 
-## 5. Drive a terminal task (never click terminals)
+## 4. Drive a terminal task (never click terminals)
 
 ```bash
 tmux ls                                        # session per project
@@ -73,7 +59,7 @@ sleep 5; tmux capture-pane -t agent-task -p | tail -30   # verify output
 
 If the user should see it: `acu spawn -- ghostty -e tmux attach -t agent-task`.
 
-## 6. Relaunch an Electron app with CDP (opt-in, restarts the app)
+## 5. Relaunch an Electron app with CDP (opt-in, restarts the app)
 
 Only with user approval — it restarts their app and exposes CDP on loopback:
 
@@ -83,7 +69,7 @@ acu spawn --wait -- Discord --remote-debugging-port=9223
 agent-browser connect 9223                     # then drive it like a browser
 ```
 
-## 7. Fill a small GUI dialog precisely
+## 6. Fill a small GUI dialog precisely
 
 ```bash
 acu shot --window <id> --grid          # read coordinates off the grid overlay
@@ -95,7 +81,7 @@ acu click --window <id> --local 500,480    # OK button
 acu wait --gone <id> --timeout 5       # dialog closed = success signal
 ```
 
-## 8. Recover a confused desktop
+## 7. Recover a confused desktop
 
 ```bash
 acu doctor                    # tells you what is wrong
@@ -104,7 +90,7 @@ acu focus --back              # or: acu focus --app <what the user had>
 acu restore
 ```
 
-## 9. Semantic (no-focus) interaction with an a11y-enabled app
+## 8. Semantic (no-focus) interaction with an a11y-enabled app
 
 Works for GTK/Qt apps and any Chromium/Electron app launched with
 `--force-renderer-accessibility` (baked into the Slack/Discord wrappers):

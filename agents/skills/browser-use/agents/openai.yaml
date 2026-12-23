@@ -1,0 +1,4 @@
+interface:
+  display_name: "Browser Use"
+  short_description: "Use signed-in Helium or an isolated browser"
+  default_prompt: "Use $browser-use to check this page in the appropriate browser."

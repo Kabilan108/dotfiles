@@ -13,7 +13,7 @@ One tool: **`acu`** (on PATH; source lives in this skill's `scripts/`). Composit
 
 | Task | Channel (better than clicking) |
 |---|---|
-| Web page / web app | Use an available, suitable integrated browser; otherwise use `agent-browser` headlessly. Use `helium-browser-use` for an intentionally shared Helium session or its saved logins. |
+| Web page / web app | Follow the `browser-use` skill. |
 | Terminal / dev work | `tmux send-keys` / `capture-pane` — user keeps one session per project (`tmux ls`); NEVER click/type at terminal pixels |
 | Media playback | `playerctl` (Spotify etc.) |
 | Quickshell panels (bar, mixer, notifs) | `qs ipc -c stillsuit-next call <target> <fn>`; manage the shell with `stillsuit-shell.service`; manage plugins with `stillsuit-plugins` |
@@ -72,7 +72,7 @@ acu restore                                  # epilogue: close overview, refocus
 
 - **focus-follows-mouse is ON**: any pointer motion over a different window refocuses it. After pointer work, re-assert focus (`acu focus`) before typing. `acu click --window` does this automatically.
 - **Keyboard/text always goes to the focused window.** Check `acu state` if in doubt.
-- **Seat input cannot reach background windows.** To drive a window you must focus it (its workspace becomes visible). Only CDP apps can be driven invisibly.
+- **Seat input cannot reach background windows.** To drive a window you must focus it (its workspace becomes visible). Use app IPC or AT-SPI for background interaction.
 - Etiquette: record what you displace and put it back — `acu focus` remembers the previous focus, but ordinary `acu spawn` does not. Record the current window before launching, refocus it explicitly, and end sessions with `acu restore`. If the user starts moving the mouse mid-task, stop and wait.
 
 ## Known traps → recovery
@@ -100,5 +100,5 @@ Contribute back **sparingly**: add a note only when you learned something non-ob
 ## References
 
 - `references/environment.md` — this machine's verified environment: protocols, tool paths, config locations, live-reload workflow, CDP endpoints, probe evidence.
-- `references/recipes.md` — worked end-to-end examples (background research window, chat-app reading, form filling, app relaunch with CDP).
+- `references/recipes.md` — worked end-to-end examples (chat-app reading, form filling, app relaunch with CDP).
 - `references/apps/` — per-application field notes (see above).
