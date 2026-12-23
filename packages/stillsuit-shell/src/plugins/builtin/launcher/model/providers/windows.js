@@ -52,12 +52,15 @@ function prepare(windows, matcher) {
         seen[id] = true
         var title = safeString(window.title)
         var appId = safeString(window.app_id)
+        var profile = window.heliumProfile
+        var labeled = appId === "helium" && (profile === "Work" || profile === "Personal")
+        if (labeled) title = profile + " · " + (title.replace(/ - Helium$/, "") || "Helium")
         result.push({
             key: meta.id + ":" + id,
             windowId: id,
             title: title || appId || "Window " + id,
             subtext: subtextOf(window, appId),
-            icon: appId || "application-x-executable",
+            icon: labeled ? "helium-" + profile.toLowerCase() : appId || "application-x-executable",
             appId: appId,
             focused: window.is_focused === true,
             timestamp: timestampOf(window),

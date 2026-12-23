@@ -1,5 +1,7 @@
 {
+  config,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
@@ -22,6 +24,24 @@ let
       ]
       heliumIcon;
   heliumAgentsDevtoolsIcon = mkHeliumIconVariant "#2b1b17" "#f4a261";
+  profileLauncher =
+    name: background: foreground:
+    let
+      icon = "helium-${lib.toLower name}";
+    in
+    {
+      "applications/${icon}.desktop".text = ''
+        [Desktop Entry]
+        Type=Application
+        Name=Helium ${name}
+        GenericName=Web Browser
+        Exec=${config.home.homeDirectory}/bin/helium-profile ${name} %U
+        Icon=${icon}
+        Categories=Network;WebBrowser;
+        Terminal=false
+      '';
+      "icons/hicolor/scalable/apps/${icon}.svg".text = mkHeliumIconVariant background foreground;
+    };
   heliumAgentsDevtools = pkgs.writeShellScriptBin "helium-agents-devtools" ''
     set -euo pipefail
     profile=${lib.escapeShellArg heliumAgentsProfile}
@@ -95,5 +115,14 @@ in
   xdg.dataFile = {
     "icons/hicolor/scalable/apps/helium.svg".text = heliumIcon;
     "icons/hicolor/scalable/apps/helium-agents-devtools.svg".text = heliumAgentsDevtoolsIcon;
-  };
+  }
+  // lib.optionalAttrs (osConfig.networking.hostName == "jacurutu") (
+    {
+      "applications/helium.desktop".source = pkgs.runCommand "helium.desktop" { } ''
+        sed '/^\[Desktop Entry\]$/a NoDisplay=true' ${pkgs.helium}/share/applications/helium.desktop > "$out"
+      '';
+    }
+    // profileLauncher "Personal" "#131315" "#d4d4de"
+    // profileLauncher "Work" "#11213a" "#90bbff"
+  );
 }

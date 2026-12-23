@@ -168,6 +168,21 @@ const texts = rows => rows.map(row => row.text)
 {
     const engine = L.createEngine()
     const windows = [
+        L.windowOf(1, "Docs - Helium", "helium", 300, { heliumProfile: "Personal" }),
+        L.windowOf(2, "Docs - Helium", "helium", 200, { heliumProfile: "Work" }),
+        L.windowOf(3, "Other", "ghostty", 100, { heliumProfile: "Work", is_focused: true })
+    ]
+    const rows = engine.run("", "windows", baseEnv({ windows })).rows
+    assert.deepEqual(texts(rows), ["Personal · Docs", "Work · Docs", "Other"])
+    assert.deepEqual(rows.map(row => row.icon), ["helium-personal", "helium-work", "ghostty"])
+    const work = engine.run("work", "windows", baseEnv({ windows })).rows
+    assert.equal(work.length, 1)
+    assert.deepEqual(engine.activate(work[0], ""), { type: "window.focus", id: 2 })
+}
+
+{
+    const engine = L.createEngine()
+    const windows = [
         L.windowOf(1, "Docs - Helium", "helium", 100),
         L.windowOf(2, "Mail - Helium", "helium", 300, { is_focused: true }),
         L.windowOf(3, "Chat - Helium", "helium", 200),

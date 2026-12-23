@@ -1248,6 +1248,40 @@ ShellRoot {
             }
         },
         {
+            name: "profile labels follow the live tab and match both process and window",
+            act: function () {
+                var saved = root.fakeCompositor.windows
+                root.fakeCompositor.windows = [
+                            {
+                                id: 81,
+                                pid: 501,
+                                app_id: "helium",
+                                title: "Docs - Helium"
+                            },
+                            {
+                                id: 82,
+                                pid: 501,
+                                app_id: "helium",
+                                title: "Docs - Helium"
+                            }
+                        ]
+                root.fakeCompositor.revision++
+                root.openMenu('{"mode":"windows"}')
+                root.expect(root.rowTexts().join("|")
+                            === "windows:Work · Docs|windows:Docs - Helium", "window identity: "
+                            + root.rowTexts())
+                root.fakeCompositor.windows[0].title = "Mail - Helium"
+                root.fakeCompositor.revision++
+                root.expect(service.rows[0].text === "Work · Mail", "tab change updates label")
+                root.key(Qt.Key_Escape)
+                root.fakeCompositor.windows = saved
+                root.fakeCompositor.revision++
+            },
+            until: function () {
+                return !service.opened
+            }
+        },
+        {
             name: "power rows load pack glyphs",
             act: function () {
                 root.openMenu('{"mode":"power"}')

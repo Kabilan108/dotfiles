@@ -27,6 +27,7 @@ mkdir -p "$fixture_dir/runtime" "$fixture_dir/home" "$fixture_dir/config" "$fixt
     "$fixture_dir/data/applications" "$fixture_dir/system-data" "$fixture_dir/bin" \
     "$fixture_dir/search/src" "$fixture_dir/shots"
 chmod 700 "$fixture_dir/runtime"
+printf '%s\n' '{"501:81":"Work","502:82":"Personal"}' >"$fixture_dir/runtime/helium-windows.json"
 cp -R "$source_dir" "$fixture_dir/shell"
 cp "$test_dir/fixture-shell.qml" "$fixture_dir/shell/shell.qml"
 : >"$fixture_dir/log"

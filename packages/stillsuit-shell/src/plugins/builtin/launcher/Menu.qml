@@ -198,7 +198,8 @@ FocusScope {
     function rowIcon(row) {
         if (!row)
             return ""
-        return row.provider === "windows" ? service.iconForAppId(row.appId) : String(row.icon || "")
+        return row.provider === "windows" ? service.iconForAppId(row.icon || row.appId) : String(
+                                                row.icon || "")
     }
 
     function shellIconName(row) {

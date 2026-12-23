@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+PROFILES = {"Personal": "Default", "Work": "Profile 2"}
+
+
+def windows() -> set[str]:
+    rows = json.loads(subprocess.check_output(["niri", "msg", "-j", "windows"]))
+    return {
+        f"{row['pid']}:{row['id']}"
+        for row in rows
+        if row.get("app_id") == "helium" and row.get("pid")
+    }
+
+
+def read_labels(path: Path) -> dict[str, str]:
+    try:
+        labels = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return labels if isinstance(labels, dict) else {}
+
+
+def main() -> None:
+    name = sys.argv[1]
+    command = ["helium", f"--profile-directory={PROFILES[name]}", "--new-window"]
+    if len(sys.argv) > 2:
+        command.extend(["--", *sys.argv[2:]])
+    if not os.getenv("NIRI_SOCKET") or not os.getenv("XDG_RUNTIME_DIR"):
+        os.execvp(command[0], command)
+    path = Path(os.environ["XDG_RUNTIME_DIR"]) / "helium-windows.json"
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            before = windows()
+        except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+            os.execvp(command[0], command)
+        browser = subprocess.Popen(command)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if browser.poll() not in (None, 0):
+                break
+            if windows() - before:
+                time.sleep(0.35)
+                current = windows()
+                added = current - before
+                config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+                lock_path = config / "net.imput.helium/SingletonLock"
+                if len(added) == 1 and lock_path.is_symlink():
+                    pid = lock_path.readlink().name.rsplit("-", 1)[-1]
+                    if not next(iter(added)).startswith(pid + ":"):
+                        break
+                    labels = {
+                        key: value
+                        for key, value in read_labels(path).items()
+                        if key in current
+                    }
+                    labels[added.pop()] = name
+                    tmp = path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(labels))
+                    tmp.replace(path)
+                break
+            time.sleep(0.1)
+    sys.exit(browser.wait())
+
+
+if __name__ == "__main__":
+    main()
