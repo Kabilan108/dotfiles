@@ -37,6 +37,27 @@ let
     DENO_TLS_CA_STORE = "system";
   };
 
+  vaultStorageEnv = rec {
+    USER_DATA = "/vault/userdata";
+
+    BLEND_CACHE_DIR = "${USER_DATA}/cache/blender";
+    BUN_INSTALL_CACHE_DIR = "${USER_DATA}/cache/bun-install";
+    GRADLE_USER_HOME = "${USER_DATA}/cache/gradle";
+    NPM_CONFIG_CACHE = "${USER_DATA}/cache/npm";
+
+    UV_CACHE_DIR = "${USER_DATA}/cache/uv";
+    UV_LINK_MODE = "copy";
+    UV_MALWARE_CHECK = "1";
+    UV_SYSTEM_PYTHON = "0";
+
+    FASTAI_HOME = "${USER_DATA}/fastai";
+    GOPATH = "${USER_DATA}/go";
+    HF_HOME = "${USER_DATA}/huggingface";
+    HF_DATASETS_CACHE = "${HF_HOME}/datasets";
+    OLLAMA_MODELS = "${USER_DATA}/ollama/models";
+    TORCH_HOME = "${USER_DATA}/torch";
+  };
+
   colors = config.lib.stylix.colors.withHashtag;
   themeName = "stylix";
 
@@ -140,36 +161,18 @@ in
     "$GOPATH/bin"
   ];
 
-  systemd.user.sessionVariables = systemCaEnv;
+  systemd.user.sessionVariables = systemCaEnv // vaultStorageEnv;
 
-  home.sessionVariables = systemCaEnv // rec {
-    FZF_DEFAULT_OPTS = "--reverse";
-
-    BLEND_CACHE_DIR = "/vault/userdata/cache/blender";
-    BUN_INSTALL_CACHE_DIR = "/vault/userdata/cache/bun-install";
-
-    GRADLE_USER_HOME = "/vault/userdata/cache/gradle";
-    NPM_CONFIG_CACHE = "/vault/userdata/cache/npm";
-    PNPM_HOME = "${homeDir}/.local/share/pnpm";
-
-    UV_CACHE_DIR = "/vault/userdata/cache/uv";
-    UV_LINK_MODE = "copy";
-    UV_MALWARE_CHECK = "1";
-    UV_SYSTEM_PYTHON = "0";
-
-    NIX_SSHOPTS = "-o RequestTTY=no";
-
-    USER_DATA = "/vault/userdata";
-    PYREPL_PORT = "5678";
-
-    FASTAI_HOME = "${USER_DATA}/fastai";
-    GOPATH = "${USER_DATA}/go";
-    HF_HOME = "${USER_DATA}/huggingface";
-    HF_TOKEN_PATH = "$HOME/.config/huggingface/token";
-    HF_DATASETS_CACHE = "$HF_HOME/datasets";
-    OLLAMA_MODELS = "${USER_DATA}/ollama/models";
-    TORCH_HOME = "${USER_DATA}/torch";
-  };
+  home.sessionVariables =
+    systemCaEnv
+    // vaultStorageEnv
+    // {
+      FZF_DEFAULT_OPTS = "--reverse";
+      PNPM_HOME = "${homeDir}/.local/share/pnpm";
+      NIX_SSHOPTS = "-o RequestTTY=no";
+      PYREPL_PORT = "5678";
+      HF_TOKEN_PATH = "$HOME/.config/huggingface/token";
+    };
 
   home.file = {
     ".pi".source = agentLink "pi";

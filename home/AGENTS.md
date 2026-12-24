@@ -7,6 +7,7 @@
 ## shell.nix
 
 - Keep `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and `PIP_CERT` pointed at the NixOS CA bundle in both the session and systemd user environments. certifi and pip ship their own roots and would miss trust-store fixes, which otherwise arrive on rebuild.
+- Keep the `/vault/userdata` cache and data paths in both the session and systemd user environments. Lingering starts the user manager and services such as `t3-code` at boot, before a login imports the session variables, and tools started from those services otherwise fill caches under the home directory on the root disk.
 - Keep `DENO_TLS_CA_STORE = "system"`. Deno ignores `SSL_CERT_FILE` and falls back to its bundled roots.
 - Keep `HF_TOKEN_PATH` outside `HF_HOME`. `HF_HOME` is a model cache shared with services such as siren, and login credentials (token, stored_tokens) must not sit in it.
 - Keep Atuin's hub off by leaving `~/.atuin/atuin.lua` absent and not running `atuin setup --hub`. Since 18.25 only that file's `upload.threads` turns on the server-readable thread upload, beside the end-to-end encrypted sync; the TOML settings have no switch for it, and with the hub on `atuin mcp` drops local thread search for the hub's.
