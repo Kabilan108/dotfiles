@@ -877,11 +877,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794952619,
-        "narHash": "sha256-sB4/Uw/zyezr4kkzl0CXaSf40VkIcIzkQwH7BXtgnxQ=",
+        "lastModified": 1798144948,
+        "narHash": "sha256-hjlSDGQSoBPTTocFkOP6avgMOYMxc311PZkDQJzlu3g=",
         "owner": "Kabilan108",
         "repo": "scout",
-        "rev": "dd5f33e564ccd7502ed28de6ff3d6cb97753f654",
+        "rev": "53fc1d55129286d41f8aac54ff09c72ca1cde6e7",
         "type": "github"
       },
       "original": {
