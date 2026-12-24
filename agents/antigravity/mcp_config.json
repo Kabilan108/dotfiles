@@ -2,7 +2,27 @@
   "mcpServers": {
     "executor": {
       "disabled": false,
-      "url": "https://executor-v2.sole-pierce.ts.net/mcp?elicitation_mode=browser"
+      "url": "https://executor-v2.sole-pierce.ts.net/mcp?elicitation_mode=browser",
+      "tools": {
+        "search": {
+          "eager": true
+        },
+        "describe": {
+          "eager": true
+        },
+        "call": {
+          "eager": true
+        },
+        "execute": {
+          "eager": true
+        },
+        "resume": {
+          "eager": true
+        },
+        "skills": {
+          "eager": true
+        }
+      }
     }
   }
 }
