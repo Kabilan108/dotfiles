@@ -76,6 +76,8 @@ in
   };
 
   config = lib.mkIf (webhookFile != null) {
+    dotfiles.alerts.exclude = [ "systemd-coredump-register.service" ];
+
     age.secrets.hark-alerts = {
       file = webhookFile;
       mode = "0400";
