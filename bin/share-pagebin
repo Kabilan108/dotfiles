@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# vim: syn=bash ft=bash
+
+set -euo pipefail
+
+if (($# == 0)); then
+  echo "usage: share-pagebin FILE..." >&2
+  exit 2
+fi
+
+link_is_open='
+  .visibility == "link"
+  and (.archived | not)
+  and (.shareExpiresAt == null
+       or (.shareExpiresAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) > now)
+'
+
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
+
+share() {
+  local file=$1 json
+  if pagebin show "$file" >/dev/null 2>&1; then
+    if json=$(pagebin update "$file" --json 2>"$err"); then
+      :
+    elif grep -qE 'Server returned (404|410)' "$err"; then
+      json=$(pagebin publish "$file" --force-new --json 2>"$err") || return 1
+    else
+      return 1
+    fi
+  else
+    json=$(pagebin publish "$file" --json 2>"$err") || return 1
+  fi
+  if ! jq -e "$link_is_open" >/dev/null <<<"$json"; then
+    echo "its link is owner-only, archived or expired; reopen it with pagebin update" >"$err"
+    return 1
+  fi
+  jq -er .url <<<"$json" 2>"$err"
+}
+
+shared=()
+failed=()
+for file in "$@"; do
+  name=${file##*/}
+  if url=$(share "$file"); then
+    printf '%s\n' "$url"
+    shared+=("$name")
+  else
+    reason=$(tr -s '\n' ' ' <"$err")
+    failed+=("$name: ${reason% }")
+  fi
+done
+
+if ((${#failed[@]} > 0)); then
+  if ((${#shared[@]} > 0)); then
+    names=$(printf '%s, ' "${shared[@]}")
+    printf 'Shared: %s\n' "${names%, }" >&2
+  fi
+  printf 'Failed: %s\n' "${failed[@]}" >&2
+  if ((${#shared[@]} > 0)); then
+    echo "Share again to copy every link; shared files keep theirs." >&2
+  fi
+  exit 1
+fi
