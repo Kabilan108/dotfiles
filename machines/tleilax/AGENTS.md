@@ -40,4 +40,5 @@
 
 - Send only the unit name and its result to Hark, never log lines. The webhook belongs to a service integration that only tleilax can decrypt.
 - fleet-alert skips Podman's transient healthcheck units (`<64-hex container id>-<hex>.service`). They fail when a check fires while the container stops, and their names change with every container, so `exclude` can't list them.
+- Keep `fleet-alert@` free of default dependencies, and only order it after `sysinit.target` and `network-online.target`, never want or require them. Every service's `OnFailure=` starts it, and a job that pulls in `sysinit.target` during boot queues every unit that target wants again, so a unit failing there (systemd-coredump-register since the December 2026 nixpkgs update) fails and alerts in a loop and the boot never finishes. `tests/fleet-alert.nix` reproduces it.
 - Skip self-alerting units through `dotfiles.alerts.exclude`, not a per-unit drop-in. A systemd drop-in cannot clear `OnFailure=`, because it is a dependency.

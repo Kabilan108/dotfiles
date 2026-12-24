@@ -95,9 +95,12 @@ restriction in `AGENTS.md` and validate Sietch on Sietch.
 of the NAS share. `tests/deploy-trigger.nix` covers the deploy-trigger socket, its
 broker, the run record and the switch lock, with a stand-in receiver under the
 real `deploy-receiver-run`; `tests/test_deploy_gate.py` covers the real receiver.
+`tests/fleet-alert.nix` boots tleilax's failure alert hook with a unit that fails
+before `sysinit.target`.
 No flake output builds them. From the repo root:
 
 ```sh
 nix build --impure --expr 'import ./tests/backup.nix { pkgs = (builtins.getFlake "git+file://${toString ./.}").inputs.nixpkgs.legacyPackages.x86_64-linux; }'
 nix build --impure --expr 'import ./tests/deploy-trigger.nix { pkgs = (builtins.getFlake "git+file://${toString ./.}").inputs.nixpkgs.legacyPackages.x86_64-linux; }'
+nix build --impure --expr 'import ./tests/fleet-alert.nix { pkgs = (builtins.getFlake "git+file://${toString ./.}").inputs.nixpkgs.legacyPackages.x86_64-linux; }'
 ```

@@ -83,11 +83,14 @@ in
 
     systemd.services."fleet-alert@" = {
       description = "Tell Hark that %i failed";
+      unitConfig.DefaultDependencies = false;
       after = [
+        "sysinit.target"
         "network-online.target"
         "tailscaled.service"
       ];
-      wants = [ "network-online.target" ];
+      before = [ "shutdown.target" ];
+      conflicts = [ "shutdown.target" ];
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${lib.getExe sendAlert} %i";
