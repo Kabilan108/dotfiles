@@ -1,12 +1,35 @@
 {
   inputs,
+  lib,
+  pkgs,
   ...
 }:
+let
+  sharePagebin = pkgs.writeShellApplication {
+    name = "share-pagebin";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.git
+      pkgs.gnugrep
+      pkgs.jq
+      pkgs.pagebin
+    ];
+    text = builtins.readFile ../../bin/share-pagebin;
+  };
+in
 {
   imports = [ inputs.scout.homeManagerModules.default ];
 
   programs.scout = {
     enable = true;
+    actions.share = {
+      label = "Share on PageBin";
+      command = lib.getExe sharePagebin;
+      icon = ./share.svg;
+      filesOnly = true;
+      confirm = true;
+      copyOutput = true;
+    };
     bookmarks = {
       w = "~/work";
       m = "~/media";
