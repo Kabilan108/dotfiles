@@ -89,6 +89,9 @@ code can't show live in two places:
   `--marionette` against a real profile. Automation mode can leave test prefs in
   `prefs.js` that disable Safe Browsing and revocation updates. Use a copy of the
   profile or a fresh one.
+- Trace a key before you bind it or report it working. A press goes through keyd (`configuration.nix`), niri, the terminal, tmux and then the app, and the first layer that handles it wins. Grep for the key in every layer above yours.
+- Keep compiles off jacurutu, the laptop I'm working on: no system or home closure, no package built from source. There, check a change with `nix eval`, a `--dry-run` build or the drv path. When it needs a real build, push a branch and build it on sietch, or leave it to CI and say it hasn't been built.
+- Commit finished changes without waiting to be asked; the `fleet` skill covers which branch and when to push.
 - Never evaluate or build sietch's config (`nixosConfigurations.sietch`, any attribute) on
   jacurutu. It saturates the laptop's disk I/O while I'm using it. Check sietch changes on
   sietch, or report them as unverified.

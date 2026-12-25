@@ -64,7 +64,7 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 ### Filler
 
 23. **Filler phrases.** "In order to" becomes "To". "Due to the fact that" becomes "Because". "It is important to note that" gets deleted.
-24. **Excessive hedging.** "could potentially possibly be argued that it might" becomes "may".
+24. **Excessive hedging.** "could potentially possibly be argued that it might" becomes "may". Keep the one hedge that is true: if the sender isn't sure, "I think" or "my understanding is" stays.
 25. **Generic conclusions.** "The future looks bright." State specific plans or facts.
 
 ### Jargon

@@ -1,6 +1,6 @@
 ---
 name: fleet
-description: Use when a task involves a machine in the fleet (jacurutu, sietch, tleilax)
+description: Use when a task involves a machine in the fleet (jacurutu, sietch, tleilax), and before building, compiling or testing a Nix package or system config, to pick the host that should do it.
 ---
 
 ## Fleet
