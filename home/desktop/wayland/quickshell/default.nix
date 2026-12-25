@@ -17,10 +17,6 @@ let
   meetingEnqueueHelper =
     pkgs.callPackage ../../../../packages/stillsuit-shell/meeting-enqueue-helper.nix
       { };
-  recorderHelper = pkgs.callPackage ../../../../packages/stillsuit-shell/recorder-helper.nix {
-    inherit meetingEnqueueHelper;
-    omarecord = inputs.omarecord.packages.${pkgs.stdenv.hostPlatform.system}.omarecord;
-  };
   displayHelper = pkgs.callPackage ../../../../packages/stillsuit-shell/display-helper.nix {
     niri = niriPackage;
   };
@@ -80,6 +76,26 @@ let
   };
 in
 {
+  services.dictator.capture.settings = lib.mkIf config.dotfiles.services.dictator.capture.enable {
+    directory = "${homeDir}/media/recordings";
+    meeting_command = [
+      (lib.getExe meetingEnqueueHelper)
+      "enqueue"
+      "--recording"
+      "{recording}"
+      "--started-at"
+      "{started_at}"
+      "--duration-seconds"
+      "{duration_seconds}"
+      "--audio-tracks"
+      "{audio_tracks}"
+    ];
+    publish_command = [
+      (lib.getExe publishHelper)
+      "{recording}"
+    ];
+  };
+
   programs.stillsuitShell.enable = true;
   programs.stillsuitShell.pluginRoots = [
     "${homeDir}/dotfiles/packages/stillsuit-shell/src/plugins/builtin"
@@ -272,16 +288,17 @@ in
       (builtinPlugin "workflows")
       // {
         settings = {
-          recorderHelperPath = lib.getExe recorderHelper;
-          recordingStatePath = "/run/user/1000/stillsuit/recording.json";
-          recordingDirectory = "${homeDir}/media/recordings";
-          desktopAudioDefault = true;
-          microphoneDefault = false;
           meetingStatusPath = "${homeDir}/.local/state/meeting-minutes/status.json";
           meetingJobsPath = "${homeDir}/.local/state/meeting-minutes/jobs.json";
           meetingHelperPath = lib.getExe meetingEnqueueHelper;
           openHelperPath = lib.getExe openHelper;
-          publishHelperPath = lib.getExe publishHelper;
+          dictatorCaptureSocketPath = lib.optionalString config.dotfiles.services.dictator.capture.enable "/run/user/1000/dictator/capture.sock";
+          dictatorCaptureStartCommand = [
+            (lib.getExe' pkgs.systemd "systemctl")
+            "--user"
+            "start"
+            "dictator-capture.service"
+          ];
           dictatorSocketPath = lib.optionalString config.dotfiles.services.dictator.enable "/run/user/1000/dictator/osd.sock";
         };
       }

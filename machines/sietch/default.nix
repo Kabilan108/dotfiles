@@ -103,6 +103,7 @@
     };
 
     dotfiles.services = {
+      dictator.capture.enable = true;
       flake-update.enable = true;
       jetkvm-update-check.enable = true;
       moberg.devMaintenance.enable = true;
