@@ -558,11 +558,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797650490,
-        "narHash": "sha256-tnk67At/4gwnBhERu7AY4jOyunUt6KiSg6KpCg3+XgM=",
+        "lastModified": 1797815587,
+        "narHash": "sha256-7wX1eXgFrSCNVVW9NgnsIi5czCZCUz5m9Tv72gyLCgs=",
         "owner": "jdx",
         "repo": "mr-boxington",
-        "rev": "94130713db814326156169cb5900f1116821e39d",
+        "rev": "d8889e7ab00d66bb33acf0a82b7468b4f6c497da",
         "type": "github"
       },
       "original": {
