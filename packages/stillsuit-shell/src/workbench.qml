@@ -352,15 +352,13 @@ ShellRoot {
         var runtimeRoot = Quickshell.env("STILLSUIT_WORKBENCH_STATE") || ""
         if (runtimeRoot === "")
             return
-        recordingWriter.path = runtimeRoot + "/recording.json"
-        var state = Object.assign({}, document.recording || {
-                                      schemaVersion: 1,
-                                      phase: "idle"
-                                  })
-        if (state.phase === "recording" && state.elapsed_seconds !== undefined)
-            state.started_at = Math.floor(Date.now() / 1000) - state.elapsed_seconds - (
-                        state.paused_total || 0)
-        recordingWriter.setText(JSON.stringify(state))
+        var capture = serviceRegistry.get("stillsuit.workflows").recording
+        capture.connectionState = "connected"
+        capture.applyLine(JSON.stringify(Object.assign({
+                                                           type: "state",
+                                                           phase: "idle",
+                                                           actions: ["start"]
+                                                       }, document.recording || {})))
         meetingJobsWriter.path = runtimeRoot + "/meeting-jobs.json"
         meetingJobsWriter.setText(JSON.stringify(document.meetingJobs || {
                                                      schemaVersion: 1,
@@ -373,10 +371,6 @@ ShellRoot {
                                                    }))
     }
 
-    FileView {
-        id: recordingWriter
-        printErrors: false
-    }
     FileView {
         id: meetingJobsWriter
         printErrors: false

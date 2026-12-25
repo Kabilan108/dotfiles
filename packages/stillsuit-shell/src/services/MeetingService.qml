@@ -12,9 +12,7 @@ Scope {
     readonly property string statusPath: String(settings.meetingStatusPath || "")
     readonly property string jobsPath: String(settings.meetingJobsPath || _siblingPath(statusPath,
                                                                                        "jobs.json"))
-    readonly property string helperPath: String(settings.meetingHelperPath || _siblingPath(String(
-                                                                                               settings.recorderHelperPath
-                                                                                               || ""), "meeting-minutes"))
+    readonly property string helperPath: String(settings.meetingHelperPath || "")
     readonly property string openHelperPath: String(settings.openHelperPath || "")
     readonly property bool configured: statusPath.charAt(0) === "/" && jobsPath.charAt(0) === "/"
                                        && openHelperPath.charAt(0) === "/"

@@ -3,6 +3,7 @@ AppLaunch 1.0 AppLaunch.qml
 AudioService 1.0 AudioService.qml
 BatteryService 1.0 BatteryService.qml
 BluetoothService 1.0 BluetoothService.qml
+CaptureService 1.0 CaptureService.qml
 CompositorAdapter 1.0 CompositorAdapter.qml
 DictatorService 1.0 DictatorService.qml
 MediaService 1.0 MediaService.qml
@@ -11,4 +12,3 @@ NetworkService 1.0 NetworkService.qml
 NiriService 1.0 NiriService.qml
 NotificationService 1.0 NotificationService.qml
 PowerService 1.0 PowerService.qml
-RecordingService 1.0 RecordingService.qml

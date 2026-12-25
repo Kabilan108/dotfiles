@@ -12,9 +12,8 @@ Scope {
                                                         null
     readonly property var recording: workflows ? workflows.recording : null
     readonly property var source: Pipewire.defaultAudioSource
-    readonly property bool microphoneCaptured: !!recording && recording.active === true && !
-                                               !recording.snapshot && recording.snapshot.microphone
-                                               === true
+    readonly property bool microphoneCaptured: !!recording && recording.active === true
+                                               && recording.microphone === true
     readonly property bool microphoneMuted: !!source && !!source.audio && source.audio.muted
                                             === true
 

@@ -13,14 +13,6 @@ ShellRoot {
         id: fixtureContext
         property var settings: ({
                                     values: {
-                                        recorderHelperPath: Quickshell.env(
-                                                                "STILLSUIT_FIXTURE_HELPER"),
-                                        recordingStatePath: Quickshell.env(
-                                                                "STILLSUIT_FIXTURE_RECORDING_STATE"),
-                                        recordingDirectory: "/tmp/fixture-recordings",
-                                        recordingDefaultTitle: "fixture-default-title",
-                                        desktopAudioDefault: true,
-                                        microphoneDefault: false,
                                         meetingStatusPath: Quickshell.env(
                                                                "STILLSUIT_FIXTURE_MEETING_STATE"),
                                         meetingJobsPath: Quickshell.env(
@@ -29,8 +21,6 @@ ShellRoot {
                                                                "STILLSUIT_FIXTURE_MEETING_HELPER"),
                                         openHelperPath: Quickshell.env(
                                                             "STILLSUIT_FIXTURE_OPEN_HELPER"),
-                                        publishHelperPath: Quickshell.env(
-                                                               "STILLSUIT_FIXTURE_PUBLISH_HELPER"),
                                         dictatorSocketPath: Quickshell.env(
                                                                 "STILLSUIT_FIXTURE_SOCKET")
                                     }
@@ -83,29 +73,7 @@ ShellRoot {
                                       recording: {
                                           apiVersion: workflows.recording.apiVersion,
                                           phase: workflows.recording.phase,
-                                          status: workflows.recording.stateStatus,
-                                          active: workflows.recording.active,
-                                          paused: workflows.recording.paused,
-                                          elapsedSeconds: workflows.recording.elapsedSeconds,
-                                          elapsedText: workflows.recording.elapsedText,
-                                          completed: workflows.recording.completed,
-                                          outputPath: workflows.recording.outputPath,
-                                          outputFilename: workflows.recording.outputFilename,
-                                          copiedPath: workflows.recording.copiedPath,
-                                          publishing: workflows.recording.publishing,
-                                          publishedUrl: workflows.recording.publishedUrl,
-                                          publishError: workflows.recording.publishError,
-                                          errorMessage: workflows.recording.errorMessage,
-                                          actionRunning: workflows.recording.actionRunning,
-                                          command: workflows.recording.lastCommandJson,
-                                          target: workflows.recording.target,
-                                          rect: workflows.recording.rect,
-                                          annotate: workflows.recording.annotate,
-                                          exportPhase: workflows.recording.exportPhase,
-                                          exportFormat: workflows.recording.exportFormat,
-                                          exportOutput: workflows.recording.exportOutput,
-                                          exportError: workflows.recording.exportError,
-                                          exporting: workflows.recording.exporting
+                                          active: workflows.recording.active
                                       },
                                       meeting: {
                                           apiVersion: workflows.meeting.apiVersion,
@@ -151,57 +119,8 @@ ShellRoot {
                                   })
         }
         function refresh(): string {
-            workflows.recording.refresh()
             workflows.meeting.refresh()
             return "ok"
-        }
-        function start(): string {
-            return workflows.recording.start("/tmp/fixture-recordings", "DP-1", "fixture-title",
-                                             true, false)
-        }
-        function startRegion(): string {
-            return workflows.recording.start("/tmp/fixture-recordings", "DP-1", "fixture-region",
-                                             false, false, "region", true)
-        }
-        function startBadTarget(): string {
-            return workflows.recording.start("/tmp/fixture-recordings", "DP-1", "fixture-bad", false,
-                                             false, "desktop", false)
-        }
-        function exportAs(format: string): string {
-            return workflows.recording.exportAs(format)
-        }
-        function copyExportPath(): string {
-            return workflows.recording.copyExportPath()
-        }
-        function d4Start(): string {
-            return workflows.recording.start()
-        }
-        function d4Finish(): string {
-            return workflows.recording.finish()
-        }
-        function pause(): string {
-            return workflows.recording.togglePause()
-        }
-        function finishMeeting(): string {
-            return workflows.recording.stopAsMeeting()
-        }
-        function cancel(): string {
-            return workflows.recording.cancel()
-        }
-        function rename(title: string): string {
-            return workflows.recording.rename(title)
-        }
-        function copyPath(): string {
-            return workflows.recording.copyOutputPath()
-        }
-        function publish(): string {
-            return workflows.recording.publish()
-        }
-        function openRecording(): string {
-            return workflows.recording.openRecording()
-        }
-        function openFolder(): string {
-            return workflows.recording.openFolder()
         }
         function openResult(): string {
             return workflows.meeting.openResult()

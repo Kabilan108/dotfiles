@@ -596,22 +596,19 @@ Any standalone recovery helper must instead:
 A live PID is not readiness proof. Plugins may unload, reload, or rescan their
 objects. They never receive a whole-shell kill or restart action.
 
-## Recorder state v1
+## Capture service
 
-The external recorder owns
-`settings.values.recordingStatePath`. The one global `RecordingService` reads
-that file and never starts, stops, pauses, resumes, or signals the recorder
-except in direct response to a typed user action. Per-output views only consume
-the service snapshot.
+Dictator's `dictator-capture` process owns screen recording and annotation. The
+one global `CaptureService` connects to `settings.values.dictatorCaptureSocketPath`,
+keeps the last state message it was sent, and sends a command only in direct
+response to a typed user action. The protocol is the capture contract in the Dictator repository.
 
-Version 1 accepts `idle`, `recording`, `paused`, `stopping`, `completed`,
-`meeting_queued`, and `error` phases. `meeting_queued` is a successful completed
-state with the additional `meeting_job_id` field. While a recording is active,
-the service derives elapsed seconds once per second from `started_at`,
-`paused_at`, and `paused_total`. A current pause ends the elapsed interval at
-`paused_at`; completed pause time is subtracted through `paused_total`. The
-helper's `elapsed_seconds` remains the fallback for older or incomplete
-version-1 active records without `started_at`.
+The service computes nothing the socket can say: `elapsed_ms`, `label`,
+`progress`, `result` and `job` arrive ready to show, and `actions` lists what
+would be accepted. Per-output views consume the service and enable controls with
+`can(action)`. When the socket is missing the phase is `unavailable`, and
+`dictatorCaptureStartCommand` starts the process on request. The workbench has
+no socket and feeds fixture states to `applyLine` directly.
 
 ## Workbench boundary
 
