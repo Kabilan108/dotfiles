@@ -81,7 +81,7 @@
       cache_dir = "/vault/cache/mbx"
 
       [gc]
-      max_total_size = "50GiB"
+      max_total_size = "250GiB"
     '';
 
     dotfiles.opencodeBrowse.relay = "forwarded";
