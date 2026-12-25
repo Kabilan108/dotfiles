@@ -787,6 +787,20 @@ Item {
                             }
                         }
 
+                        Ui.ShellText {
+                            objectName: "recording-notice"
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            Layout.topMargin: root.theme.metrics.spaceUnit * 2
+                            theme: root.theme
+                            text: root.recording ? root.recording.errorMessage : ""
+                            sizeRole: "caption"
+                            color: root.theme.semantic.status.warning
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
+                        }
+
                         TitleField {
                             id: titleInput
 

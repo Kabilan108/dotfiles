@@ -208,6 +208,13 @@ shot error
 is "$(ipc press recording-dismiss-error)" pressed
 sent '{"cmd":"dismiss"}'
 
+control "{\"state\":{\"phase\":\"idle\",\"error\":\"Nothing was kept\",\"actions\":[\"start\"],$defaults}}"
+expect '.mode == "setup" and .canStart'
+is "$(ipc shows recording-notice)" yes
+control "{\"state\":{\"phase\":\"idle\",\"actions\":[\"start\"],$defaults}}"
+expect '.error == ""'
+is "$(ipc shows recording-notice)" no
+
 control '{"drop":true}'
 expect '.mode == "setup" or .mode == "error"'
 kill "$server_pid"
