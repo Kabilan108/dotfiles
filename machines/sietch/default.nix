@@ -41,24 +41,23 @@
   };
 
   systemd.slices = {
-    nix.sliceConfig = {
-      CPUWeight = 20;
-      MemoryMax = "48G";
-      MemorySwapMax = "8G";
+    nix = {
+      unitConfig.X-StopOnRemoval = false;
+      sliceConfig = {
+        CPUWeight = 20;
+        MemoryMax = "48G";
+        MemorySwapMax = "8G";
+      };
     };
     system.sliceConfig.MemoryLow = "2G";
     user.sliceConfig.MemoryLow = "3G";
-    "user-1000".sliceConfig.MemoryLow = "3G";
+    "user-1000" = {
+      overrideStrategy = "asDropin";
+      sliceConfig.MemoryLow = "3G";
+    };
   };
   systemd.services.nix-daemon.serviceConfig.Slice = "nix.slice";
-  systemd.units."user@1000.service" = {
-    overrideStrategy = "asDropin";
-    text = ''
-      [Service]
-      MemoryLow=3G
-      X-RestartIfChanged=false
-    '';
-  };
+  systemd.services."user@".serviceConfig.MemoryLow = "3G";
   systemd.user.slices = {
     session.sliceConfig.MemoryLow = "512M";
     app.sliceConfig.MemoryLow = "2560M";
@@ -69,7 +68,6 @@
       text = ''
         [Service]
         MemoryLow=2G
-        X-RestartIfChanged=false
       '';
     };
     "stillsuit-shell.service" = {
@@ -77,7 +75,6 @@
       text = ''
         [Service]
         MemoryLow=512M
-        X-RestartIfChanged=false
       '';
     };
   };
