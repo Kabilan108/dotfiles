@@ -78,6 +78,7 @@ in
 {
   services.dictator.capture.settings = lib.mkIf config.dotfiles.services.dictator.capture.enable {
     directory = "${homeDir}/media/recordings";
+    keys = "off";
     meeting_command = [
       (lib.getExe meetingEnqueueHelper)
       "enqueue"
