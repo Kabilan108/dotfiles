@@ -1,0 +1,26 @@
+cpu = 8
+memory = 16
+timeout_minutes = 120
+idle_minutes = 10
+
+max_vms = 12
+max_cpu = 32
+max_memory = 128
+daily_usd = 100
+
+local_jobs = 1
+min_available_gib = 20
+max_memory_stall = 5
+max_io_stall = 15
+
+exclude_projects = []
+exclude_files = [
+  ".env",
+  ".env.*",
+  ".envrc",
+  "*.pem",
+  "*.key",
+  "id_rsa*",
+  "id_ed25519*",
+  ".netrc",
+]

@@ -193,6 +193,7 @@ in
     ".config/uv/uv.toml".source = cfgLink "uv/uv.toml";
     ".config/.bunfig.toml".source = cfgLink "bunfig.toml";
     ".config/pnpm/config.yaml".source = cfgLink "pnpm/config.yaml";
+    ".config/burst".source = cfgLink "burst";
     ".config/moxide".source = cfgLink "moxide";
     ".config/nvim".source = cfgLink "nvim";
     ".npmrc".source = cfgLink "npm/npmrc";
