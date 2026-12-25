@@ -190,6 +190,11 @@ shot export-failed
 is "$(ipc call retryJob '')" started
 sent '{"cmd":"export","format":"gif"}'
 
+control "{\"state\":{\"phase\":\"done\",\"preset\":\"meeting\",\"title\":\"Standup\",\"output\":\"HEADLESS-1\",\"result\":{\"recording\":\"/tmp/standup.mp4\",\"size_bytes\":512,\"duration_ms\":1000},\"job\":{\"kind\":\"meeting\",\"phase\":\"error\",\"error\":\"queue is full\"},\"actions\":[\"dismiss\",\"meeting\",\"publish\",\"copy\"],$defaults}}"
+is "$(ipc shows recording-job-failure)" yes
+is "$(ipc call retryJob '')" started
+sent '{"cmd":"meeting"}'
+
 control '{"refuse":"The recording file is gone"}'
 is "$(ipc call publishRecording '')" started
 expect '.error == "The recording file is gone" and .pending == ""'

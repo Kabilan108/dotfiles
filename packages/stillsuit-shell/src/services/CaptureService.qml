@@ -123,6 +123,9 @@ Scope {
                                                                                  format: format
                                                                              })
     }
+    function handToMeeting() {
+        return _perform("meeting", "meeting")
+    }
     function publish() {
         return _perform("publish", "publish")
     }

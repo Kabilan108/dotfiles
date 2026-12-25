@@ -386,11 +386,15 @@ Item {
         return recording ? recording.publish() : "unavailable"
     }
 
+    readonly property string jobAction: job ? String(job.kind || "") : ""
+
     function retryJob() {
         if (!jobFailed)
             return "unavailable"
-        return job.kind === "export" ? exportRecording(job.format) : job.kind === "publish" ? publishRecording(
-                                                                                                  ) : "unavailable"
+        if (jobAction === "export")
+            return exportRecording(job.format)
+        return jobAction === "publish" ? publishRecording() : jobAction === "meeting"
+                                         ? recording.handToMeeting() : "unavailable"
     }
 
     function startRename() {
@@ -1685,9 +1689,7 @@ Item {
                                     theme: root.theme
                                     label: "Retry"
                                     iconName: "refresh"
-                                    visible: Boolean(root.job && root.job.kind !== "meeting")
-                                    interactive: root.can(root.job && root.job.kind === "publish"
-                                                          ? "publish" : "export")
+                                    interactive: root.jobAction !== "" && root.can(root.jobAction)
                                     accessibleName: "Retry " + root.jobName
                                     onActivated: root.retryJob()
                                 }
