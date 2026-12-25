@@ -75,6 +75,9 @@
   home-manager.users.kabilan = {
     home.packages = [
       inputs.mr-boxington.packages.${pkgs.stdenv.hostPlatform.system}.mbx
+      (pkgs.writeShellScriptBin "ld.wild4" ''
+        exec ${pkgs.wild}/bin/ld.wild "$@" --threads=4
+      '')
     ];
 
     xdg.configFile."mbx/config.toml".text = ''
@@ -82,6 +85,10 @@
 
       [gc]
       max_total_size = "250GiB"
+
+      [scheduler]
+      cpus = 24
+      memory = "36GiB"
     '';
 
     dotfiles.opencodeBrowse.relay = "forwarded";
