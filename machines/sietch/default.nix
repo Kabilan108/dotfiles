@@ -52,6 +52,20 @@
     };
   };
 
+  boot.zswap.enable = true;
+
+  services.earlyoom = {
+    enable = true;
+    freeMemThreshold = 10;
+    freeSwapThreshold = 10;
+    extraArgs = [
+      "--prefer"
+      "^[.]?(rustc|clippy-driver|cc1|cc1plus|lto1|ld|ld[.]bfd|mold|ld[.]mold|wild|ld[.]wild|lld|ld[.]lld|rust-lld)(-wrapped)?$"
+      "--avoid"
+      "^(niri|Xwayland|t3|claude|codex|agy|2[.][0-9.]+|sshd.*|[.]?tailscaled.*|[.]?quickshell.*|nix-daemon|dockerd|cli-proxy-api)$"
+    ];
+  };
+
   programs.steam.enable = true;
   programs._1password.enable = true;
   environment = {
