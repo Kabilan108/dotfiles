@@ -49,7 +49,7 @@ Use `~/notes/04-projects/manifest.md` for project routing and read the relevant 
 - Never pipe verification commands (tests, linters, builds) through filters that mask exit codes (`| tail`, `| grep`). Capture output to a file and check the exit code explicitly: `cmd > /tmp/out 2>&1; echo "exit=$?"`. A masked failure has caused a broken commit to be pushed.
 - When watching a CI/workflow run, capture the run ID at trigger time and poll that ID. Never poll "latest run" (`gh run list --limit 1`) — a just-triggered push races the previous run and you will report the wrong result.
 - When an applicable `.envrc` exists, run project commands through `direnv exec "$PWD" ...`.
-- On sietch, earlyoom stops one compiler or linker when memory and swap are both nearly full. The build then fails with "signal 15" or "SIGTERM". Check `journalctl -u earlyoom --since -15min`; if it names your process, retry once with fewer jobs (such as `-j 4`) instead of debugging the code.
+- On sietch, earlyoom stops one compiler or linker when memory and swap are both nearly full. The build then fails with `Terminated` or `Killed`, `SIGTERM` or `SIGKILL`, or `ld returned 143` or `137`. Check `journalctl -u earlyoom --since -15min`; if it names your process, retry once with fewer jobs (such as `-j 4`) instead of debugging the code.
 
 ## Rules
 

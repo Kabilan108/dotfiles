@@ -60,9 +60,9 @@
     freeSwapThreshold = 10;
     extraArgs = [
       "--prefer"
-      "^[.]?(rustc|clippy-driver|cc1|cc1plus|lto1|ld|ld[.]bfd|mold|ld[.]mold|wild|ld[.]wild|lld|ld[.]lld|rust-lld)(-wrapped)?$"
+      "^[.]?(rustc|clippy-driver|cc1|cc1plus|clang([+][+]|-[0-9]+)?|lto1|ld|ld[.]bfd|mold|ld[.]mold|wild|ld[.]wild|lld|ld[.]lld|rust-lld)(-wrapped)?$"
       "--avoid"
-      "^(niri|Xwayland|t3|claude|codex|agy|2[.][0-9.]+|sshd.*|[.]?tailscaled.*|[.]?quickshell.*|nix-daemon|dockerd|cli-proxy-api)$"
+      "^(niri|Xwayland|t3|claude|codex|agy|[0-9]+[.][0-9]+[.][0-9]+|sshd.*|[.]?tailscaled.*|[.]?quickshell.*|nix-daemon|dockerd|cli-proxy-api)$"
     ];
   };
 
