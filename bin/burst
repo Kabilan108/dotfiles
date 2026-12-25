@@ -487,6 +487,8 @@ def terminate(cloud: Cloud, vm: Any) -> bool:
         try:
             vm.terminate()
             return True
+        except cloud.missing():
+            return True
         except cloud.failures() as error:
             say(f"stopping VM {vm.object_id} failed: {error}")
             time.sleep(2**attempt)
@@ -591,6 +593,14 @@ def upload(vm: Any, cloud: Cloud, archive: Path) -> None:
         raise BurstError(f"copying the source into the VM failed with exit {code}")
 
 
+@contextlib.contextmanager
+def reporting_loss(cloud: Cloud, before: str) -> Iterator[None]:
+    try:
+        yield
+    except cloud.missing() as error:
+        raise BurstError(f"the VM stopped before {before}: {error}") from error
+
+
 def starting_image(
     cloud: Cloud,
     settings: Settings,
@@ -603,7 +613,8 @@ def starting_image(
         related = [
             value
             for value in read_state("images.json").values()
-            if value["identity"] == project.identity and value["base"] == BASE_VERSION
+            if value.get("identity") == project.identity
+            and value["base"] == BASE_VERSION
         ]
         newest = max(related, key=lambda value: value["created"], default=None)
         if newest is None:
@@ -643,13 +654,18 @@ def ensure_image(
         began = time.time()
         with contextlib.ExitStack() as machines:
             vm = starting_image(cloud, settings, project, size, fresh, machines)
-            upload(vm, cloud, archive)
-            prepare = f"mbx setup >/dev/null 2>&1 || true\n{project.prepare or 'true'}"
-            if code := cloud.execute(
-                vm, in_shell(project, prepare), sys.stderr.buffer, sys.stderr.buffer
-            ):
-                raise BurstError(f"the image's prepare command failed with exit {code}")
-            image_id = cloud.save(vm)
+            with reporting_loss(cloud, "the image was ready"):
+                upload(vm, cloud, archive)
+                prepare = (
+                    f"mbx setup >/dev/null 2>&1 || true\n{project.prepare or 'true'}"
+                )
+                script = in_shell(project, prepare)
+                sink = sys.stderr.buffer
+                if code := cloud.execute(vm, script, sink, sink):
+                    raise BurstError(
+                        f"the image's prepare command failed with exit {code}"
+                    )
+                image_id = cloud.save(vm)
         with locked("images"):
             images = read_state("images.json")
             images[key] = {
@@ -686,23 +702,43 @@ def without_git(member: tarfile.TarInfo, folder: str) -> tarfile.TarInfo | None:
     return tarfile.data_filter(member, folder)
 
 
+def fetch_one(vm: Any, cloud: Cloud, project: Project, path: str) -> None:
+    root = project.root.resolve()
+    landing = (root / path).resolve()
+    if not landing.is_relative_to(root) or ".git" in landing.relative_to(root).parts:
+        raise BurstError(f"--out {path} leads to {landing} through a link")
+    script = f"{ENTER}cd /work && tar chf /tmp/burst-out.tar -- {shlex.quote(path)}"
+    if cloud.execute(vm, script, sys.stderr.buffer, sys.stderr.buffer):
+        raise BurstError(f"--out {path} could not be read in the VM")
+
+    def allowed(member: tarfile.TarInfo, folder: str) -> tarfile.TarInfo | None:
+        place = (root / member.name).resolve()
+        if ".git" in place.relative_to(root).parts:
+            return None
+        return without_git(member, folder)
+
+    with tempfile.TemporaryDirectory(prefix="burst-out-") as folder:
+        local = Path(folder) / "out.tar"
+        try:
+            vm.filesystem.copy_to_local("/tmp/burst-out.tar", str(local))
+            with tarfile.open(local) as archive:
+                archive.extractall(root, filter=allowed)
+        except Exception as error:
+            raise BurstError(
+                f"--out {path} could not be copied back: {error}"
+            ) from error
+    say(f"copied back {path}")
+
+
 def fetch(vm: Any, cloud: Cloud, project: Project, paths: Sequence[str]) -> None:
+    problems = []
     for path in paths:
-        quoted = shlex.quote(path)
-        script = f"{ENTER}cd /work && tar chf /tmp/burst-out.tar -- {quoted}"
-        if cloud.execute(vm, script, sys.stderr.buffer, sys.stderr.buffer):
-            raise BurstError(f"--out {path} could not be read in the VM")
-        with tempfile.TemporaryDirectory(prefix="burst-out-") as folder:
-            local = Path(folder) / "out.tar"
-            try:
-                vm.filesystem.copy_to_local("/tmp/burst-out.tar", str(local))
-                with tarfile.open(local) as archive:
-                    archive.extractall(project.root, filter=without_git)
-            except Exception as error:
-                raise BurstError(
-                    f"--out {path} could not be copied back: {error}"
-                ) from error
-        say(f"copied back {path}")
+        try:
+            fetch_one(vm, cloud, project, path)
+        except BurstError as error:
+            problems.append(str(error))
+    if problems:
+        raise BurstError("; ".join(problems))
 
 
 def pick_size(args: argparse.Namespace, project: Project, settings: Settings) -> Size:
@@ -721,38 +757,42 @@ def pick_size(args: argparse.Namespace, project: Project, settings: Settings) ->
     return Size(cpu=cpu, memory=memory, timeout=int(minutes * 60))
 
 
+def in_terminal() -> bool:
+    try:
+        return os.isatty(0)
+    except OSError:
+        return False
+
+
+def stop_local(process: subprocess.Popen[bytes], group: bool) -> None:
+    def send(number: int) -> None:
+        with contextlib.suppress(ProcessLookupError):
+            if group:
+                os.killpg(process.pid, number)
+            else:
+                process.send_signal(number)
+
+    send(signal.SIGTERM)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=10)
+    send(signal.SIGKILL)
+    process.wait()
+
+
 def run_local(project: Project, command: str) -> int:
     environment = {**os.environ, **{k: str(v) for k, v in project.env.items()}}
     argv = shell_argv(project, str(project.root), command)
-    process = subprocess.Popen(argv, env=environment, process_group=0)
-    interactive = sys.stdin.isatty()
+    group = not in_terminal()
+    process = subprocess.Popen(
+        argv, env=environment, process_group=0 if group else None
+    )
     try:
-        if interactive:
-            with ignoring(signal.SIGTTOU):
-                os.tcsetpgrp(sys.stdin.fileno(), process.pid)
         code = process.wait()
     except BaseException:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGTERM)
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+        with delaying_signals():
+            stop_local(process, group)
         raise
-    finally:
-        if interactive:
-            with ignoring(signal.SIGTTOU):
-                os.tcsetpgrp(sys.stdin.fileno(), os.getpgrp())
     return 128 - code if code < 0 else code
-
-
-@contextlib.contextmanager
-def ignoring(number: int) -> Iterator[None]:
-    previous = signal.signal(number, signal.SIG_IGN)
-    try:
-        yield
-    finally:
-        signal.signal(number, previous)
 
 
 def run_job(
@@ -763,7 +803,7 @@ def run_job(
     code = cloud.execute(vm, script, sys.stdout.buffer, sys.stderr.buffer)
     try:
         fetch(vm, cloud, project, args.out)
-    except BurstError as error:
+    except (BurstError, *cloud.failures(), *cloud.missing()) as error:
         say(str(error))
         return code or 1
     return code
@@ -809,17 +849,13 @@ def run_cloud(
                     forget_image(image_id)
                     fresh = True
             started = time.time()
-            try:
+            with reporting_loss(cloud, "the command finished"):
                 upload(vm, cloud, archive)
                 say(
                     f"running on a {size.cpu:g}-core, {size.memory} GiB VM "
                     f"after {time.time() - began:.0f}s"
                 )
                 code = run_job(args, project, command, vm, cloud)
-            except cloud.missing() as error:
-                raise BurstError(
-                    f"the VM stopped before the command finished: {error}"
-                ) from error
         cost = (time.time() - started) / 3600 * hourly(size.cpu, size.memory)
         say(f"exit {code} after {time.time() - began:.0f}s, about ${cost:.2f}")
         return code
@@ -900,16 +936,25 @@ def command_stop(args: argparse.Namespace) -> int:
     targets = [vm.object_id for vm in cloud.running()] if args.all else args.ids
     if not targets:
         raise BurstError("name a VM from burst ls, or use --all")
+    stopped = []
     for vm_id in targets:
-        cloud.stop(vm_id)
-        print(f"stopped {vm_id}")
+        try:
+            cloud.stop(vm_id)
+        except cloud.missing():
+            say(f"{vm_id} is not running")
+        except cloud.failures() as error:
+            say(f"{vm_id} could not be stopped: {error}")
+            continue
+        else:
+            print(f"stopped {vm_id}")
+        stopped.append(vm_id)
     with locked("admission"):
         jobs = read_state("jobs.json")
         for job in jobs.values():
-            if job["id"] in targets:
+            if job["id"] in stopped:
                 job.setdefault("ended", time.time())
         write_state("jobs.json", jobs)
-    return 0
+    return 0 if len(stopped) == len(targets) else 1
 
 
 def command_init(_: argparse.Namespace) -> int:

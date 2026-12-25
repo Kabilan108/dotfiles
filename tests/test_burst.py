@@ -246,8 +246,9 @@ class BurstTest(unittest.TestCase):
             vm.terminate = interrupted
         self.assertTrue(vm.stopped)
 
-    def run_in_cloud(self, cloud: FakeCloud, *words: str) -> int:
-        args = burst.parser().parse_args(["run", "--cloud", "--", *words])
+    def run_in_cloud(self, cloud: FakeCloud, *words: str, out: str = "") -> int:
+        chosen = ["--out", out] if out else []
+        args = burst.parser().parse_args(["run", "--cloud", *chosen, "--", *words])
         project = burst.load_project(self.repo)
         with (
             mock.patch.object(burst, "Cloud", return_value=cloud),
@@ -343,6 +344,66 @@ class BurstTest(unittest.TestCase):
         self.assertFalse(
             sleeper.exists() and "sleep" in (sleeper / "cmdline").read_text()
         )
+
+    def test_a_vm_lost_while_copying_back_keeps_the_exit_code(self) -> None:
+        cloud = FakeCloud()
+        run = cloud.execute
+
+        def lost(vm: FakeVm, script: str, *sinks: object) -> int:
+            run(vm, script, *sinks)
+            if "burst-out.tar" in script:
+                raise Missing("stopped")
+            return 3 if "the-job" in script else 0
+
+        cloud.execute = lost
+        self.assertEqual(self.run_in_cloud(cloud, "the-job", out="reports"), 3)
+
+    def test_every_output_is_tried_and_none_reaches_git_through_a_link(self) -> None:
+        self.write("r/x")
+        (self.repo / "g").symlink_to(".git")
+        before = (self.repo / ".git/config").read_text()
+        cloud = FakeCloud()
+        vm = cloud.create("base")
+
+        def copy(_: str, local: str) -> None:
+            with tarfile.open(local, "w") as archive:
+                archive.add(self.repo / "r/x", "made/x")
+                archive.add(self.repo / "r/x", "g/config")
+
+        vm.filesystem.copy_to_local = copy
+        project = burst.Project(root=self.repo, project="p")
+        with self.assertRaisesRegex(burst.BurstError, "through a link"):
+            burst.fetch(vm, cloud, project, ["g", "made"])
+        self.assertTrue((self.repo / "made/x").exists())
+        self.assertEqual((self.repo / ".git/config").read_text(), before)
+
+    def test_a_vm_that_is_already_gone_counts_as_stopped(self) -> None:
+        cloud = FakeCloud()
+        with self.admit(cloud, burst.Settings()) as vm:
+            vm.terminate = mock.Mock(side_effect=Missing)
+        vm.terminate.assert_called_once()
+        (job,) = json.loads((burst.STATE / "jobs.json").read_text()).values()
+        self.assertIn("ended", job)
+
+    def test_stubborn_local_children_are_killed(self) -> None:
+        project = burst.Project(root=self.repo, project="p", shell="")
+        script = (
+            "(trap '' TERM; echo $BASHPID > pid; while :; do sleep 0.1; done) & wait"
+        )
+
+        def alarm(*_: object) -> None:
+            raise SystemExit(1)
+
+        previous = signal.signal(signal.SIGALRM, alarm)
+        self.addCleanup(signal.signal, signal.SIGALRM, previous)
+        signal.setitimer(signal.ITIMER_REAL, 0.5)
+        with (
+            mock.patch.object(burst, "in_terminal", return_value=False),
+            self.assertRaises(SystemExit),
+        ):
+            burst.run_local(project, f"cd {shlex.quote(str(self.repo))}; {script}")
+        child = Path("/proc") / (self.repo / "pid").read_text().strip() / "stat"
+        self.assertTrue(not child.exists() or child.read_text().split()[2] == "Z")
 
     def test_commands_survive_quoting_into_the_vm(self) -> None:
         project = burst.Project(
