@@ -4,7 +4,10 @@ import importlib.util
 import json
 import os
 import shlex
+import shutil
+import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -22,8 +25,6 @@ def load() -> ModuleType:
     spec = importlib.util.spec_from_loader("burst", loader)
     assert spec is not None
     module = importlib.util.module_from_spec(spec)
-    import sys
-
     sys.modules["burst"] = module
     loader.exec_module(module)
     return module
@@ -36,19 +37,53 @@ class FakeVm:
     def __init__(self, object_id: str) -> None:
         self.object_id = object_id
         self.stopped = False
+        self.failures = 0
+        self.filesystem = mock.Mock()
 
     def terminate(self) -> None:
+        if self.failures:
+            self.failures -= 1
+            raise OSError("network")
         self.stopped = True
+
+
+class Missing(Exception):
+    pass
 
 
 class FakeCloud:
     def __init__(self, running: int = 0) -> None:
         self.vms = [FakeVm(f"sb-{n}") for n in range(running)]
+        self.expired: set[str] = set()
+        self.commands: list[str] = []
+        self.images = 0
+
+    def failures(self) -> tuple[type[Exception], ...]:
+        return (OSError,)
+
+    def missing(self) -> tuple[type[Exception], ...]:
+        return (Missing,)
+
+    def base_image(self) -> str:
+        return "base"
+
+    def image(self, image_id: str) -> str:
+        return image_id
+
+    def save(self, _: FakeVm) -> str:
+        self.images += 1
+        return f"im-{self.images}"
+
+    def execute(self, vm: FakeVm, script: str, *_: object) -> int:
+        self.commands.append(script)
+        return 0
 
     def running(self) -> list[FakeVm]:
         return [vm for vm in self.vms if not vm.stopped]
 
-    def create(self, *_: object) -> FakeVm:
+    def create(self, image: str, *_: object) -> FakeVm:
+        if image in self.expired:
+            raise Missing(image)
         self.vms.append(FakeVm(f"sb-{len(self.vms)}"))
         return self.vms[-1]
 
@@ -111,7 +146,7 @@ class BurstTest(unittest.TestCase):
         key = burst.image_key(project, files)
         self.write("src/main.rs", "two")
         self.assertEqual(burst.image_key(project, files), key)
-        other = burst.Project(root=self.repo, project="q")
+        other = burst.Project(root=self.repo, project="p", identity="elsewhere/p")
         self.assertNotEqual(burst.image_key(other, files), key)
         project.prepare = "cargo build"
         self.assertNotEqual(burst.image_key(project, files), key)
@@ -174,6 +209,141 @@ class BurstTest(unittest.TestCase):
         (job,) = json.loads((burst.STATE / "jobs.json").read_text()).values()
         self.assertLessEqual(job["ended"], time.time())
 
+    def test_running_jobs_reserve_their_full_cost(self) -> None:
+        cloud = FakeCloud()
+        one = burst.hourly(8, 16) / 60
+        settings = burst.Settings(daily_usd=one * 1.5)
+        with (
+            self.admit(cloud, settings),
+            self.assertRaisesRegex(burst.BurstError, "reserved"),
+            self.admit(cloud, settings),
+        ):
+            pass
+        with self.admit(cloud, settings):
+            pass
+
+    def test_stopping_a_vm_is_retried(self) -> None:
+        cloud = FakeCloud()
+        with (
+            mock.patch.object(burst.time, "sleep"),
+            self.admit(cloud, burst.Settings()) as vm,
+        ):
+            vm.failures = 2
+        self.assertTrue(vm.stopped)
+
+    def test_a_signal_during_cleanup_waits_for_it(self) -> None:
+        cloud = FakeCloud()
+        with (
+            self.assertRaises(KeyboardInterrupt),
+            self.admit(cloud, burst.Settings()) as vm,
+        ):
+            stop = vm.terminate
+
+            def interrupted() -> None:
+                os.kill(os.getpid(), signal.SIGINT)
+                stop()
+
+            vm.terminate = interrupted
+        self.assertTrue(vm.stopped)
+
+    def run_in_cloud(self, cloud: FakeCloud, *words: str) -> int:
+        args = burst.parser().parse_args(["run", "--cloud", "--", *words])
+        project = burst.load_project(self.repo)
+        with (
+            mock.patch.object(burst, "Cloud", return_value=cloud),
+            mock.patch.object(burst.Path, "cwd", return_value=self.repo),
+        ):
+            return burst.run_cloud(args, project, burst.Settings(), " ".join(words))
+
+    def test_an_expired_image_is_replaced(self) -> None:
+        self.write("Cargo.lock", "one")
+        cloud = FakeCloud()
+        self.assertEqual(self.run_in_cloud(cloud, "first-job"), 0)
+        cloud.expired.add("im-1")
+        self.assertEqual(self.run_in_cloud(cloud, "same-inputs"), 0)
+        cloud.expired.add("im-2")
+        self.write("Cargo.lock", "two")
+        self.assertEqual(self.run_in_cloud(cloud, "new-lockfile"), 0)
+        self.assertEqual(cloud.running(), [])
+
+    def test_a_vm_lost_midway_does_not_run_the_command_again(self) -> None:
+        cloud = FakeCloud()
+        run = cloud.execute
+
+        def lost(vm: FakeVm, script: str, *sinks: object) -> int:
+            run(vm, script, *sinks)
+            if "deploy-once" in script:
+                raise Missing("stopped")
+            return 0
+
+        cloud.execute = lost
+        with self.assertRaisesRegex(burst.BurstError, "before the command finished"):
+            self.run_in_cloud(cloud, "deploy-once")
+        self.assertEqual(sum("deploy-once" in script for script in cloud.commands), 1)
+        self.assertEqual(cloud.running(), [])
+
+    def test_worktrees_and_links_of_an_excluded_project_are_refused(self) -> None:
+        self.write("a")
+        who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        subprocess.run(["git", *who, "commit", "-qm", "x"], cwd=self.repo, check=True)
+        elsewhere = self.home / "elsewhere"
+        subprocess.run(
+            ["git", "worktree", "add", "-q", str(elsewhere)], cwd=self.repo, check=True
+        )
+        (self.home / "link").symlink_to(self.repo)
+        for pattern in (self.repo, self.home / "link"):
+            settings = burst.Settings(exclude_projects=[str(pattern)])
+            with self.assertRaisesRegex(burst.BurstError, "exclude_projects"):
+                burst.refuse_excluded(burst.load_project(elsewhere), settings)
+
+    def test_repositories_are_told_apart_by_full_origin(self) -> None:
+        found = []
+        for origin in (
+            "git@github.com:one/api.git",
+            "https://github.com/one/api",
+            "https://github.com/two/api",
+        ):
+            subprocess.run(
+                ["git", "config", "remote.origin.url", origin],
+                cwd=self.repo,
+                check=True,
+            )
+            found.append(burst.load_project(self.repo).identity)
+        self.assertEqual(
+            found, ["github.com/one/api", "github.com/one/api", "github.com/two/api"]
+        )
+
+    def test_outputs_cannot_touch_git_or_leave_the_project(self) -> None:
+        for path in (".", "", ".git", "a/.git/config", "../x", "/etc/x"):
+            with self.subTest(path), self.assertRaises(burst.BurstError):
+                burst.check_outputs([path])
+        burst.check_outputs(["reports", "a/b.txt"])
+        self.assertIsNone(
+            burst.without_git(tarfile.TarInfo("sub/.git/config"), str(self.repo))
+        )
+
+    def test_local_jobs_report_signals_and_die_with_burst(self) -> None:
+        project = burst.Project(root=self.repo, project="p", shell="")
+        self.assertEqual(
+            burst.run_local(project, "kill -SEGV $$"), 128 + signal.SIGSEGV
+        )
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import test_burst as t; t.signal.signal(15, t.burst.interrupted); t.burst.run_local(t.burst.Project(root=t.Path('.'), shell=''), 'sleep 98.7 & echo $!; wait')"
+        child = subprocess.Popen(
+            [sys.executable, "-c", code, str(Path(__file__).parent)],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        assert child.stdout is not None
+        sleeper = Path("/proc") / child.stdout.readline().strip()
+        self.assertTrue(sleeper.exists())
+        child.terminate()
+        self.assertEqual(child.wait(), 128 + signal.SIGTERM)
+        child.stdout.close()
+        self.assertFalse(
+            sleeper.exists() and "sleep" in (sleeper / "cmdline").read_text()
+        )
+
     def test_commands_survive_quoting_into_the_vm(self) -> None:
         project = burst.Project(
             root=self.repo, project="p", shell="", env={"GREETING": "it's $HOME"}
@@ -198,6 +368,12 @@ class BurstTest(unittest.TestCase):
         project.shell = "nixpkgs#hello"
         self.assertEqual(burst.shell_argv(project, "/work", "x")[2], "nixpkgs#hello")
 
+    def sync(self, script: str, home: Path, names: list[str]) -> None:
+        archive = burst.pack(self.repo, names)
+        archive.replace(self.home / "burst-src.tar")
+        environment = {**os.environ, "HOME": str(home)}
+        subprocess.run(["bash", "-c", script], check=True, env=environment)
+
     def test_sync_removes_only_files_that_left_the_project(self) -> None:
         work, home = self.home / "work", self.home / "vm-home"
         home.mkdir()
@@ -207,13 +383,28 @@ class BurstTest(unittest.TestCase):
         for names in (["keep", "gone"], ["keep", "new"]):
             for name in names:
                 self.write(name)
-            archive = burst.pack(self.repo, names)
-            archive.replace(self.home / "burst-src.tar")
-            environment = {**os.environ, "HOME": str(home)}
-            subprocess.run(["bash", "-c", script], check=True, env=environment)
+            self.sync(script, home, names)
             (work / "target").mkdir(exist_ok=True)
             (work / "target/artifact").touch()
             stamp = (work / "keep").stat().st_mtime_ns
+        (self.repo / "new").unlink()
+        self.write(".gitignore", "forced\n")
+        self.write("forced")
+        self.write("swap/deep/file")
+        self.sync(script, home, [".gitignore", "forced", "keep", "swap/deep/file"])
+        shutil.rmtree(self.repo / "swap")
+        (self.repo / "swap").symlink_to("keep")
+        self.sync(script, home, [".gitignore", "forced", "keep", "swap"])
+        self.assertTrue((work / "swap").is_symlink())
+        tracked = subprocess.run(
+            ["git", "ls-files"], cwd=work, capture_output=True, text=True, check=True
+        ).stdout
+        self.assertIn("forced", tracked.split())
+        (work / "swap").unlink()
+        (work / "forced").unlink()
+        (work / ".gitignore").unlink()
+        self.write("new")
+        self.sync(script, home, ["keep", "new"])
         self.assertEqual(
             {p.name for p in work.iterdir()} - {".git"}, {"keep", "new", "target"}
         )
