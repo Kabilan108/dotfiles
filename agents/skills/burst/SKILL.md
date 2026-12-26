@@ -1,13 +1,13 @@
 ---
 name: burst
-description: Run heavy project builds or tests with burst, or set up a project's recipes and Modal VM image.
+description: Use for heavy builds and tests, mutation testing when changing tests for risky logic, stress or repeat runs for concurrency, flaky tests, fuzzing or data loss risks, and project setup for burst.
 metadata:
   fleet-hosts: sietch
 ---
 
 # Burst
 
-Use burst for build-and-test jobs, full suites, mutation tests, stress or repeat runs, and clean or release builds.
+Use burst for build-and-test jobs, full suites and clean or release builds.
 
 ## Before sending work to Modal
 
@@ -23,6 +23,17 @@ Run `burst run -- just test` in the worktree. Parallel builds stall sietch on me
 Each cloud job gets its own VM without Git history. Pass any required revision explicitly. Group commands to share build output, e.g. `burst run -- 'just lint && just test'`. Only the image persists. Put `--out reports/` before `--` to retrieve files by repo-root path.
 
 Use the credits for heavy jobs. Size by measured demand (builds so far peaked below 10 GiB). See `burst run --help` for options and `burst config` for Tony's VM, spend and time limits. Burst passes through command exits, so check stderr on 75. Report refusals to Tony without raising limits. A failed `--out` can turn success into exit 1.
+
+## When to run extra tests
+
+Start these without waiting for a request. Skip routine changes.
+
+- After adding or changing tests for risky logic, run mutation tests on that logic.
+- Run long stress or repeat tests for concurrency, timing, flaky tests, fuzzing, randomized tests or file operations that could lose data.
+
+Launch each run as a separate `burst run --cloud` job while you keep working locally. To fit the job timeout, cap the duration or seed count, or target only changed code. Split larger runs across jobs. For runs you'll repeat, add a recipe that takes the limit as a parameter.
+
+Report what you found. Turn failing seeds and surviving mutants that change behavior into regression tests.
 
 ## Set up a project
 
