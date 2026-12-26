@@ -6,15 +6,11 @@ package_dir=$(cd -- "$fixture_dir/../../.." && pwd)
 tmp_dir=$(mktemp -d -t stillsuit-d5.XXXXXXXX)
 shell_pid=""
 socket_pid=""
-fake_recorder_pid=""
-helper_recorder_pid=""
 
 cleanup() {
   local status=$?
   if [[ -n $shell_pid ]] && kill -0 "$shell_pid" 2>/dev/null; then kill "$shell_pid"; wait "$shell_pid" 2>/dev/null || true; fi
   if [[ -n $socket_pid ]] && kill -0 "$socket_pid" 2>/dev/null; then kill "$socket_pid"; wait "$socket_pid" 2>/dev/null || true; fi
-  if [[ -n $fake_recorder_pid ]] && kill -0 "$fake_recorder_pid" 2>/dev/null; then kill "$fake_recorder_pid"; wait "$fake_recorder_pid" 2>/dev/null || true; fi
-  if [[ -n $helper_recorder_pid ]] && kill -0 "$helper_recorder_pid" 2>/dev/null; then kill "$helper_recorder_pid"; fi
   if [[ -z ${STILLSUIT_FIXTURE_KEEP:-} ]]; then rm -rf -- "$tmp_dir"; else printf 'fixture retained: %s\n' "$tmp_dir" >&2; fi
   exit "$status"
 }
@@ -26,19 +22,13 @@ export XDG_DATA_HOME="$tmp_dir/data"
 export XDG_CACHE_HOME="$tmp_dir/cache"
 export XDG_STATE_HOME="$tmp_dir/state"
 export XDG_RUNTIME_DIR="$tmp_dir/runtime"
-export STILLSUIT_FIXTURE_HELPER="$fixture_dir/fake-recorder"
-export STILLSUIT_FIXTURE_HELPER_LOG="$tmp_dir/helper.log"
-export STILLSUIT_FIXTURE_RECORDING_STATE="$tmp_dir/recording.json"
 export STILLSUIT_FIXTURE_MEETING_STATE="$tmp_dir/meeting.json"
 export STILLSUIT_FIXTURE_MEETING_JOBS="$tmp_dir/jobs.json"
 export STILLSUIT_FIXTURE_MEETING_HELPER="$fixture_dir/fake-meeting-control"
 export STILLSUIT_FIXTURE_MEETING_CONTROL_LOG="$tmp_dir/meeting-control.log"
 export STILLSUIT_FIXTURE_OPEN_HELPER="$fixture_dir/fake-open"
 export STILLSUIT_FIXTURE_OPEN_LOG="$tmp_dir/open.log"
-export STILLSUIT_FIXTURE_PUBLISH_HELPER="$fixture_dir/fake-publish"
-export STILLSUIT_FIXTURE_PUBLISH_LOG="$tmp_dir/publish.log"
 export STILLSUIT_FIXTURE_SOCKET="$tmp_dir/dictator.sock"
-export STILLSUIT_FIXTURE_MEETING_LOG="$tmp_dir/meeting-helper.log"
 export QT_QPA_PLATFORM=offscreen
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
@@ -47,8 +37,6 @@ for variable_name in HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE
   [[ ${!variable_name} == "$tmp_dir"/* ]] || { echo "fixture escaped temporary roots: $variable_name" >&2; exit 1; }
 done
 
-fixture_started_at=$(($(date +%s) - 4))
-printf '{"schemaVersion":1,"phase":"recording","pid":1,"monitor":"DP-1","started_at":%s,"paused_at":0,"paused_total":0,"elapsed_seconds":4}\n' "$fixture_started_at" > "$STILLSUIT_FIXTURE_RECORDING_STATE"
 printf '%s\n' '{"schemaVersion":1,"phase":"completed","label":"fixture","note_path":"/tmp/fixture-note.md","visible_until":4102444800}' > "$STILLSUIT_FIXTURE_MEETING_STATE"
 jq -n '{schemaVersion:1, jobs:[
   {job_id:("a"*32),phase:"queued",title:"Queued newest",label:"Minutes queued",attempt:1,updated_at:700,created_at:700},
@@ -125,7 +113,7 @@ rm -- "$STILLSUIT_FIXTURE_SOCKET"
 wait_json '.dictator.connectionState == "error" and .dictator.reconnectAttempts >= 2 and (.dictator.visible | not)' >/dev/null
 start_socket_server
 wait_json '.dictator.socketConnections == 3 and .dictator.state == "recording" and .dictator.reconnectAttempts == 0' >/dev/null
-wait_json '.recording.status == "ready" and .meeting.jobsStatus == "ready"' >/dev/null
+wait_json '.recording.phase == "unavailable" and .meeting.jobsStatus == "ready"' >/dev/null
 state=$(ipc state)
 jq -e '.serviceObjects == 1 and .osdServiceObjects == 1 and .overlays == 2 and .overlaySharesOsdService and .dictator.levels == 23 and .dictator.state == "recording" and .meeting.visible and .meeting.completed and .meeting.label == "fixture"' >/dev/null <<<"$state"
 
@@ -144,132 +132,9 @@ jq -e '.completion.remainingMs == 3000 and .completion.interactionActive and .co
 [[ $(ipc completionTick 1) == expired ]]
 jq -e '.completion.remainingMs == 0 and (.completion.running | not) and .completion.expirationCount == 1' >/dev/null <<<"$(ipc state)"
 
-first_elapsed=$(jq -r '.recording.elapsedSeconds' <<<"$state")
-sleep 1.2
-second_elapsed=$(jq -r '.recording.elapsedSeconds' <<<"$(ipc state)")
-(( second_elapsed >= first_elapsed + 1 ))
-
-pause_now=$(date +%s)
-pause_started=$((pause_now - 20))
-pause_at=$((pause_now - 5))
-printf '{"schemaVersion":1,"phase":"paused","pid":1,"monitor":"DP-1","started_at":%s,"paused_at":%s,"paused_total":3,"elapsed_seconds":12}\n' "$pause_started" "$pause_at" > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-paused_state=$(wait_json '.recording.paused and .recording.status == "ready"')
-paused_elapsed=$(jq -r '.recording.elapsedSeconds' <<<"$paused_state")
-[[ $paused_elapsed == 12 ]]
-sleep 1.2
-[[ $(jq -r '.recording.elapsedSeconds' <<<"$(ipc state)") == "$paused_elapsed" ]]
-
-stop_shell
-rm -- "$STILLSUIT_FIXTURE_RECORDING_STATE"
-start_shell
-wait_json '.recording.status == "missing" and .recording.phase == "idle"' >/dev/null
-printf '{"schemaVersion":1,"phase":"recording","pid":1,"monitor":"DP-1","started_at":%s}\n' "$(date +%s)" > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-wait_json '.recording.status == "ready" and .recording.phase == "recording"' >/dev/null
-
-mkdir -p "$HOME/bin" "$tmp_dir/actual-recordings"
-cp "$fixture_dir/fake-meeting-minutes" "$HOME/bin/meeting-minutes"
-recorder_helper="$package_dir/../../bin/stillsuit-recorder"
-PATH="$fixture_dir:$PATH" "$recorder_helper" start \
-  --directory "$tmp_dir/actual-recordings" --monitor DP-1 --title fixture-meeting \
-  --desktop-audio --no-microphone > "$tmp_dir/recorder-start.json"
-helper_recorder_pid=$(jq -r '.pid' "$tmp_dir/recorder-start.json")
-PATH="$fixture_dir:$PATH" "$recorder_helper" stop --meeting > "$tmp_dir/recorder-meeting.json"
-helper_recorder_pid=""
-jq -e '.schemaVersion == 1 and .phase == "meeting_queued" and .meeting_job_id == "fixture-job"' "$tmp_dir/recorder-meeting.json" >/dev/null
-cp "$tmp_dir/recorder-meeting.json" "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.status == "ready" and .recording.phase == "meeting_queued" and .recording.completed and (.recording.outputFilename | endswith("fixture-meeting.mp4"))' >/dev/null
-meeting_recording=$(jq -r '.output' "$tmp_dir/recorder-meeting.json")
-[[ $(<"$STILLSUIT_FIXTURE_MEETING_LOG") == "enqueue --recording $meeting_recording --started-at "*" --duration-seconds "* ]]
-
-[[ $(ipc start) == started ]]
-for _ in {1..100}; do [[ -s $STILLSUIT_FIXTURE_HELPER_LOG ]] && break; sleep 0.02; done
-[[ $(<"$STILLSUIT_FIXTURE_HELPER_LOG") == 'start --directory /tmp/fixture-recordings --monitor DP-1 --title fixture-title --target monitor --no-annotate --desktop-audio --no-microphone' ]]
-
-[[ $(ipc d4Start) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_HELPER_LOG") -eq 2 ]] && break; sleep 0.02; done
-[[ $(sed -n '2p' "$STILLSUIT_FIXTURE_HELPER_LOG") == 'start --directory /tmp/fixture-recordings --monitor DP-1 --title fixture-default-title --target monitor --no-annotate --desktop-audio --no-microphone' ]]
-[[ $(ipc d4Finish) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_HELPER_LOG") -eq 3 ]] && break; sleep 0.02; done
-[[ $(sed -n '3p' "$STILLSUIT_FIXTURE_HELPER_LOG") == 'stop' ]]
-
-printf '{"schemaVersion":1,"phase":"recording","pid":1,"monitor":"DP-1","started_at":%s,"output":"/tmp/fixture-recordings/active.mp4"}\n' "$(date +%s)" > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.active' >/dev/null
-[[ $(ipc pause) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_HELPER_LOG") -eq 4 ]] && break; sleep 0.02; done
-[[ $(sed -n '4p' "$STILLSUIT_FIXTURE_HELPER_LOG") == 'toggle-pause' ]]
-[[ $(ipc finishMeeting) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_HELPER_LOG") -eq 5 ]] && break; sleep 0.02; done
-[[ $(sed -n '5p' "$STILLSUIT_FIXTURE_HELPER_LOG") == 'stop --meeting' ]]
-[[ $(ipc d4Finish) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_HELPER_LOG") -eq 6 ]] && break; sleep 0.02; done
-[[ $(sed -n '6p' "$STILLSUIT_FIXTURE_HELPER_LOG") == 'stop' ]]
-[[ $(ipc cancel) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_HELPER_LOG") -eq 7 ]] && break; sleep 0.02; done
-[[ $(sed -n '7p' "$STILLSUIT_FIXTURE_HELPER_LOG") == 'cancel' ]]
-
-printf '%s\n' '{"schemaVersion":1,"phase":"completed","output":"/tmp/fixture-recordings/original.mp4","title":"original","elapsed_seconds":62,"size_bytes":2048}' > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.completed and .recording.outputFilename == "original.mp4"' >/dev/null
-[[ $(ipc rename 'renamed fixture') == started ]]
-wait_json '.recording.outputFilename == "renamed fixture.mp4" and (.recording.actionRunning | not)' >/dev/null
-[[ $(ipc copyPath) == copied ]]
-jq -e '.recording.copiedPath == "/tmp/fixture-recordings/renamed fixture.mp4"' >/dev/null <<<"$(ipc state)"
-
-status_calls=$(grep -c '^status$' "$STILLSUIT_FIXTURE_HELPER_LOG" || true)
-[[ $(ipc exportAs gif) == started ]]
-wait_json '.recording.exportPhase == "running" and .recording.exporting and .recording.exportFormat == "gif"
-  and .recording.exportOutput == "/tmp/fixture-recordings/renamed fixture.gif"' >/dev/null
-[[ $(ipc exportAs webm) == busy ]]
-wait_json '.recording.exportPhase == "completed" and (.recording.exporting | not)
-  and .recording.exportOutput == "/tmp/fixture-recordings/renamed fixture.gif"' >/dev/null
-[[ $(grep -c '^export --format gif$' "$STILLSUIT_FIXTURE_HELPER_LOG") -eq 1 ]]
-[[ $(grep -c '^status$' "$STILLSUIT_FIXTURE_HELPER_LOG" || true) -eq $status_calls ]]
-[[ $(ipc copyExportPath) == copied ]]
-jq -e '.recording.copiedPath == "/tmp/fixture-recordings/renamed fixture.gif"' >/dev/null <<<"$(ipc state)"
-touch "$STILLSUIT_FIXTURE_RECORDING_STATE.export-fail"
-[[ $(ipc exportAs webm) == started ]]
-wait_json '.recording.exportPhase == "error" and .recording.exportFormat == "webm"
-  and .recording.exportError == "ffmpeg exited 1" and (.recording.exporting | not)' >/dev/null
-[[ $(ipc copyExportPath) == unavailable ]]
-rm -f -- "$STILLSUIT_FIXTURE_RECORDING_STATE.export-fail"
-[[ $(ipc startBadTarget) == invalid ]]
-[[ $(ipc startRegion) == started ]]
-wait_json '(.recording.actionRunning | not)' >/dev/null
-[[ $(tail -n 1 "$STILLSUIT_FIXTURE_HELPER_LOG") == 'start --directory /tmp/fixture-recordings --monitor DP-1 --title fixture-region --target region --annotate --no-desktop-audio --no-microphone' ]]
-printf '{"schemaVersion":1,"phase":"recording","pid":1,"monitor":"DP-1","target":"region","annotate":true,"rect":{"output":"DP-4","x":10,"y":20,"w":800,"h":400},"started_at":%s}\n' "$(date +%s)" > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.target == "region" and .recording.annotate and .recording.rect.output == "DP-4"
-  and .recording.rect.w == 800 and .recording.rect.h == 400 and .recording.exportPhase == ""' >/dev/null
-printf '%s\n' '{"schemaVersion":1,"phase":"completed","output":"/tmp/fixture-recordings/renamed fixture.mp4","title":"renamed fixture","elapsed_seconds":62,"size_bytes":2048}' > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.completed and .recording.target == "monitor" and .recording.rect == null' >/dev/null
-[[ $(ipc publish) == started ]]
-wait_json '(.recording.publishing | not) and .recording.publishedUrl == "https://pagebin.example/v/fixture#k"' >/dev/null
-[[ $(sed -n '1p' "$STILLSUIT_FIXTURE_PUBLISH_LOG") == '/tmp/fixture-recordings/renamed fixture.mp4' ]]
-[[ $(ipc publish) == copied ]]
-[[ $(wc -l < "$STILLSUIT_FIXTURE_PUBLISH_LOG") -eq 1 ]]
-printf '%s\n' '{"schemaVersion":1,"phase":"completed","output":"/tmp/fixture-recordings/reject.mp4","title":"reject","elapsed_seconds":1,"size_bytes":1}' > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.outputFilename == "reject.mp4" and .recording.publishedUrl == ""' >/dev/null
-[[ $(ipc publish) == started ]]
-wait_json '(.recording.publishing | not) and .recording.publishError == "upload rejected: fixture"' >/dev/null
-printf '%s\n' '{"schemaVersion":1,"phase":"completed","output":"/tmp/fixture-recordings/renamed fixture.mp4","title":"renamed fixture","elapsed_seconds":62,"size_bytes":2048}' > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.outputFilename == "renamed fixture.mp4" and .recording.publishError == ""' >/dev/null
-
-[[ $(ipc openRecording) == started ]]
-for _ in {1..100}; do [[ -s $STILLSUIT_FIXTURE_OPEN_LOG ]] && break; sleep 0.02; done
-[[ $(sed -n '1p' "$STILLSUIT_FIXTURE_OPEN_LOG") == '/tmp/fixture-recordings/renamed fixture.mp4' ]]
-[[ $(ipc openFolder) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_OPEN_LOG") -eq 2 ]] && break; sleep 0.02; done
-[[ $(sed -n '2p' "$STILLSUIT_FIXTURE_OPEN_LOG") == '/tmp/fixture-recordings' ]]
-
 [[ $(ipc openResult) == started ]]
-for _ in {1..100}; do [[ $(wc -l < "$STILLSUIT_FIXTURE_OPEN_LOG") -eq 3 ]] && break; sleep 0.02; done
-[[ $(sed -n '3p' "$STILLSUIT_FIXTURE_OPEN_LOG") == '/tmp/fixture-note.md' ]]
+for _ in {1..100}; do [[ -s $STILLSUIT_FIXTURE_OPEN_LOG ]] && break; sleep 0.02; done
+[[ $(sed -n '1p' "$STILLSUIT_FIXTURE_OPEN_LOG") == '/tmp/fixture-note.md' ]]
 [[ $(ipc copyMeetingPath) == copied ]]
 jq -e '.meeting.copiedNotePath == "/tmp/fixture-note.md"
   and (.meeting.completionVisible | not)' >/dev/null <<<"$(ipc state)"
@@ -298,23 +163,13 @@ printf '%s\n' '{"job_id":"legacy-job","phase":"completed","label":"legacy fixtur
 [[ $(ipc refresh) == ok ]]
 wait_json '.meeting.status == "unsupported" and .meeting.phase == "idle" and (.meeting.completed | not) and .meeting.label == "" and .meeting.errorMessage == "meeting status schemaVersion must be 1"' >/dev/null
 
-printf '%s\n' '{broken' > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.status == "corrupt" and .recording.phase == "idle"' >/dev/null
 printf '%s\n' '{"schemaVersion":2,"phase":"recording"}' > "$STILLSUIT_FIXTURE_MEETING_STATE"
 [[ $(ipc refresh) == ok ]]
 wait_json '.meeting.status == "unsupported" and .meeting.phase == "idle"' >/dev/null
 
-sleep 60 &
-fake_recorder_pid=$!
-printf '{"schemaVersion":1,"phase":"recording","pid":%s,"monitor":"DP-1"}\n' "$fake_recorder_pid" > "$STILLSUIT_FIXTURE_RECORDING_STATE"
-[[ $(ipc refresh) == ok ]]
-wait_json '.recording.active and .recording.status == "ready"' >/dev/null
 stop_shell
-kill -0 "$fake_recorder_pid"
 retry_count_before_reload=$(grep -c '^retry ' "$STILLSUIT_FIXTURE_MEETING_CONTROL_LOG")
 start_shell
-kill -0 "$fake_recorder_pid"
 [[ $(grep -c '^retry ' "$STILLSUIT_FIXTURE_MEETING_CONTROL_LOG") -eq "$retry_count_before_reload" ]]
 
 if rg -n '(^|[^[:alnum:]_])(Timer|FileView|PwObjectTracker|Socket|Process|IpcHandler)[[:space:]]*\{' "$package_dir/src/plugins/builtin/osd/OsdOverlay.qml"; then

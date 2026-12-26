@@ -19,119 +19,45 @@ ShellRoot {
     QtObject {
         id: recordingModel
         property string phase: "idle"
-        property bool active: phase === "recording" || phase === "paused"
-        property bool paused: phase === "paused"
-        property bool completed: phase === "completed" || phase === "meeting_queued"
-        property var snapshot: ({})
-        property string actionKind: ""
-        property int finishCount: 0
+        readonly property bool connected: true
+        readonly property bool configured: true
+        readonly property bool canStartService: false
+        readonly property bool processing: phase === "processing"
+        readonly property bool paused: phase === "paused"
+        readonly property bool active: phase === "recording" || paused || processing
+        readonly property bool completed: phase === "done"
         property string elapsedText: "01:02"
-        property string outputPath: "/tmp/fixture recording.mp4"
-        property string outputFilename: "fixture recording.mp4"
-        property string outputSizeText: "2.0 KB"
         property string title: "fixture recording"
-        property string monitor: "eDP-1"
-        property string target: "monitor"
-        property var rect: null
-        property bool annotate: false
-        property string exportPhase: ""
-        property string exportFormat: ""
-        property string exportOutput: ""
-        property string exportError: ""
-        property int exportCount: 0
-        property var lastStartArgs: []
-        property string recordingDirectory: "/tmp/recordings"
-        property bool defaultDesktopAudio: true
-        property bool defaultMicrophone: false
-        property bool actionRunning: false
+        property string label: "eDP-1"
+        property string output: "eDP-1"
+        property bool microphone: false
+        property bool desktopAudio: false
+        property bool drawing: false
+        property var progress: null
+        property var job: null
+        property var result: ({
+                                  recording: "/tmp/fixture recording.mp4",
+                                  size_bytes: 2048
+                              })
+        property var snapshot: ({
+                                    preset: "record"
+                                })
+        property var defaults: ({
+                                    keys: "shortcuts"
+                                })
+        property string errorMessage: ""
+        property string pendingKind: ""
         property int togglePauseCount: 0
         property int dismissCount: 0
-        property int openRecordingCount: 0
-        property int openFolderCount: 0
-        property int copyPathCount: 0
-        property string copiedPath: ""
-        property string errorMessage: ""
-        property bool publishConfigured: true
-        property bool publishing: false
-        property string publishedPath: ""
-        property string publishedUrl: ""
-        property string publishError: ""
-        property int publishCount: 0
-        function defaultTitle() {
-            return "fixture title"
+        function presetDefaults(preset) {
+            return ({})
         }
-        function publish() {
-            publishCount += 1
-            publishing = true
-            return "started"
-        }
-        function finishPublish(url) {
-            publishing = false
-            publishedPath = outputPath
-            publishedUrl = url
-        }
-        function start(directory, monitor, title, desktopAudio, microphone, target, annotate) {
-            lastStartArgs = ["--directory", directory, "--monitor", monitor, "--title", title,
-                             "--target", target, annotate ? "--annotate" : "--no-annotate",
-                             desktopAudio ? "--desktop-audio" : "--no-desktop-audio", microphone
-                             ? "--microphone" : "--no-microphone"]
-            phase = target === "monitor" || !cancelSelector ? "recording" : "idle"
-            return "started"
-        }
-        property bool cancelSelector: false
-        function exportAs(format) {
-            if (phase !== "completed" || exportPhase === "running")
-                return "busy"
-            exportCount += 1
-            exportFormat = format
-            exportPhase = "running"
-            exportOutput = outputPath.replace(/\.mp4$/, "." + format)
-            exportError = ""
-            return "started"
-        }
-        function finishExport(result) {
-            exportPhase = result
-            exportError = result === "error" ? "ffmpeg exited 1" : ""
-        }
-        function copyExportPath() {
-            copyPathCount += 1
-            copiedPath = exportOutput
-            return "copied"
+        function can(action) {
+            return true
         }
         function togglePause() {
             togglePauseCount += 1
             phase = paused ? "recording" : "paused"
-            return "started"
-        }
-        function stopAsMeeting() {
-            return "started"
-        }
-        function finish() {
-            finishCount += 1
-            return "started"
-        }
-        function cancel() {
-            phase = "idle"
-            return "started"
-        }
-        function rename(requestedTitle) {
-            outputPath = "/tmp/recordings/" + requestedTitle + ".mp4"
-            title = requestedTitle
-            return "started"
-        }
-        function copyOutputPath() {
-            copyPathCount += 1
-            copiedPath = outputPath
-            return "copied"
-        }
-        function openRecording() {
-            openRecordingCount += 1
-            actionRunning = true
-            return "started"
-        }
-        function openFolder() {
-            openFolderCount += 1
-            actionRunning = true
             return "started"
         }
         function dismiss() {
@@ -385,46 +311,6 @@ ShellRoot {
             recordingPanel.open("")
             return recordingPanel.opened ? "open" : "closed"
         }
-        function startFromPanel(): string {
-            recordingModel.phase = "idle"
-            recordingPanel.open("")
-            return recordingPanel.startCapture()
-        }
-        function selectTargetFromPanel(target: string): string {
-            recordingModel.phase = "idle"
-            if (!recordingPanel.opened)
-                recordingPanel.open("")
-            return recordingPanel.selectTarget(target)
-        }
-        function setAnnotateFromPanel(value: bool): string {
-            recordingModel.phase = "idle"
-            if (!recordingPanel.opened)
-                recordingPanel.open("")
-            recordingPanel.annotate = value
-            return "ok"
-        }
-        function startOpenPanel(): string {
-            return recordingPanel.startCapture()
-        }
-        function startTargetFromPanel(target: string, cancelSelector: bool): string {
-            recordingModel.phase = "idle"
-            recordingModel.cancelSelector = cancelSelector
-            recordingPanel.open("")
-            recordingPanel.selectTarget(target)
-            return recordingPanel.startCapture()
-        }
-        function setRegionRecording(output: string, width: int, height: int): string {
-            recordingModel.phase = "recording"
-            recordingModel.target = "region"
-            recordingModel.rect = {
-                output: output,
-                x: 10,
-                y: 20,
-                w: width,
-                h: height
-            }
-            return "ok"
-        }
         function setMicrophone(captured: bool, live: bool, level: real): string {
             microphoneService.microphoneCaptured = captured
             microphoneService.microphoneLive = live
@@ -433,74 +319,7 @@ ShellRoot {
         }
         function setMonitorRecording(): string {
             recordingModel.phase = "recording"
-            recordingModel.target = "monitor"
-            recordingModel.rect = null
             return "ok"
-        }
-        function exportFromPanel(format: string): string {
-            recordingModel.phase = "completed"
-            recordingPanel.open("")
-            return recordingPanel.exportRecording(format)
-        }
-        function finishExport(result: string): string {
-            recordingModel.finishExport(result)
-            return "finished"
-        }
-        function copyExportPathFromPanel(): string {
-            return recordingPanel.copyExportPathAndClose()
-        }
-        function togglePauseFromPanel(phase: string): string {
-            recordingModel.phase = phase
-            recordingPanel.open("")
-            return recordingPanel.togglePause()
-        }
-        function setRecordingPhase(phase: string): string {
-            recordingModel.phase = phase
-            return "ok"
-        }
-        function setRecordingSnapshot(desktopAudio: string, microphone: string): string {
-            var snapshot = {}
-            if (desktopAudio !== "unknown")
-                snapshot.desktop_audio = desktopAudio === "true"
-            if (microphone !== "unknown")
-                snapshot.microphone = microphone === "true"
-            recordingModel.snapshot = snapshot
-            return "ok"
-        }
-        function setMicrophoneMuted(value: bool): string {
-            microphoneService.microphoneMuted = value
-            return "ok"
-        }
-        function toggleDrawerFromPanel(name: string): string {
-            return recordingPanel.toggleDrawer(name)
-        }
-        function chooseMonitorFromPanel(name: string): string {
-            return recordingPanel.chooseMonitor(name)
-        }
-        function requestDiscardFromPanel(): string {
-            return recordingPanel.requestDiscard()
-        }
-        function keepRecordingFromPanel(): string {
-            return recordingPanel.keepRecording()
-        }
-        function finishFromPanel(): string {
-            return recordingPanel.finishRecording()
-        }
-        function startRenameFromPanel(): string {
-            return recordingPanel.startRename()
-        }
-        function cancelRenameFromPanel(): string {
-            return recordingPanel.cancelRename()
-        }
-        function submitRenameFromPanel(requestedTitle: string): string {
-            recordingPanel.renameTitle = requestedTitle
-            return recordingPanel.submitRename()
-        }
-        function newRecordingFromPanel(): string {
-            return recordingPanel.newRecording()
-        }
-        function dismissErrorFromPanel(): string {
-            return recordingPanel.dismissError()
         }
         function setMeetingSnapshot(jobId: string, errorMessage: string): string {
             meetingModel.snapshot = {
@@ -508,10 +327,6 @@ ShellRoot {
             }
             meetingModel.errorMessage = errorMessage
             return "ok"
-        }
-        function closePanel(): string {
-            recordingPanel.close()
-            return recordingPanel.opened ? "open" : "closed"
         }
         function clearMeetingStatus(): string {
             meetingModel.active = false
@@ -523,67 +338,17 @@ ShellRoot {
             }
             return "ok"
         }
-        function cancelFromPanel(): string {
-            recordingModel.phase = "recording"
-            recordingPanel.open("")
-            return recordingPanel.cancelAndClose()
-        }
-        function finishMeetingFromPanel(): string {
-            recordingModel.phase = "recording"
-            recordingPanel.open("")
-            return recordingPanel.finishAsMeetingAndClose()
-        }
-        function renameFromPanel(requestedTitle: string): string {
-            recordingModel.phase = "completed"
-            recordingPanel.open("")
-            recordingPanel.renameTitle = requestedTitle
-            return recordingModel.rename(requestedTitle)
-        }
         function completeExternally(monitor: string): string {
-            var previousMonitor = recordingModel.monitor
+            var previousOutput = recordingModel.output
             recordingPanel.close()
-            recordingModel.monitor = monitor
+            recordingModel.output = monitor
             recordingModel.phase = "recording"
-            recordingModel.phase = "completed"
+            recordingModel.phase = "done"
             var opened = recordingPanel.opened
             recordingPanel.close()
-            recordingModel.monitor = previousMonitor
-            recordingModel.dismissCount = 0
+            recordingModel.phase = "idle"
+            recordingModel.output = previousOutput
             return opened ? "opened" : "closed"
-        }
-        function closeCompletedPanel(): string {
-            recordingModel.phase = "completed"
-            recordingPanel.open("")
-            recordingPanel.close()
-            return "closed"
-        }
-        function openFileFromPanel(): string {
-            recordingModel.phase = "completed"
-            recordingPanel.open("")
-            return recordingPanel.openRecordingAndClose()
-        }
-        function publishFromPanel(): string {
-            recordingModel.phase = "completed"
-            recordingPanel.open("")
-            return recordingPanel.publishRecording()
-        }
-        function finishPublish(url: string): string {
-            recordingModel.finishPublish(url)
-            return "finished"
-        }
-        function openFolderFromPanel(): string {
-            recordingModel.phase = "completed"
-            recordingPanel.open("")
-            return recordingPanel.openFolderAndClose()
-        }
-        function copyPathFromPanel(): string {
-            recordingModel.phase = "completed"
-            recordingPanel.open("")
-            return recordingPanel.copyOutputPathAndClose()
-        }
-        function finishOpenAction(): string {
-            recordingModel.actionRunning = false
-            return "finished"
         }
         function setReducedMotion(value: bool): string {
             settings.values = {
@@ -684,46 +449,11 @@ ShellRoot {
                                       nextKeyX: nextKey.x,
                                       recordingOpen: recordingPanel.opened,
                                       panelMode: recordingPanel.mode,
-                                      drawer: recordingPanel.drawer,
-                                      startLabel: recordingPanel.startLabel,
-                                      selectedMonitor: recordingPanel.selectedMonitor,
-                                      monitorRows: recordingPanel.monitorRows.length,
-                                      canFinishAsMeeting: recordingPanel.canFinishAsMeeting,
-                                      microphoneState: recordingPanel.microphoneState,
-                                      microphoneLevelLive: recordingPanel.microphoneLevelLive,
-                                      activeTarget: recordingPanel.activeTarget,
-                                      activeStatus: recordingPanel.activeStatus,
-                                      renameAvailable: recordingPanel.renameAvailable,
-                                      finishCount: recordingModel.finishCount,
                                       meetingProgressVisible: recordingPanel.meetingProgressVisible,
                                       meetingStage: recordingPanel.meetingStage,
                                       meetingTitle: recordingPanel.meetingTitle,
                                       meetingDetail: recordingPanel.meetingDetail,
                                       recordingPhase: recordingModel.phase,
-                                      captureTarget: recordingPanel.captureTarget,
-                                      annotateVisible: recordingPanel.annotateToggleVisible,
-                                      annotate: recordingPanel.annotate,
-                                      desktopAudio: recordingPanel.desktopAudio,
-                                      microphone: recordingPanel.microphone,
-                                      lastStartArgs: recordingModel.lastStartArgs,
-                                      exportCount: recordingModel.exportCount,
-                                      exportPhase: recordingModel.exportPhase,
-                                      exportButtonsEnabled: recordingPanel.exportButtonsEnabled,
-                                      gifBusy: recordingPanel.gifExportBusy,
-                                      webmBusy: recordingPanel.webmExportBusy,
-                                      exportResultVisible: recordingPanel.exportResultVisible,
-                                      exportErrorVisible: recordingPanel.exportErrorVisible,
-                                      exportErrorText: recordingPanel.exportErrorText,
-                                      renameTitle: recordingPanel.renameTitle,
-                                      dismissCount: recordingModel.dismissCount,
-                                      openRecordingCount: recordingModel.openRecordingCount,
-                                      openFolderCount: recordingModel.openFolderCount,
-                                      copyPathCount: recordingModel.copyPathCount,
-                                      copiedPath: recordingModel.copiedPath,
-                                      actionRunning: recordingModel.actionRunning,
-                                      publishCount: recordingModel.publishCount,
-                                      publishing: recordingModel.publishing,
-                                      publishedUrl: recordingModel.publishedUrl,
                                       completionCountdownRunning:
                                       recordingPanel.completionCountdownRunning,
                                       recordingPanelWidth: recordingPanel.implicitWidth,

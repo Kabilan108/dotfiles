@@ -45,10 +45,31 @@ function meetingStage(phase) {
     }
 }
 
-function rectText(rect) {
-    var width = rect ? Number(rect.w) : 0
-    var height = rect ? Number(rect.h) : 0
-    return width > 0 && height > 0 ? width + " × " + height : ""
+function progressText(progress) {
+    if (!progress || !progress.step)
+        return "Saving"
+    var fraction = Number(progress.fraction)
+    return isFinite(fraction) && progress.fraction !== undefined ? progress.step + " " + Math.round(fraction * 100)
+                                                                   + "%" : String(progress.step)
+}
+
+function rememberedKeys(value) {
+    return value === "off" ? "off" : "shortcuts"
+}
+
+function sizeText(result) {
+    var value = Math.max(0, Number(result && result.size_bytes) || 0)
+    var units = ["B", "KB", "MB", "GB"]
+    var index = 0
+    while (value >= 1024 && index < units.length - 1) {
+        value /= 1024
+        index++
+    }
+    return (index === 0 ? String(value) : value.toFixed(1)) + " " + units[index]
+}
+
+function resultName(result) {
+    return result ? fileName(result.recording) : ""
 }
 
 function fileName(path) {

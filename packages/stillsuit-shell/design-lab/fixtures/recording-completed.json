@@ -326,21 +326,48 @@
     {
       "appName": "Calendar",
       "summary": "Standup in 10 minutes",
-      "body": "Neuro-ICU sync — Meet link in invite",
+      "body": "Neuro-ICU sync \u2014 Meet link in invite",
       "urgency": 1
     }
   ],
   "recording": {
-    "schemaVersion": 1,
-    "phase": "completed",
-    "output": "/home/kabilan/media/recordings/2026-09-06-standup.mp4",
-    "monitor": "WB-1",
-    "title": "standup",
-    "started_at": 1788700000,
-    "paused_at": 0,
-    "paused_total": 0,
-    "elapsed_seconds": 754,
-    "size_bytes": 184000000
+    "phase": "done",
+    "preset": "annotate",
+    "title": "Panel spacing",
+    "label": "WB-1 1280\u00d7720",
+    "output": "WB-1",
+    "elapsed_ms": 62000,
+    "result": {
+      "recording": "/home/kabilan/.local/share/dictator/captures/fixture.capture/recording.mp4",
+      "bundle": "/home/kabilan/.local/share/dictator/captures/fixture.capture",
+      "size_bytes": 18400000,
+      "duration_ms": 62000,
+      "copied": true
+    },
+    "actions": [
+      "dismiss",
+      "rename",
+      "export",
+      "publish",
+      "copy",
+      "open",
+      "open_folder"
+    ],
+    "defaults": {
+      "annotate": {
+        "microphone": true,
+        "desktop_audio": false
+      },
+      "record": {
+        "microphone": false,
+        "desktop_audio": false
+      },
+      "meeting": {
+        "microphone": true,
+        "desktop_audio": true
+      },
+      "keys": "shortcuts"
+    }
   },
   "meetingJobs": {
     "schemaVersion": 1,
