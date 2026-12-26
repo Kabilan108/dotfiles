@@ -1,0 +1,1065 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["modal==1.7.1"]
+# ///
+"""Run a project's heavy commands in a disposable Modal VM."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import fcntl
+import fnmatch
+import hashlib
+import json
+import os
+import shlex
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import tomllib
+import uuid
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field, fields
+from datetime import datetime
+from pathlib import Path
+from typing import IO, Any
+
+os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2025.06")
+
+APP = "burst"
+BASE_VERSION = 2
+NIX_VERSION = "2.35.6"
+MBX_VERSION = "2.5.1"
+NIXPKGS = "github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6"
+CORE_HOUR = 0.1419
+GIB_HOUR = 0.024
+EXIT_REFUSED = 75
+IMAGE_DAYS = 60
+LOCKFILES = (
+    "flake.nix",
+    "flake.lock",
+    "Cargo.lock",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+)
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "burst"
+CONFIG = (
+    Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    / "burst/config.toml"
+)
+
+NIX_CONF = """experimental-features = nix-command flakes
+sandbox = true
+sandbox-fallback = false
+max-jobs = auto
+filter-syscalls = false
+warn-dirty = false
+accept-flake-config = false
+"""
+
+BASE_SETUP = f"""set -euo pipefail
+export USER=dev HOME=/home/dev NIX_CONFIG='sandbox = false'
+curl -fsSL https://releases.nixos.org/nix/nix-{NIX_VERSION}/install -o /tmp/nix-install
+sh /tmp/nix-install --no-daemon --yes --no-modify-profile
+rm /tmp/nix-install
+export PATH=$HOME/.nix-profile/bin:$PATH
+nix profile install {NIXPKGS}#clang {NIXPKGS}#just
+mkdir -p $HOME/.local/bin
+nix build --out-link $HOME/.local/wild {NIXPKGS}#wild
+curl -fsSL https://github.com/jdx/mr-boxington/releases/download/v{MBX_VERSION}/mbx-x86_64-unknown-linux-musl.tar.gz | tar xz -C /tmp
+install -m755 "$(find /tmp -maxdepth 3 -type f -name mbx | head -1)" $HOME/.local/bin/mbx
+printf '#!/bin/sh\\nexec %s "$@" --threads=4\\n' "$HOME/.local/wild/bin/ld.wild" > $HOME/.local/bin/ld.wild4
+chmod +x $HOME/.local/bin/ld.wild4
+"""
+
+ENTER = """set -uo pipefail
+export HOME=/home/dev USER=dev LANG=C.UTF-8 MBX_DISPLAY=plain
+export PATH=$HOME/.local/bin:$HOME/.nix-profile/bin:$PATH
+export MBX_LINKER=path:$HOME/.local/bin/ld.wild4
+"""
+
+SYNC = """set -euo pipefail
+mkdir -p /work /tmp/burst-new
+tar xf /tmp/burst-src.tar -C /tmp/burst-new
+( cd /tmp/burst-new && find . -mindepth 1 ! -type d -print | sort ) > /tmp/burst-manifest
+if [ -f $HOME/.burst-manifest ]; then
+  comm -23 $HOME/.burst-manifest /tmp/burst-manifest | ( cd /work && tr '\\n' '\\0' | xargs -0 -r rm -f -- )
+fi
+rsync -rlpc --force /tmp/burst-new/ /work/
+mv /tmp/burst-manifest $HOME/.burst-manifest
+rm -rf /tmp/burst-new
+cd /work
+[ -d .git ] || git init -q
+git add -A
+sed 's#^[.]/##' $HOME/.burst-manifest | tr '\\n' '\\0' | git --literal-pathspecs add -f --pathspec-from-file=- --pathspec-file-nul
+"""
+
+INIT_TEMPLATE = """# project = "{name}"
+cpu = 8
+memory = 16
+shell = "."
+prepare = ""
+
+[env]
+"""
+
+
+class BurstError(Exception):
+    """A refusal or failure to report without a traceback."""
+
+
+@dataclass
+class Settings:
+    """Machine-wide limits and defaults, from the user config file."""
+
+    cpu: float = 8
+    memory: int = 16
+    timeout_minutes: int = 120
+    idle_minutes: int = 10
+    max_vms: int = 12
+    max_cpu: float = 32
+    max_memory: int = 128
+    daily_usd: float = 100
+    local_jobs: int = 1
+    min_available_gib: float = 20
+    max_memory_stall: float = 5
+    max_io_stall: float = 15
+    exclude_projects: list[str] = field(default_factory=list)
+    exclude_files: list[str] = field(
+        default_factory=lambda: [
+            ".env",
+            ".env.*",
+            ".envrc",
+            "*.pem",
+            "*.key",
+            "id_rsa*",
+            "id_ed25519*",
+            ".netrc",
+        ]
+    )
+
+
+@dataclass
+class Project:
+    """One repository's burst.toml."""
+
+    root: Path
+    identity: str = ""
+    project: str = ""
+    cpu: float | None = None
+    memory: int | None = None
+    shell: str = "."
+    prepare: str = ""
+    image_inputs: list[str] = field(default_factory=list)
+    exclude_files: list[str] = field(default_factory=list)
+    env: dict[str, str] = field(default_factory=dict)
+
+
+def say(message: str) -> None:
+    print(f"burst: {message}", file=sys.stderr, flush=True)
+
+
+def read_toml(path: Path, allowed: set[str]) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        data = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as error:
+        raise BurstError(f"{path}: {error}") from error
+    if unknown := sorted(set(data) - allowed):
+        raise BurstError(f"{path}: unknown setting {', '.join(unknown)}")
+    return data
+
+
+def load_settings() -> Settings:
+    return Settings(**read_toml(CONFIG, {f.name for f in fields(Settings)}))
+
+
+def git(root: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, check=False
+    )
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def main_checkout(root: Path) -> Path:
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    path = Path(common).resolve()
+    return path.parent if path.name == ".git" else path
+
+
+def repository_identity(root: Path) -> str:
+    origin = git(root, "remote", "get-url", "origin")
+    if not origin:
+        return str(main_checkout(root))
+    bare = origin.split("://", 1)[-1].split("@", 1)[-1]
+    return bare.removesuffix("/").removesuffix(".git").replace(":", "/")
+
+
+def load_project(start: Path) -> Project:
+    top = git(start, "rev-parse", "--show-toplevel")
+    if not top:
+        raise BurstError(f"{start} is not in a git repository")
+    root = Path(top)
+    allowed = {f.name for f in fields(Project)} - {"root", "identity"}
+    data = read_toml(root / "burst.toml", allowed)
+    project = Project(root=root, identity=repository_identity(root), **data)
+    project.project = project.project or Path(project.identity).name
+    if project.shell == "." and not (root / "flake.nix").exists():
+        project.shell = ""
+    return project
+
+
+def matches(name: str, patterns: Sequence[str]) -> bool:
+    return any(
+        fnmatch.fnmatch(name, p) or fnmatch.fnmatch(Path(name).name, p)
+        for p in patterns
+    )
+
+
+def refuse_excluded(project: Project, settings: Settings) -> None:
+    places = {project.root, project.root.resolve(), main_checkout(project.root)}
+    for pattern in settings.exclude_projects:
+        written = Path(pattern).expanduser()
+        for expected in (written, written.resolve()):
+            for place in places:
+                inside = place.is_relative_to(expected)
+                if inside or fnmatch.fnmatch(str(place), str(expected)):
+                    raise BurstError(
+                        f"{place} matches exclude_projects entry {pattern!r} in {CONFIG}"
+                    )
+
+
+def source_files(root: Path, exclude: Sequence[str]) -> tuple[list[str], list[str]]:
+    listed = subprocess.run(
+        ["git", "ls-files", "-coz", "--exclude-standard"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+    ).stdout.split(b"\0")
+    names = sorted({os.fsdecode(raw) for raw in listed if raw})
+    present = [n for n in names if (root / n).is_symlink() or (root / n).is_file()]
+    sent = [n for n in present if not matches(n, exclude)]
+    held = [n for n in present if matches(n, exclude)]
+    return sent, held
+
+
+def image_key(project: Project, files: Sequence[str]) -> str:
+    digest = hashlib.sha256()
+    recipe = [
+        project.identity,
+        BASE_VERSION,
+        NIX_VERSION,
+        MBX_VERSION,
+        project.shell,
+        project.prepare,
+        project.env,
+    ]
+    digest.update(json.dumps(recipe, sort_keys=True).encode())
+    for name in files:
+        if Path(name).name in LOCKFILES or matches(name, project.image_inputs):
+            digest.update(
+                name.encode() + b"\0" + (project.root / name).read_bytes() + b"\0"
+            )
+    return digest.hexdigest()[:20]
+
+
+def pack(root: Path, names: Sequence[str]) -> Path:
+    handle, path = tempfile.mkstemp(prefix="burst-", suffix=".tar")
+    with os.fdopen(handle, "wb") as raw, tarfile.open(fileobj=raw, mode="w") as archive:
+        for name in names:
+            archive.add(root / name, name, recursive=False)
+    return Path(path)
+
+
+@contextlib.contextmanager
+def locked(name: str, blocking: bool = True) -> Iterator[bool]:
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / f"{name}.lock").open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+def read_state(name: str) -> dict[str, Any]:
+    path = STATE / name
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def write_state(name: str, data: dict[str, Any]) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    temporary = STATE / f"{name}.{uuid.uuid4().hex}"
+    temporary.write_text(json.dumps(data, indent=2) + "\n")
+    temporary.replace(STATE / name)
+
+
+def hourly(cpu: float, memory: float) -> float:
+    return cpu * CORE_HOUR + memory * GIB_HOUR
+
+
+def spent_since(
+    jobs: dict[str, Any], start: float, now: float, reserve: bool = False
+) -> float:
+    total = 0.0
+    for job in jobs.values():
+        limit = job["started"] + job["timeout"]
+        end = job.get("ended") or (limit if reserve else min(now, limit))
+        seconds = max(0.0, end - max(start, job["started"]))
+        total += seconds / 3600 * hourly(job["cpu"], job["memory"])
+    return total
+
+
+def today() -> float:
+    return datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def stall(resource: str) -> float:
+    for line in Path(f"/proc/pressure/{resource}").read_text().splitlines():
+        if line.startswith("full"):
+            return float(line.split("avg60=")[1].split()[0])
+    return 0.0
+
+
+def available_gib() -> float:
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) / 1048576
+    return 0.0
+
+
+def no_room(settings: Settings) -> str | None:
+    if (free := available_gib()) < settings.min_available_gib:
+        return (
+            f"{free:.0f} GiB of memory available, below {settings.min_available_gib:g}"
+        )
+    if (memory := stall("memory")) > settings.max_memory_stall:
+        return f"stalled on memory {memory:.0f}% of the last minute"
+    if (disk := stall("io")) > settings.max_io_stall:
+        return f"stalled on disk {disk:.0f}% of the last minute"
+    return None
+
+
+def decoded(text: str) -> str:
+    return f"echo {base64.b64encode(text.encode()).decode()} | base64 -d"
+
+
+class Cloud:
+    """The only part that knows about Modal; replace it to change provider."""
+
+    def __init__(self) -> None:
+        import modal
+
+        self.modal = modal
+        self.app = modal.App.lookup(APP, create_if_missing=True)
+
+    def base_image(self) -> Any:
+        image = (
+            self.modal.Image.debian_slim(python_version="3.12")
+            .apt_install(
+                "curl",
+                "xz-utils",
+                "git",
+                "ca-certificates",
+                "rsync",
+                "procps",
+                "zstd",
+                "sudo",
+                "tini",
+            )
+            .run_commands(
+                "ln -sf bash /bin/sh",
+                "useradd -m -u 1000 -s /bin/bash dev",
+                "echo 'dev ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/dev",
+                "mkdir -p /etc/nix /work && mkdir -m 0755 /nix && chown dev /nix /work",
+                f"{decoded(NIX_CONF)} > /etc/nix/nix.conf",
+                f"{decoded(BASE_SETUP)} | runuser -u dev -- bash",
+            )
+        )
+        image.build(app=self.app)
+        return image
+
+    def image(self, image_id: str) -> Any:
+        return self.modal.Image.from_id(image_id)
+
+    def running(self) -> list[Any]:
+        return list(self.modal.Sandbox.list(app_id=self.app.app_id))
+
+    def create(
+        self,
+        image: Any,
+        cpu: float,
+        memory: int,
+        timeout: int,
+        idle: int,
+        tags: dict[str, str],
+    ) -> Any:
+        return self.modal.Sandbox.create(
+            "sleep",
+            "infinity",
+            app=self.app,
+            image=image,
+            runtime="vm",
+            cpu=(cpu, cpu),
+            memory=memory * 1024,
+            timeout=timeout,
+            idle_timeout=idle,
+            tags=tags,
+        )
+
+    def stop(self, sandbox_id: str) -> None:
+        self.modal.Sandbox.from_id(sandbox_id).terminate()
+
+    def end(self, vm: Any) -> None:
+        vm.terminate()
+
+    def send(self, vm: Any, local: Path, remote: str) -> None:
+        vm.filesystem.copy_from_local(str(local), remote)
+
+    def receive(self, vm: Any, remote: str, local: Path) -> None:
+        vm.filesystem.copy_to_local(remote, str(local))
+
+    def save(self, vm: Any) -> str:
+        vm.exec("sync").wait()
+        return vm.snapshot_filesystem(timeout=900, ttl=IMAGE_DAYS * 86400).object_id
+
+    def failures(self) -> tuple[type[Exception], ...]:
+        return (self.modal.exception.Error, OSError)
+
+    def missing(self) -> tuple[type[Exception], ...]:
+        return (self.modal.exception.NotFoundError,)
+
+    @staticmethod
+    def execute(vm: Any, script: str, out: IO[bytes], err: IO[bytes]) -> int:
+        init = ["tini", "-s", "--", "setsid", "--wait"]
+        user = ["env", "--default-signal", "runuser", "-u", "dev", "--"]
+        command = [*init, *user, "bash", "-c", script]
+        process = vm.exec(*command, text=False)
+
+        def copy(source: Any, sink: IO[bytes]) -> None:
+            for chunk in source:
+                sink.write(chunk)
+                sink.flush()
+
+        readers = [
+            threading.Thread(target=copy, args=pair, daemon=True)
+            for pair in ((process.stdout, out), (process.stderr, err))
+        ]
+        for reader in readers:
+            reader.start()
+        code = process.wait()
+        for reader in readers:
+            reader.join(timeout=30)
+        return code
+
+
+@dataclass
+class Size:
+    """What one VM asks for."""
+
+    cpu: float
+    memory: int
+    timeout: int
+
+
+@contextlib.contextmanager
+def delaying_signals() -> Iterator[None]:
+    numbers = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    arrived: list[int] = []
+    previous = {
+        number: signal.signal(number, lambda got, _: arrived.append(got))
+        for number in numbers
+    }
+    try:
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+        if arrived:
+            os.kill(os.getpid(), arrived[0])
+
+
+def terminate(cloud: Cloud, vm: Any) -> bool:
+    for attempt in range(4):
+        try:
+            cloud.end(vm)
+            return True
+        except cloud.missing():
+            return True
+        except cloud.failures() as error:
+            say(f"stopping VM {vm.object_id} failed: {error}")
+            time.sleep(2**attempt)
+    say(f"VM {vm.object_id} may still run until its time limit; try burst stop")
+    return False
+
+
+def update_job(job: str, **values: Any) -> None:
+    with locked("admission"):
+        jobs = read_state("jobs.json")
+        jobs[job] = {**jobs.get(job, {}), **values}
+        write_state("jobs.json", jobs)
+
+
+@contextlib.contextmanager
+def machine(
+    cloud: Cloud,
+    settings: Settings,
+    project: Project,
+    size: Size,
+    image: Any,
+    label: str,
+) -> Iterator[Any]:
+    job = uuid.uuid4().hex[:12]
+    vm = None
+    admitted = False
+    stopped = True
+    try:
+        with locked("admission"):
+            now = time.time()
+            jobs = {
+                key: value
+                for key, value in read_state("jobs.json").items()
+                if value["started"] > now - 40 * 86400
+            }
+            committed = spent_since(jobs, today(), now, reserve=True)
+            most = size.timeout / 3600 * hourly(size.cpu, size.memory)
+            if committed + most > settings.daily_usd:
+                raise BurstError(
+                    f"${committed:.2f} is spent or reserved today and this job could cost "
+                    f"${most:.2f}, over the daily_usd limit of ${settings.daily_usd:g} in "
+                    f"{CONFIG}; a shorter --timeout reserves less"
+                )
+            if (count := len(cloud.running())) >= settings.max_vms:
+                raise BurstError(
+                    f"{count} VMs running, at the max_vms limit in {CONFIG}"
+                )
+            jobs[job] = {
+                "id": "",
+                "project": project.project,
+                "command": label,
+                "cpu": size.cpu,
+                "memory": size.memory,
+                "timeout": size.timeout,
+                "started": now,
+            }
+            write_state("jobs.json", jobs)
+            admitted = True
+            with delaying_signals():
+                vm = cloud.create(
+                    image,
+                    size.cpu,
+                    size.memory,
+                    size.timeout,
+                    settings.idle_minutes * 60,
+                    {"project": project.project[:60], "job": job},
+                )
+                jobs[job]["id"] = vm.object_id
+                write_state("jobs.json", jobs)
+        yield vm
+    finally:
+        with delaying_signals():
+            if vm is not None:
+                stopped = terminate(cloud, vm)
+            if admitted and stopped:
+                update_job(job, ended=time.time())
+
+
+def shell_argv(project: Project, root: str, command: str) -> list[str]:
+    plain = ["bash", "-c", command]
+    if not project.shell:
+        return plain
+    reference = project.shell
+    if reference.startswith("."):
+        reference = root + reference[1:]
+    return ["nix", "develop", reference, "-c", *plain]
+
+
+def in_shell(project: Project, command: str, subdirectory: str = ".") -> str:
+    exports = [f"export {k}={shlex.quote(str(v))}" for k, v in project.env.items()]
+    shims = "export PATH=/home/dev/.local/share/mbx/bin:$PATH"
+    inner = "\n".join([*exports, shims, command])
+    argv = shlex.join(shell_argv(project, "/work", inner))
+    return (
+        f"{ENTER}cd /work/{shlex.quote(subdirectory)} || exit 1\nexec {argv} </dev/null"
+    )
+
+
+def upload(vm: Any, cloud: Cloud, archive: Path) -> None:
+    cloud.send(vm, archive, "/tmp/burst-src.tar")
+    if code := cloud.execute(vm, ENTER + SYNC, sys.stderr.buffer, sys.stderr.buffer):
+        raise BurstError(f"copying the source into the VM failed with exit {code}")
+
+
+@contextlib.contextmanager
+def reporting_loss(cloud: Cloud, before: str) -> Iterator[None]:
+    try:
+        yield
+    except cloud.missing() as error:
+        raise BurstError(f"the VM stopped before {before}: {error}") from error
+
+
+def starting_image(
+    cloud: Cloud,
+    settings: Settings,
+    project: Project,
+    size: Size,
+    fresh: bool,
+    machines: contextlib.ExitStack,
+) -> Any:
+    while not fresh:
+        related = [
+            value
+            for value in read_state("images.json").values()
+            if value.get("identity") == project.identity
+            and value["base"] == BASE_VERSION
+        ]
+        newest = max(related, key=lambda value: value["created"], default=None)
+        if newest is None:
+            break
+        try:
+            source = cloud.image(newest["id"])
+            return machines.enter_context(
+                machine(cloud, settings, project, size, source, "image build")
+            )
+        except cloud.missing():
+            forget_image(newest["id"])
+    source = cloud.base_image()
+    return machines.enter_context(
+        machine(cloud, settings, project, size, source, "image build")
+    )
+
+
+def ensure_image(
+    cloud: Cloud,
+    settings: Settings,
+    project: Project,
+    size: Size,
+    files: Sequence[str],
+    archive: Path,
+    fresh: bool,
+) -> str:
+    key = image_key(project, files)
+    if not fresh and (known := read_state("images.json").get(key)):
+        say("using the saved image")
+        return known["id"]
+    with locked(f"image-{key}"):
+        images = read_state("images.json")
+        if not fresh and key in images:
+            say("using the saved image")
+            return images[key]["id"]
+        say(f"building an image for {project.project}")
+        began = time.time()
+        with contextlib.ExitStack() as machines:
+            vm = starting_image(cloud, settings, project, size, fresh, machines)
+            with reporting_loss(cloud, "the image was ready"):
+                upload(vm, cloud, archive)
+                prepare = (
+                    f"mbx setup >/dev/null 2>&1 || true\n{project.prepare or 'true'}"
+                )
+                script = in_shell(project, prepare)
+                sink = sys.stderr.buffer
+                if code := cloud.execute(vm, script, sink, sink):
+                    raise BurstError(
+                        f"the image's prepare command failed with exit {code}"
+                    )
+                image_id = cloud.save(vm)
+        with locked("images"):
+            images = read_state("images.json")
+            images[key] = {
+                "id": image_id,
+                "identity": project.identity,
+                "base": BASE_VERSION,
+                "created": time.time(),
+            }
+            write_state("images.json", images)
+        say(f"image ready in {time.time() - began:.0f}s")
+        return image_id
+
+
+def forget_image(image_id: str) -> None:
+    with locked("images"):
+        images = {
+            k: v for k, v in read_state("images.json").items() if v["id"] != image_id
+        }
+        write_state("images.json", images)
+
+
+def check_outputs(paths: Sequence[str]) -> None:
+    for path in paths:
+        parts = Path(path).parts
+        if not parts or Path(path).is_absolute() or {"..", ".git"} & set(parts):
+            raise BurstError(
+                f"--out {path} must name a file or folder inside the project"
+            )
+
+
+def without_git(member: tarfile.TarInfo, folder: str) -> tarfile.TarInfo | None:
+    if ".git" in Path(member.name).parts:
+        return None
+    return tarfile.data_filter(member, folder)
+
+
+def fetch_one(vm: Any, cloud: Cloud, project: Project, path: str) -> None:
+    root = project.root.resolve()
+    landing = (root / path).resolve()
+    if not landing.is_relative_to(root) or ".git" in landing.relative_to(root).parts:
+        raise BurstError(f"--out {path} leads to {landing} through a link")
+    script = f"{ENTER}cd /work && tar chf /tmp/burst-out.tar -- {shlex.quote(path)}"
+    if cloud.execute(vm, script, sys.stderr.buffer, sys.stderr.buffer):
+        raise BurstError(f"--out {path} could not be read in the VM")
+
+    def allowed(member: tarfile.TarInfo, folder: str) -> tarfile.TarInfo | None:
+        place = (root / member.name).resolve()
+        if ".git" in place.relative_to(root).parts:
+            return None
+        return without_git(member, folder)
+
+    with tempfile.TemporaryDirectory(prefix="burst-out-") as folder:
+        local = Path(folder) / "out.tar"
+        try:
+            cloud.receive(vm, "/tmp/burst-out.tar", local)
+            with tarfile.open(local) as archive:
+                archive.extractall(root, filter=allowed)
+        except Exception as error:
+            raise BurstError(
+                f"--out {path} could not be copied back: {error}"
+            ) from error
+    say(f"copied back {path}")
+
+
+def fetch(vm: Any, cloud: Cloud, project: Project, paths: Sequence[str]) -> None:
+    problems = []
+    for path in paths:
+        try:
+            fetch_one(vm, cloud, project, path)
+        except BurstError as error:
+            problems.append(str(error))
+    if problems:
+        raise BurstError("; ".join(problems))
+
+
+def pick_size(args: argparse.Namespace, project: Project, settings: Settings) -> Size:
+    cpu = args.cpu or project.cpu or settings.cpu
+    memory = args.memory or project.memory or settings.memory
+    minutes = args.timeout or settings.timeout_minutes
+    for name, value, limit in (
+        ("--cpu", cpu, settings.max_cpu),
+        ("--memory", memory, settings.max_memory),
+        ("--timeout", minutes, settings.timeout_minutes),
+    ):
+        if value > limit:
+            raise BurstError(
+                f"{name} {value:g} is above the limit of {limit:g} in {CONFIG}"
+            )
+    return Size(cpu=cpu, memory=memory, timeout=int(minutes * 60))
+
+
+def in_terminal() -> bool:
+    try:
+        return os.isatty(0)
+    except OSError:
+        return False
+
+
+def stop_local(process: subprocess.Popen[bytes], group: bool) -> None:
+    def send(number: int) -> None:
+        with contextlib.suppress(ProcessLookupError):
+            if group:
+                os.killpg(process.pid, number)
+            else:
+                process.send_signal(number)
+
+    send(signal.SIGTERM)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=10)
+    send(signal.SIGKILL)
+    process.wait()
+
+
+def run_local(project: Project, command: str) -> int:
+    environment = {**os.environ, **{k: str(v) for k, v in project.env.items()}}
+    argv = shell_argv(project, str(project.root), command)
+    group = not in_terminal()
+    process = subprocess.Popen(
+        argv, env=environment, process_group=0 if group else None
+    )
+    try:
+        code = process.wait()
+    except BaseException:
+        with delaying_signals():
+            stop_local(process, group)
+        raise
+    return 128 - code if code < 0 else code
+
+
+def run_job(
+    args: argparse.Namespace, project: Project, command: str, vm: Any, cloud: Cloud
+) -> int:
+    subdirectory = str(Path.cwd().resolve().relative_to(project.root.resolve()))
+    script = in_shell(project, command, subdirectory)
+    code = cloud.execute(vm, script, sys.stdout.buffer, sys.stderr.buffer)
+    try:
+        fetch(vm, cloud, project, args.out)
+    except (BurstError, *cloud.failures(), *cloud.missing()) as error:
+        say(str(error))
+        return code or 1
+    return code
+
+
+def run_cloud(
+    args: argparse.Namespace, project: Project, settings: Settings, command: str
+) -> int:
+    refuse_excluded(project, settings)
+    check_outputs(args.out)
+    size = pick_size(args, project, settings)
+    exclude = [*settings.exclude_files, *project.exclude_files]
+    files, held = source_files(project.root, exclude)
+    if held:
+        shown = ", ".join(held[:5]) + (" ..." if len(held) > 5 else "")
+        say(f"left out {len(held)} excluded files: {shown}")
+    archive = pack(project.root, files)
+    began = time.time()
+    try:
+        cloud = Cloud()
+        with contextlib.ExitStack() as machines:
+            fresh = args.fresh_image
+            while True:
+                image_id = ensure_image(
+                    cloud, settings, project, size, files, archive, fresh
+                )
+                try:
+                    vm = machines.enter_context(
+                        machine(
+                            cloud,
+                            settings,
+                            project,
+                            size,
+                            cloud.image(image_id),
+                            command,
+                        )
+                    )
+                    break
+                except cloud.missing():
+                    if fresh:
+                        raise
+                    say("the saved image is gone, building it again")
+                    forget_image(image_id)
+                    fresh = True
+            started = time.time()
+            with reporting_loss(cloud, "the command finished"):
+                upload(vm, cloud, archive)
+                say(
+                    f"running on a {size.cpu:g}-core, {size.memory} GiB VM "
+                    f"after {time.time() - began:.0f}s"
+                )
+                code = run_job(args, project, command, vm, cloud)
+        cost = (time.time() - started) / 3600 * hourly(size.cpu, size.memory)
+        say(f"exit {code} after {time.time() - began:.0f}s, about ${cost:.2f}")
+        return code
+    finally:
+        archive.unlink(missing_ok=True)
+
+
+def command_run(args: argparse.Namespace) -> int:
+    words = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not words:
+        raise BurstError("nothing to run; use: burst run -- <command>")
+    command = words[0] if len(words) == 1 else shlex.join(words)
+    project = load_project(Path.cwd())
+    settings = load_settings()
+    if args.where == "local":
+        return run_local(project, command)
+    if args.where == "cloud":
+        return run_cloud(args, project, settings, command)
+    reason = no_room(settings)
+    if not reason:
+        for slot in range(settings.local_jobs):
+            with locked(f"local-{slot}", blocking=False) as free:
+                if free:
+                    say("running here: there is room")
+                    return run_local(project, command)
+        reason = f"{settings.local_jobs} burst jobs already running here"
+    try:
+        refuse_excluded(project, settings)
+    except BurstError as error:
+        say(f"running here although {reason}: {error}")
+        return run_local(project, command)
+    say(f"using Modal: {reason}")
+    return run_cloud(args, project, settings, command)
+
+
+def command_image(args: argparse.Namespace) -> int:
+    project = load_project(Path.cwd())
+    settings = load_settings()
+    refuse_excluded(project, settings)
+    size = pick_size(args, project, settings)
+    files, _ = source_files(
+        project.root, [*settings.exclude_files, *project.exclude_files]
+    )
+    archive = pack(project.root, files)
+    try:
+        print(
+            ensure_image(
+                Cloud(), settings, project, size, files, archive, args.fresh_image
+            )
+        )
+    finally:
+        archive.unlink(missing_ok=True)
+    return 0
+
+
+def command_ls(_: argparse.Namespace) -> int:
+    live = {vm.object_id for vm in Cloud().running()}
+    now = time.time()
+    jobs = read_state("jobs.json")
+    known = {job["id"]: job for job in jobs.values()}
+    for vm_id in sorted(live):
+        job = known.get(vm_id)
+        detail = (
+            f"{job['project']}  {(now - job['started']) / 60:.0f}m  {job['command'][:70]}"
+            if job
+            else "unknown job"
+        )
+        print(f"{vm_id}  {detail}")
+    settings = load_settings()
+    print(
+        f"{len(live)}/{settings.max_vms} VMs, about ${spent_since(jobs, today(), now):.2f} of ${settings.daily_usd:g} today"
+    )
+    return 0
+
+
+def command_stop(args: argparse.Namespace) -> int:
+    cloud = Cloud()
+    targets = [vm.object_id for vm in cloud.running()] if args.all else args.ids
+    if not targets:
+        raise BurstError("name a VM from burst ls, or use --all")
+    stopped = []
+    for vm_id in targets:
+        try:
+            cloud.stop(vm_id)
+        except cloud.missing():
+            say(f"{vm_id} is not running")
+        except cloud.failures() as error:
+            say(f"{vm_id} could not be stopped: {error}")
+            continue
+        else:
+            print(f"stopped {vm_id}")
+        stopped.append(vm_id)
+    with locked("admission"):
+        jobs = read_state("jobs.json")
+        for job in jobs.values():
+            if job["id"] in stopped:
+                job.setdefault("ended", time.time())
+        write_state("jobs.json", jobs)
+    return 0 if len(stopped) == len(targets) else 1
+
+
+def command_init(_: argparse.Namespace) -> int:
+    project = load_project(Path.cwd())
+    path = project.root / "burst.toml"
+    if path.exists():
+        raise BurstError(f"{path} already exists")
+    path.write_text(INIT_TEMPLATE.format(name=project.project))
+    print(path)
+    return 0
+
+
+def command_config(_: argparse.Namespace) -> int:
+    print(f"{CONFIG}{'' if CONFIG.exists() else ' (missing, using defaults)'}")
+    settings = load_settings()
+    for entry in fields(Settings):
+        print(f"{entry.name} = {json.dumps(getattr(settings, entry.name))}")
+    reason = no_room(settings)
+    print(f"room here: {'no, ' + reason if reason else 'yes'}")
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="burst", description=__doc__)
+    commands = root.add_subparsers(dest="action", required=True)
+    size = argparse.ArgumentParser(add_help=False)
+    size.add_argument("--cpu", type=float, help="physical cores")
+    size.add_argument("--memory", type=int, help="GiB")
+    size.add_argument("--timeout", type=float, help="minutes before the VM is stopped")
+    size.add_argument(
+        "--fresh-image",
+        action="store_true",
+        help="rebuild the project's image from nothing",
+    )
+    run = commands.add_parser(
+        "run", parents=[size], help="run a command here or in a VM"
+    )
+    where = run.add_mutually_exclusive_group()
+    where.add_argument(
+        "--cloud",
+        dest="where",
+        action="store_const",
+        const="cloud",
+        help="always use a VM",
+    )
+    where.add_argument(
+        "--local",
+        dest="where",
+        action="store_const",
+        const="local",
+        help="never use a VM",
+    )
+    run.add_argument(
+        "--out",
+        action="append",
+        default=[],
+        help="file or folder to copy back, relative to the repository root; repeatable",
+    )
+    run.add_argument("command", nargs=argparse.REMAINDER, help="-- <command>")
+    run.set_defaults(handler=command_run)
+    image = commands.add_parser(
+        "image", parents=[size], help="build the project's image if it is out of date"
+    )
+    image.set_defaults(handler=command_image)
+    commands.add_parser(
+        "ls", help="list running VMs and today's spending"
+    ).set_defaults(handler=command_ls)
+    stop = commands.add_parser("stop", help="stop VMs")
+    stop.add_argument("ids", nargs="*")
+    stop.add_argument("--all", action="store_true")
+    stop.set_defaults(handler=command_stop)
+    commands.add_parser("init", help="write a starter burst.toml").set_defaults(
+        handler=command_init
+    )
+    commands.add_parser(
+        "config", help="show limits and whether this machine has room"
+    ).set_defaults(handler=command_config)
+    return root
+
+
+def interrupted(number: int, _: Any) -> None:
+    raise SystemExit(128 + number)
+
+
+def main() -> int:
+    args = parser().parse_args()
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, interrupted)
+    try:
+        return args.handler(args)
+    except BurstError as error:
+        say(str(error))
+        return EXIT_REFUSED
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())
