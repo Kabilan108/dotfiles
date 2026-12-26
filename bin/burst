@@ -419,6 +419,15 @@ class Cloud:
     def stop(self, sandbox_id: str) -> None:
         self.modal.Sandbox.from_id(sandbox_id).terminate()
 
+    def end(self, vm: Any) -> None:
+        vm.terminate()
+
+    def send(self, vm: Any, local: Path, remote: str) -> None:
+        vm.filesystem.copy_from_local(str(local), remote)
+
+    def receive(self, vm: Any, remote: str, local: Path) -> None:
+        vm.filesystem.copy_to_local(remote, str(local))
+
     def save(self, vm: Any) -> str:
         vm.exec("sync").wait()
         return vm.snapshot_filesystem(timeout=900, ttl=IMAGE_DAYS * 86400).object_id
@@ -485,7 +494,7 @@ def delaying_signals() -> Iterator[None]:
 def terminate(cloud: Cloud, vm: Any) -> bool:
     for attempt in range(4):
         try:
-            vm.terminate()
+            cloud.end(vm)
             return True
         except cloud.missing():
             return True
@@ -588,7 +597,7 @@ def in_shell(project: Project, command: str, subdirectory: str = ".") -> str:
 
 
 def upload(vm: Any, cloud: Cloud, archive: Path) -> None:
-    vm.filesystem.copy_from_local(str(archive), "/tmp/burst-src.tar")
+    cloud.send(vm, archive, "/tmp/burst-src.tar")
     if code := cloud.execute(vm, ENTER + SYNC, sys.stderr.buffer, sys.stderr.buffer):
         raise BurstError(f"copying the source into the VM failed with exit {code}")
 
@@ -720,7 +729,7 @@ def fetch_one(vm: Any, cloud: Cloud, project: Project, path: str) -> None:
     with tempfile.TemporaryDirectory(prefix="burst-out-") as folder:
         local = Path(folder) / "out.tar"
         try:
-            vm.filesystem.copy_to_local("/tmp/burst-out.tar", str(local))
+            cloud.receive(vm, "/tmp/burst-out.tar", local)
             with tarfile.open(local) as archive:
                 archive.extractall(root, filter=allowed)
         except Exception as error:

@@ -9,13 +9,14 @@
 
 ## burst
 
-- Decide "is there room" from available memory and pressure stalls, never from load or swap use. sietch stalls on memory and disk while its cores sit half idle, and swap stays full long after the pressure has passed.
-- Never copy a VM's Nix store output back, and never list a VM as a Nix build machine. Nix takes builder results without checking signatures, agents hold the Modal login, and sietch deploys from the same store.
-- Start every job through `tini`, `setsid`, default signals and the `dev` user, and keep `/bin/sh` as bash. A plain Modal exec runs as root, belongs to no session and leaves dead orphans unreaped, and Debian's dash drops signal masks. Scout's process tests failed on each of these.
-- Take `wild` from nixpkgs, not from mbx's own download, which loses the Nix library paths. mbx drives it through clang, so the image needs both.
-- Raise `BASE_VERSION` after changing the base image or its setup script. Saved images are otherwise extended from the old base.
-- Keep `rsync --checksum` without `--times` in the source sync. Unchanged files keep the image's timestamps, so Cargo rebuilds only what differs.
-- Keep every Modal call inside `Cloud`, so another provider can replace it when the credits run out.
+- Base local capacity on available memory and pressure stalls. Parallel builds can stall sietch on memory and disk with cores idle, and swap stays full after the pressure passes.
+- Keep Modal out of sietch's Nix store. Never copy back VM store outputs or use Modal as a remote builder. Agents hold the Modal login and Nix trusts builder results without checking signatures. A compromised builder could change what sietch deploys.
+- Run VM commands as `dev` under `tini` and `setsid` with default signal dispositions. Scout's process tests depend on a non-root user, orphan reaping, a session and normal signal handling, which a plain Modal exec doesn't provide.
+- Keep Bash as the VM's `/bin/sh`. Debian's dash dropped signal masks in Scout's process tests.
+- Use `wild` from nixpkgs because mbx's own download loses the Nix library paths. Include clang because mbx invokes the linker through it.
+- Bump `BASE_VERSION` when changing the base image or its setup script. Otherwise burst can extend a saved project image built on the old base.
+- Sync source with `rsync --checksum` and omit `--times`. Preserving timestamps on unchanged files keeps Cargo from recompiling them after each upload.
+- Keep Modal calls inside `Cloud` so we can switch providers when the credits run out.
 
 ## monitorctl
 

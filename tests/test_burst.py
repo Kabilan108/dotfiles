@@ -70,6 +70,15 @@ class FakeCloud:
     def image(self, image_id: str) -> str:
         return image_id
 
+    def end(self, vm: FakeVm) -> None:
+        vm.terminate()
+
+    def send(self, vm: FakeVm, local: Path, remote: str) -> None:
+        vm.filesystem.copy_from_local(str(local), remote)
+
+    def receive(self, vm: FakeVm, remote: str, local: Path) -> None:
+        vm.filesystem.copy_to_local(remote, str(local))
+
     def save(self, _: FakeVm) -> str:
         self.images += 1
         return f"im-{self.images}"

@@ -8,8 +8,8 @@ useful bash tools. some of these are used as part of my desktop env others are j
 - [brightctl](./brightctl):
   controls brightness using acpilight's `xbacklight` utility.
 
-- [burst](./burst):
-  runs a project command in a disposable Modal VM when sietch is short of memory or stalled on disk. Limits are in `config/burst/config.toml`, each project's image in its `burst.toml`, and the `burst` skill covers use.
+- [burst](./burst) runs a project command locally or in a disposable Modal VM.
+  See the [burst skill](../agents/skills/burst/SKILL.md) for what can go to Modal, how to run a job and how to set up a project.
 
 - [cmp-branches](./cmp-branches):
   compares all local git branches with a reference branch, showing ahead and behind commits.
