@@ -60,8 +60,10 @@ serial=$(jq -er '.devices["galaxy-s10"].ip | strings + ":5555"' ~/.config/fleet/
 Read the latest state change with
 `journalctl --user -u agent-phone-connect.service -n 20`.
 
-- For `waiting for approval on the phone`, leave the connection open. Ask
-  Tony to tick **Always allow from this computer** and tap **Allow**.
+- For `waiting for approval on the phone`, ask Tony to connect the phone to
+  any computer by USB. Android closes the prompt at once without that cable.
+  Then run `adb disconnect` and `adb connect` with the phone's `<ip>:5555`,
+  and ask him to tick **Always allow from this computer** and tap **Allow**.
 - For `disconnected`, the last reconnect attempt failed. The service tries
   again about every 30 seconds. If the phone stays offline for two minutes,
   ask Tony to check power, Wi-Fi and Tailscale.
