@@ -2,6 +2,8 @@
 	"tagOwners": {
 		"tag:agent": ["autogroup:admin"],
 
+		"tag:agent-phone": ["autogroup:admin"],
+
 		"tag:credentials": ["autogroup:admin"],
 
 		"tag:media": ["autogroup:admin"],
@@ -23,18 +25,18 @@
 			"svc:cpa-admin":   ["tag:server"],
 			"svc:executor-v2": ["tag:credentials"],
 			"svc:fleet-files": ["tag:server"],
-			"svc:hark":     ["tag:server"],
-			"svc:jellyfin": ["tag:server"],
-			"svc:siren":    ["tag:server"],
+			"svc:hark":        ["tag:server"],
+			"svc:jellyfin":    ["tag:server"],
+			"svc:siren":       ["tag:server"],
 		},
 	},
 
 	"hosts": {
-		"sietch":      "100.71.183.33",
-		"jacurutu":    "100.108.28.4",
-		"tleilax":     "100.73.84.103",
-		"pixel-9":     "100.66.90.94",
-		"ipad":        "100.120.97.93",
+		"sietch":   "100.71.183.33",
+		"jacurutu": "100.108.28.4",
+		"tleilax":  "100.73.84.103",
+		"pixel-9":  "100.66.90.94",
+		"ipad":     "100.120.97.93",
 	},
 
 	"grants": [
@@ -47,6 +49,8 @@
 		{"src": ["jacurutu"], "dst": ["*"], "ip": ["*"]},
 
 		{"src": ["sietch"], "dst": ["pixel-9"], "ip": ["tcp:*"]},
+
+		{"src": ["sietch"], "dst": ["tag:agent-phone"], "ip": ["tcp:5555"]},
 
 		{
 			"src": ["pixel-9"],
@@ -130,22 +134,27 @@
 	],
 
 	"tests": [
-		{"src": "ipad", "accept": [
-			"sietch:22",
-			"sietch:443",
-			"jacurutu:22",
-			"jacurutu:443",
-			"tleilax:22",
-			"tleilax:443",
-			"svc:jellyfin:443",
-			"tag:kvm:80",
-		], "deny": ["sietch:7297", "svc:arr:443", "svc:cliproxyapi:443", "svc:cpa-admin:443"]},
+		{
+			"src": "ipad",
+			"accept": [
+				"sietch:22",
+				"sietch:443",
+				"jacurutu:22",
+				"jacurutu:443",
+				"tleilax:22",
+				"tleilax:443",
+				"svc:jellyfin:443",
+				"tag:kvm:80",
+			],
+			"deny": ["sietch:7297", "svc:arr:443", "svc:cliproxyapi:443", "svc:cpa-admin:443"],
+		},
 		{
 			"src": "jacurutu",
 			"accept": [
 				"sietch:22",
 				"sietch:443",
 				"tleilax:22",
+				"tag:agent-phone:5555",
 				"tag:nas:443",
 				"tag:kvm:80",
 				"svc:arr:443",
@@ -156,9 +165,17 @@
 			],
 		},
 		{
-			"src":    "sietch",
-			"accept": ["pixel-9:40000", "svc:arr:443", "svc:cliproxyapi:443", "svc:executor-v2:443", "svc:fleet-files:443"],
+			"src": "sietch",
+			"accept": [
+				"pixel-9:40000",
+				"tag:agent-phone:5555",
+				"svc:arr:443",
+				"svc:cliproxyapi:443",
+				"svc:executor-v2:443",
+				"svc:fleet-files:443",
+			],
 			"deny": [
+				"tag:agent-phone:22",
 				"tleilax:22",
 				"tleilax:443",
 				"jacurutu:22",
@@ -233,12 +250,47 @@
 			],
 		},
 		{
-			"src":  "tag:nas",
-			"deny": ["sietch:22", "jacurutu:22", "tleilax:22", "sietch:53", "svc:arr:443", "svc:blocky:443"],
+			"src": "tag:agent-phone",
+			"deny": [
+				"sietch:22",
+				"sietch:443",
+				"jacurutu:22",
+				"jacurutu:443",
+				"tleilax:22",
+				"pixel-9:443",
+				"tag:nas:443",
+				"tag:kvm:80",
+				"svc:arr:443",
+				"svc:cliproxyapi:443",
+				"svc:cpa-admin:443",
+				"svc:executor-v2:443",
+				"svc:hark:443",
+				"svc:jellyfin:443",
+				"svc:siren:443",
+			],
 		},
 		{
-			"src":  "tag:kvm",
-			"deny": ["sietch:22", "sietch:443", "jacurutu:22", "tleilax:22", "tag:nas:443", "svc:arr:443", "svc:hark:443"],
+			"src": "tag:nas",
+			"deny": [
+				"sietch:22",
+				"jacurutu:22",
+				"tleilax:22",
+				"sietch:53",
+				"svc:arr:443",
+				"svc:blocky:443",
+			],
+		},
+		{
+			"src": "tag:kvm",
+			"deny": [
+				"sietch:22",
+				"sietch:443",
+				"jacurutu:22",
+				"tleilax:22",
+				"tag:nas:443",
+				"svc:arr:443",
+				"svc:hark:443",
+			],
 		},
 	],
 	"nodeAttrs": [

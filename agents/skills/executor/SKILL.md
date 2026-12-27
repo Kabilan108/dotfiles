@@ -1,6 +1,6 @@
 ---
 name: executor
-description: Access Tony's Gmail, Google Calendar, Drive, Docs, Sheets, Slides, Tasks and Contacts, work Outlook mail and calendar, Moberg Slack, Jira and Bitbucket (Atlas), Raindrop, Railway and Spotify through Executor. Use for service searches, summaries and requested operations.
+description: Use Exa through Executor to compare public sources and find passages in long pages. Access Tony's Gmail, Google Calendar, Drive, Docs, Sheets, Slides, Tasks and Contacts, work Outlook mail and calendar, Moberg Slack, Jira and Bitbucket (Atlas), Raindrop, Railway and Spotify through Executor.
 ---
 
 # Executor
@@ -13,15 +13,24 @@ Gmail, Calendar, Drive, Sheets and Tasks have hand-written tools at the top, suc
 
 Accounts are linked in Executor. Where an app has several, hand-written tools take an `account` address and generated tools take an `accountId`, which search lists beside each app.
 
+## Public web research with Exa
+
+Use native search for quick lookups. Use Exa when you need to compare sources, find primary references or pull the same fact from several pages. Use public search terms and URLs. Strip secrets and private details from examples.
+
+- To find sources, call `tools.exa.web_search_exa` with a `query` and an `objective` describing the evidence you need. For example, search for `Nix cores max-jobs` with the objective `Find the official manual explaining how these settings interact`.
+- If you already have the pages, go straight to `tools.exa.web_fetch_exa`. Pass a list of `urls` and a focused `query` such as `What is the CPU price per core-second for sandboxes?`. Use `maxCharacters` to bound each page.
+- Check the original page for dates, billing units and software versions before citing it. Excerpts can merge table rows or omit exceptions. If Exa is unavailable, use native search or fetch.
+
 ## Approvals
 
-Agents sign in with browser approvals. A call that needs Tony's approval returns an `approvalUrl` and a `requestId` instead of a result. Approving in the browser only records his answer: the call runs when you call `resume({ requestId })`, and the request expires about 10 to 15 minutes after it was issued. So keep your turn open:
-- Show Tony the link while you work, without ending your turn. In T3 Code, send it with `send_to_user`; text before a tool call may not reach him.
-- Check whether Tony has decided with `tools.executor.toolCalls.list({ query: { status: "awaiting-approval" } })` and each entry's `approval.decision`. Don't poll with `resume`: while the request is pending it echoes the whole call input, which can be hundreds of KB for an app commit.
-- Once he has decided, call `resume({ requestId })` once to run the call and collect its result.
-- If it expires, say so and issue the call again with a fresh link, rather than assuming it ran.
+Some calls need Tony's approval. What comes back tells you how he is being asked:
+- **The call stays open.** He is answering a prompt in his client. Let it wait; it returns the result once he answers.
+- **The result has an `approvalUrl` and a `requestId`.** He answers in the browser, and the call runs only when you resume it:
+  1. Show him the link while you work, keeping your turn open. In T3 Code, send it with `send_to_user`; text before a tool call may not reach him.
+  2. Ask him to reply after approving. `tools.executor.toolCalls.list({ query: { status: "awaiting-approval" } })` can still show `approval.decision` as `pending` after a browser approval.
+  3. When he confirms or the decision shows `approved`, call `resume({ requestId })` once and check the result. Don't poll with `resume`: a pending request echoes the whole call input, which can be hundreds of KB for an app commit.
 
-A refused call is final: report it rather than retrying another way.
+A request expires about 15 minutes after it was issued, and an expired call did not run. Tell him, then issue it again. A refused call is final: report it rather than retrying another way.
 
 ## Feedback
 
