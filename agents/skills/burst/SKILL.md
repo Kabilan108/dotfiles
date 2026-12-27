@@ -1,44 +1,39 @@
 ---
 name: burst
-description: Run a project job in a disposable Modal VM when sietch is short of capacity. Use before a build or test run expected to take several minutes, before mutation testing or a long stress run, or when setting up a project's burst.toml.
+description: Offload compute-intensive jobs from sietch to Modal. Use for multi-minute builds or test suites, mutation testing, extended stress runs, and configuring burst.toml.
 metadata:
   fleet-hosts: sietch
 ---
 
 # Burst
 
-Use `burst run` for full suites, combined build and test jobs, and clean or release builds. It runs one command locally or in a disposable Modal VM.
+## Can this job leave sietch?
 
-## Decide what can leave sietch
+Keep quick checks, system builds and deploys local. Before automatic routing, a forced cloud run or an image build, check all three:
 
-Apply these checks before automatic routing, forced cloud runs and image builds.
+- **Project.** Keep all Moberg code local, wherever the worktree lives. Burst uses Tony's personal Modal account and has no built-in Moberg block.
+- **Requirements.** Stay local if the job needs the desktop, GPU, local services, `/vault` data or credentials. For credentialed jobs, tell Tony that Burst lacks 1Password support.
+- **Secrets.** Check the command, `burst.toml` (including `[env]`) and the files going up. Saved images can retain source. From the Git root, `git ls-files -co --exclude-standard` lists candidates, including non-ignored untracked files. Account for missing files and `exclude_files` in both `burst config` and the project.
 
-- Run quick checks, system builds and deploys locally. Stay local for jobs that need the desktop, GPU, local services or `/vault` data.
-- Keep all Moberg code local, including worktrees outside `/vault/work/moberg`. Modal is Tony's personal account. Burst has no built-in Moberg block.
-- Send no secrets. Review the command, `burst.toml` including `[env]`, and the whole upload. From the Git root, `git ls-files -co --exclude-standard` lists tracked and non-ignored untracked paths. Burst skips missing files and applies `exclude_files` from both `burst config` and the project. The saved image can retain the uploaded source. If unsure, stay local. If a job needs credentials, run it locally and tell Tony that burst lacks 1Password support.
-- For project `nix build` jobs on Modal, take only logs and exit status. Never fetch store outputs or use Modal as a Nix remote builder.
+If unsure, run locally with the project command or `burst run --local`.
 
-## Run a job
+## Run and verify
 
-Run `burst run -- just test` from the directory where you'd run the recipe. Burst checks available memory, memory and I/O stalls and free local job slots. Use `--local` to guarantee local execution or `--cloud` to require a VM. Check `burst config` for limits and `burst run --help` for sizing options. Size jobs by measured demand.
+Run `burst run -- just test` with the project's actual recipe from its usual directory. Burst chooses between sietch and a disposable Modal VM. For project setup or unexpected rebuilds, see [SETUP.md](SETUP.md).
 
-Each VM starts from the prepared image without Git history. Pass any required revision explicitly. To share build output, group commands in one job, e.g. `burst run -- 'just lint && just test'`. To retrieve reports, put `--out reports/` before `--`. Cloud runs copy reports to the same repo-root path even after a failed command and can overwrite local files.
+- Each VM starts without Git history. Pass required revisions explicitly. Group commands that share build output in one job, e.g. `burst run -- 'just lint && just test'`.
+- For project `nix build` jobs, take only logs and exit status. Never fetch store outputs or use Modal as a Nix remote builder.
+- To retrieve reports, put `--out reports/` before `--`. Choose a repo-root-relative path safe to overwrite. Cloud runs copy back even after command failure.
 
-Check the exit status. A failed copy turns success into exit 1. On 75, read stderr to distinguish a burst error from the command's own exit. Report refusals to Tony. Never raise limits.
+Check the exit status and any requested reports. A failed copy turns success into exit 1. On 75, read stderr to distinguish a Burst error from the command's own exit. Report refusals to Tony and leave limits unchanged.
 
-## Start extra tests yourself
+## When to test further
 
-Skip routine changes. For the risks below, start each run in a separate `burst run --cloud` job while you keep working locally. If the job must stay local, run the tests there.
+Start extra runs yourself when a specific risk remains after the usual checks.
 
-- After adding or changing tests for risky logic, run mutation tests on that logic.
-- Run long stress or repeat tests for concurrency, timing, flaky tests, fuzzing, randomized tests or file operations that could lose data.
+- **Mutation testing.** Would the tests catch a plausible logic error, such as reversing a boundary check? Mutate the affected code and inspect surviving changes for observable differences.
+- **Stress testing.** Could a rare ordering or input cause a failure, such as data loss during concurrent moves? Repeat the relevant operation under contention or across seeds. Record enough to reproduce failures.
 
-Fit each run to the VM timeout by bounding duration, seeds or code under test. Split larger runs across jobs. For recurring runs, give the recipe a limit parameter. Report the results. Add regression tests for failing seeds and for surviving mutants that change behavior.
+For eligible jobs, use a separate `burst run --cloud` per run while you work locally. Otherwise run locally. Bound time, seeds or scope to fit the timeout in `burst config`. Size jobs by measured demand with `burst run --help`. Give recurring runs a recipe with a limit parameter.
 
-## Set up a project
-
-1. Extend the project's recipe system or add a justfile if it has none. Keep burst out of recipes so the same command works locally and in a VM. Check changed justfiles with `just --unstable --fmt --check` and `just-lsp analyze justfile`.
-2. If the Git root lacks `burst.toml`, run `burst init`. Set `shell` to the flake dev shell, e.g. `".#rune"` for Scout. Burst enters it locally and in the VM. Cloud commands run as `dev` on Debian with Nix, clang and just. Add missing tools to the flake or use `nix shell` for a one-off.
-3. Use `prepare` to compile dependencies and test binaries from the Git root without running tests. A failed `prepare` blocks every cloud job, so chain compile steps with `&&` but follow a lint step with `;`. For Rust, start with `prepare = "cargo test --no-run"` and match the recipe's features and profile. Use plain `cargo`. Burst attempts to set up the mbx build cache with the wild linker.
-4. List extra preparation inputs such as imported Nix files in `image_inputs` above `[env]`. Burst already keys images on the flake and its lockfile, `Cargo.lock`, Rust toolchain files, `shell`, `prepare` and `[env]`. Branches can share an image.
-5. Run `burst run --cloud -- just check` with the project's actual recipe. Once it passes, repeat unchanged. Require exit 0, `burst: using the saved image` with no subsequent rebuild, and a build log showing reuse of prepared dependencies.
+Collect each result before finishing. Add regression tests for failing seeds and behavior-changing survivors. Report what you tested, the bounds and any unresolved failures.
