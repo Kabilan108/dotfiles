@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<EOF
+Usage:
+  phone-cam snap [options]            Take a photo (.jpg)
+  phone-cam clip [options] SECONDS    Record a silent video (.mp4), 1 to 900 seconds
+
+Options:
+  -c, --camera NAME   main (default), wide, tele or front
+  -o, --output FILE   Where to save; default is a new file in the current directory
+  -l, --light         Turn on the phone's light (rear cameras only)
+      --landscape     The phone is lying on its side; default is standing upright
+  -h, --help          Show this help
+
+Prints the saved file's path. One command uses the camera at a time; a second
+one waits up to 60 seconds.
+EOF
+}
+
+fail() {
+  echo "phone-cam: $1" >&2
+  exit "${2:-1}"
+}
+
+mode="${1:-}"
+case "$mode" in
+  snap | clip) shift ;;
+  -h | --help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+camera=main
+output=""
+light=false
+orientation=90
+seconds=""
+while (( $# > 0 )); do
+  case "$1" in
+    -c | --camera) (( $# >= 2 )) || fail "$1 needs a value" 2; camera="$2"; shift 2 ;;
+    -o | --output) (( $# >= 2 )) || fail "$1 needs a value" 2; output="$2"; shift 2 ;;
+    -l | --light) light=true; shift ;;
+    --landscape) orientation=0; shift ;;
+    -h | --help) usage; exit 0 ;;
+    -*) fail "unknown option $1" 2 ;;
+    *) [[ -z "$seconds" ]] || fail "unexpected argument $1" 2; seconds="$1"; shift ;;
+  esac
+done
+
+case "$camera" in
+  main) camera_id=0 ;;
+  wide) camera_id=2 ;;
+  tele) camera_id=52 ;;
+  front) camera_id=1 ;;
+  *) fail "unknown camera $camera (main, wide, tele or front)" 2 ;;
+esac
+[[ "$light" == false || "$camera" != front ]] || fail "the front camera has no light" 2
+
+if [[ "$mode" == snap ]]; then
+  [[ -z "$seconds" ]] || fail "snap takes no duration" 2
+  seconds=4
+  extension=jpg
+else
+  if [[ ! "$seconds" =~ ^[1-9][0-9]{0,2}$ ]] || (( seconds > 900 )); then
+    fail "clip needs a duration from 1 to 900 seconds" 2
+  fi
+  extension=mp4
+fi
+[[ -n "$output" ]] || output="phone-$camera-$(date +%Y%m%d-%H%M%S).$extension"
+[[ "$output" == *."$extension" ]] || fail "$mode writes a .$extension file" 2
+output=$(realpath -m -- "$output")
+[[ -d "$(dirname "$output")" ]] || fail "no such directory: $(dirname "$output")"
+
+fleet_json="${XDG_CONFIG_HOME:-$HOME/.config}/fleet/fleet.json"
+serial="${PHONE_CAM_SERIAL:-$(jq -er '.devices["galaxy-s10"].ip' "$fleet_json"):5555}" || fail "galaxy-s10 is missing from $fleet_json"
+
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/phone-cam.lock"
+flock -w 60 9 || fail "another command is using the camera" 75
+
+state=$(timeout 10 adb -s "$serial" get-state 2>&1 9>&-) || fail "the phone is not connected ($state); check agent-phone-connect.service" 69
+[[ "$state" == device ]] || fail "the phone is $state" 69
+
+work=$(mktemp -d)
+trap 'rm -r -- "$work"' EXIT
+
+args=(
+  --serial="$serial"
+  --video-source=camera
+  --camera-id="$camera_id"
+  --capture-orientation="$orientation"
+  --no-audio
+  --no-window
+  --time-limit="$seconds"
+)
+[[ "$light" == false ]] || args+=(--camera-torch)
+if [[ "$mode" == snap ]]; then
+  args+=(--max-size=4032 --camera-ar=4:3 --video-codec=h265 --video-bit-rate=40M --record="$work/capture.mkv")
+else
+  args+=(--camera-size=1920x1080 --record="$work/capture.mp4")
+fi
+
+if ! timeout "$((seconds + 30))" scrcpy "${args[@]}" >"$work/log" 2>&1 9>&- || ! compgen -G "$work/capture.*" >/dev/null; then
+  cat "$work/log" >&2
+  fail "the capture failed"
+fi
+
+if [[ "$mode" == snap ]]; then
+  ffmpeg -v error -y -sseof -0.5 -i "$work/capture.mkv" -frames:v 1 -update 1 -q:v 2 "$work/photo.jpg"
+  mv -- "$work/photo.jpg" "$output"
+else
+  mv -- "$work/capture.mp4" "$output"
+fi
+echo "$output"

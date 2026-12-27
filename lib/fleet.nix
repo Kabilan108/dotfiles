@@ -122,6 +122,13 @@ rec {
       tailscaleIp = "100.66.90.94";
       description = "Personal phone; Android app deployment over paired wireless ADB. Read the current connection port from Wireless debugging; pairing uses a separate temporary port.";
     };
+    galaxy-s10 = {
+      role = "agent-phone";
+      model = "Galaxy S10+ (SM-G975F)";
+      os = "LineageOS 23.2 (Android 16)";
+      tailscaleIp = "100.77.159.51";
+      description = "Agents' spare phone and movable camera, tagged tag:agent-phone. sietch keeps it connected over ADB on port 5555. Use it only when Tony asks, through the agent-phone skill.";
+    };
     dar-es-balat = {
       role = "nas";
       model = "Synology DS225+";

@@ -65,6 +65,9 @@ useful bash tools. some of these are used as part of my desktop env others are j
 - [pathurl](./pathurl):
   converts a file path to a file:// url, useful for easy copy-paste.
 
+- [phone-cam](./phone-cam):
+  takes photos and records video with the agents' Galaxy S10+ from sietch. See the [agent-phone skill](../agents/skills/agent-phone/SKILL.md).
+
 - [pickers](./pickers):
   uses fzf to select directories or ssh hosts, and opens them in a new or split tmux window.
 

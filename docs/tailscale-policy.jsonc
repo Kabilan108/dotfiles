@@ -2,6 +2,8 @@
 	"tagOwners": {
 		"tag:agent": ["autogroup:admin"],
 
+		"tag:agent-phone": ["autogroup:admin"],
+
 		"tag:credentials": ["autogroup:admin"],
 
 		"tag:media": ["autogroup:admin"],
@@ -47,6 +49,8 @@
 		{"src": ["jacurutu"], "dst": ["*"], "ip": ["*"]},
 
 		{"src": ["sietch"], "dst": ["pixel-9"], "ip": ["tcp:*"]},
+
+		{"src": ["sietch"], "dst": ["tag:agent-phone"], "ip": ["tcp:5555"]},
 
 		{
 			"src": ["pixel-9"],
@@ -145,6 +149,7 @@
 				"sietch:22",
 				"sietch:443",
 				"tleilax:22",
+				"tag:agent-phone:5555",
 				"tag:nas:443",
 				"tag:kvm:80",
 				"svc:arr:443",
@@ -156,8 +161,9 @@
 		},
 		{
 			"src":    "sietch",
-			"accept": ["pixel-9:40000", "svc:arr:443", "svc:cliproxyapi:443", "svc:executor-v2:443", "svc:fleet-files:443"],
+			"accept": ["pixel-9:40000", "tag:agent-phone:5555", "svc:arr:443", "svc:cliproxyapi:443", "svc:executor-v2:443", "svc:fleet-files:443"],
 			"deny": [
+				"tag:agent-phone:22",
 				"tleilax:22",
 				"tleilax:443",
 				"jacurutu:22",
@@ -226,6 +232,10 @@
 				"svc:cpa-admin:443",
 				"svc:blocky:443",
 			],
+		},
+		{
+			"src":  "tag:agent-phone",
+			"deny": ["sietch:22", "sietch:443", "jacurutu:22", "jacurutu:443", "tleilax:22", "pixel-9:443", "tag:nas:443", "tag:kvm:80", "svc:arr:443", "svc:cliproxyapi:443", "svc:cpa-admin:443", "svc:executor-v2:443", "svc:hark:443", "svc:jellyfin:443", "svc:siren:443"],
 		},
 		{
 			"src":  "tag:nas",
