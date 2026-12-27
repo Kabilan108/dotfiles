@@ -28,7 +28,7 @@ For review of a consequential behavioral invariant, consult `~/dotfiles/agents/r
 
 Use the `browser-use` skill for browser automation and desktop control for compositor or native app tasks. Search Gmail and Slack through Executor.
 
-Use native web search for quick lookups. For research across public sources or specific passages in long pages, use Exa through the `executor` skill. Verify prices, deadlines and version-specific claims on the official page.
+Use native web search for quick lookups. For research across public sources or specific passages in long pages, use Exa through the `executor` skill.
 
 ## Publishing content
 
