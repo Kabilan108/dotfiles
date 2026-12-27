@@ -97,20 +97,24 @@ args=(
 )
 [[ "$light" == false ]] || args+=(--camera-torch)
 if [[ "$mode" == snap ]]; then
-  args+=(--max-size=4032 --camera-ar=4:3 --video-codec=h265 --video-bit-rate=40M --record="$work/capture.mkv")
+  capture="$work/capture.mkv"
+  args+=(--max-size=4032 --camera-ar=4:3 --video-codec=h265 --video-bit-rate=40M)
 else
-  args+=(--camera-size=1920x1080 --record="$work/capture.mp4")
+  capture="$work/capture.mp4"
+  args+=(--camera-size=1920x1080)
 fi
 
-if ! timeout "$((seconds + 30))" scrcpy "${args[@]}" >"$work/log" 2>&1 9>&- || ! compgen -G "$work/capture.*" >/dev/null; then
+args+=(--record="$capture")
+
+if ! timeout "$((seconds + 30))" scrcpy "${args[@]}" >"$work/log" 2>&1 9>&- || [[ ! -s "$capture" ]]; then
   cat "$work/log" >&2
   fail "the capture failed"
 fi
 
 if [[ "$mode" == snap ]]; then
-  ffmpeg -v error -y -sseof -0.5 -i "$work/capture.mkv" -frames:v 1 -update 1 -q:v 2 "$work/photo.jpg"
+  ffmpeg -v error -y -sseof -0.5 -i "$capture" -frames:v 1 -update 1 -q:v 2 "$work/photo.jpg"
   mv -- "$work/photo.jpg" "$output"
 else
-  mv -- "$work/capture.mp4" "$output"
+  mv -- "$capture" "$output"
 fi
 echo "$output"
