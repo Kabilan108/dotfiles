@@ -7,16 +7,16 @@
 }:
 buildGoModule rec {
   pname = "cliproxyapi";
-  version = "8.1.29";
+  version = "8.1.36";
 
   src = fetchFromGitHub {
     owner = "router-for-me";
     repo = "CLIProxyAPI";
     rev = "v${version}";
-    hash = "sha256-xWyhX5Od1/qkM36uaU7jVvtKqoRexmeocRM/dX0vQF8=";
+    hash = "sha256-Zgf73opQ4pQD8W/CseNn5WxCK5JTwikQbPOgo/gRFpA=";
   };
 
-  vendorHash = "sha256-WUbMD30d1CU1KWFey8dIG0K/lO4TCObiuDJowITRwk8=";
+  vendorHash = "sha256-0Z+YLc70yYGHhsEqqLoHCsZe5n9lIFLiRQ+yzejqDfg=";
   subPackages = [ "cmd/server" ];
 
   ldflags = [
@@ -30,13 +30,13 @@ buildGoModule rec {
     mv "$out/bin/server" "$out/bin/cli-proxy-api"
   '';
 
-  passthru.managementPanel = linkFarm "cliproxyapi-management-panel-1.29.8" [
+  passthru.managementPanel = linkFarm "cliproxyapi-management-panel-1.29.9" [
     {
       name = "management.html";
       path = fetchurl {
         name = "management.html";
-        url = "https://github.com/router-for-me/Cli-Proxy-API-Management-Center/releases/download/v1.29.8/management.html";
-        hash = "sha256-I6XDWAVcC5t7HoARHZ5BwS3pqqYBfeTQ7LzPtci6ilY=";
+        url = "https://github.com/router-for-me/Cli-Proxy-API-Management-Center/releases/download/v1.29.9/management.html";
+        hash = "sha256-Y5MNr5F30HlncpItUZLbbbdcrae2QVtSmkohwPteZ1o=";
       };
     }
   ];
