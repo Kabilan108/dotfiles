@@ -127,7 +127,7 @@ rec {
       model = "Galaxy S10+ (SM-G975F)";
       os = "LineageOS 23.2 (Android 16)";
       tailscaleIp = "100.77.159.51";
-      description = "Agents' spare phone and movable camera, tagged tag:agent-phone. sietch keeps it connected over ADB on port 5555. Use it only when Tony asks, through the agent-phone skill.";
+      description = "Spare phone and movable camera. Use the agent-phone skill on sietch only when Tony explicitly asks for this phone or its camera.";
     };
     dar-es-balat = {
       role = "nas";

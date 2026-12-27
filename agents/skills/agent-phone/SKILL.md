@@ -1,58 +1,67 @@
 ---
 name: agent-phone
-description: Use only when Tony explicitly asks for the agent phone, the Galaxy S10, or its camera. His own phone is the Pixel, which the android-apps skill covers.
+description: Use only when Tony explicitly asks for the agent phone (Galaxy S10+) or its camera.
 metadata:
   fleet-hosts: sietch
 ---
 
 # Agent phone
 
-A spare Galaxy S10+ on LineageOS that Tony moves around by hand. It is
-`galaxy-s10` in `~/.config/fleet/fleet.json`, and ADB reaches it at
-`<ip>:5555`. sietch's `agent-phone-connect.service` keeps it connected.
+Use the spare Galaxy from sietch. For Android app work on Tony's Pixel, use
+`android-apps`.
 
-The camera sees Tony's home. Capture only what his request needs, keep the
-files on sietch, and delete them when the task ends unless he wants them.
+Keep Wi-Fi and Tailscale on. Never use T3's network toggle. Losing either
+connection cuts off all remote access until Tony fixes the phone by hand.
+Keep accounts and secrets off the phone because it has no screen lock.
 
-## Camera
+## Photos and clips
 
-`phone-cam snap` takes a photo and `phone-cam clip SECONDS` records video; each
-prints the saved path. `phone-cam --help` lists the lenses, the light and
-`--landscape`.
+The camera sees Tony's home. Capture only what he asks for. Keep the files
+on sietch in a private temporary directory. Delete them when you're done
+unless Tony wants to keep them.
 
-Look at a first photo before relying on the camera. If the subject is out of
-frame, dark or sideways, ask Tony to move the phone, or use `--light`,
-another lens or `--landscape`.
+`phone-cam snap` takes a photo. `phone-cam clip SECONDS` records silent video.
+Both print the saved path. Check the first capture for framing and light
+before relying on it. See `phone-cam --help` for lens, light and orientation
+options. Ask Tony to move the phone if the subject is still out of frame.
 
-When Tony wants to watch live, open the phone in T3's Device panel and launch
-`org.lineageos.aperture`; the viewfinder shows in the panel. Close that app
-before using `phone-cam`, because only one app can hold the camera.
+## Screen, apps and live viewing
 
-## Screen and apps
+Find the physical Galaxy on sietch with T3's `device_list`. Call `device_open`
+with its `hostId` and its `id` as `deviceId`. Use the returned `agent-device`
+command to open apps, read the screen and tap.
 
-Find the phone with `device_list`, open it with `device_open`, and drive it with
-the `agent-device` command that returns. Finish with `device_close`, leaving
-`shutdown` off.
+For live viewing, append `open org.lineageos.aperture` to that command. Check
+that the viewfinder appears in T3's Device panel. When Tony is done watching,
+close the app to release the camera before using `phone-cam`.
 
-- Keep Wi-Fi and Tailscale on. T3's network toggle and
-  `agent-device settings wifi off` or `airplane on` cut every agent off until
-  Tony fixes it by hand.
-- Keep Tony's accounts and secrets off the phone. It has no screen lock.
-- If the screen freezes when the Device panel opens, close the device and tell
-  Tony. Streaming froze an older Samsung.
+Finish with `device_close`, leaving `shutdown` off. If the screen freezes,
+close the panel session immediately and tell Tony.
 
-## Root
+## When the task needs root
 
-ADB runs unprivileged. For a task that needs root, turn on **Settings → System →
-Developer options → Rooted debugging** through the screen, run `adb root`,
-and reconnect. Afterwards run `adb unroot`, turn the switch off and tell Tony
-what you changed.
+Rooted debugging is off by default. Select the Galaxy by its ADB serial so
+the command targets the right phone even if the Pixel is also connected.
+
+```sh
+serial=$(jq -er '.devices["galaxy-s10"].ip | strings + ":5555"' ~/.config/fleet/fleet.json)
+```
+
+1. Through the screen, turn on **Settings → System → Developer options →
+   Rooted debugging**. Run `adb -s "$serial" root`.
+2. After ADB reconnects, check that `adb -s "$serial" shell id -u` prints
+   `0` before doing the work.
+3. When finished, run `adb -s "$serial" unroot`. After reconnecting, turn
+   Rooted debugging off and verify that the same check returns a nonzero
+   UID. Tell Tony what changed and whether cleanup succeeded.
 
 ## When it is unreachable
 
-`journalctl --user -u agent-phone-connect.service -n 20` shows the last state.
+Read the latest state change with
+`journalctl --user -u agent-phone-connect.service -n 20`.
 
-- `waiting for approval on the phone`: ask Tony to tick **Always allow from
-  this computer** and tap **Allow**.
-- `disconnected`: ask Tony to check that the phone is charged, on Wi-Fi and
-  connected in the Tailscale app.
+- For `waiting for approval on the phone`, leave the connection open. Ask
+  Tony to tick **Always allow from this computer** and tap **Allow**.
+- For `disconnected`, retry after the next service check. The service waits
+  30 seconds after a reconnect attempt before checking the result. If the
+  phone stays offline, ask Tony to check power, Wi-Fi and Tailscale.
