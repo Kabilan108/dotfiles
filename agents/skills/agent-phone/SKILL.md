@@ -62,6 +62,6 @@ Read the latest state change with
 
 - For `waiting for approval on the phone`, leave the connection open. Ask
   Tony to tick **Always allow from this computer** and tap **Allow**.
-- For `disconnected`, retry after the next service check. The service waits
-  30 seconds after a reconnect attempt before checking the result. If the
-  phone stays offline, ask Tony to check power, Wi-Fi and Tailscale.
+- For `disconnected`, the last reconnect attempt failed. The service tries
+  again about every 30 seconds. If the phone stays offline for two minutes,
+  ask Tony to check power, Wi-Fi and Tailscale.

@@ -31,17 +31,21 @@ let
     text = ''
       serial=${lib.escapeShellArg serial}
       previous=""
-      while true; do
-        state=$(timeout 10 adb -s "$serial" get-state 2>&1) || true
-        case "$state" in
-          device) state=connected ;;
-          *unauthorized*) state="waiting for approval on the phone" ;;
-          *)
-            timeout 10 adb disconnect "$serial" >/dev/null 2>&1 || true
-            timeout 20 adb connect "$serial" >/dev/null 2>&1 || true
-            state=disconnected
-            ;;
+      read_state() {
+        case "$(timeout 10 adb -s "$serial" get-state 2>&1 || true)" in
+          device) echo connected ;;
+          *unauthorized*) echo "waiting for approval on the phone" ;;
+          *) echo disconnected ;;
         esac
+      }
+      while true; do
+        state=$(read_state)
+        if [[ "$state" == disconnected ]]; then
+          timeout 10 adb disconnect "$serial" >/dev/null 2>&1 || true
+          timeout 20 adb connect "$serial" >/dev/null 2>&1 || true
+          sleep 2
+          state=$(read_state)
+        fi
         if [[ "$state" != "$previous" ]]; then
           echo "$serial: $state"
           previous="$state"

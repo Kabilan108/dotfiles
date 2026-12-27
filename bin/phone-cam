@@ -67,16 +67,18 @@ else
   fi
   extension=mp4
 fi
-[[ -n "$output" ]] || output="phone-$camera-$(date +%Y%m%d-%H%M%S).$extension"
-[[ "$output" == *."$extension" ]] || fail "$mode writes a .$extension file" 2
-output=$(realpath -m -- "$output")
-[[ -d "$(dirname "$output")" ]] || fail "no such directory: $(dirname "$output")"
+if [[ -n "$output" ]]; then
+  [[ "$output" == *."$extension" ]] || fail "$mode writes a .$extension file" 2
+  output=$(realpath -m -- "$output")
+  [[ -d "$(dirname "$output")" ]] || fail "no such directory: $(dirname "$output")"
+fi
 
 fleet_json="${XDG_CONFIG_HOME:-$HOME/.config}/fleet/fleet.json"
 serial="${PHONE_CAM_SERIAL:-$(jq -er '.devices["galaxy-s10"].ip' "$fleet_json"):5555}" || fail "galaxy-s10 is missing from $fleet_json"
 
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/phone-cam.lock"
 flock -w 60 9 || fail "another command is using the camera" 75
+[[ -n "$output" ]] || output="$PWD/phone-$camera-$(date +%Y%m%d-%H%M%S).$extension"
 
 state=$(timeout 10 adb -s "$serial" get-state 2>&1 9>&-) || fail "the phone is not connected ($state); check agent-phone-connect.service" 69
 [[ "$state" == device ]] || fail "the phone is $state" 69
