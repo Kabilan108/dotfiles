@@ -101,6 +101,7 @@
 		},
 
 		{"src": ["tag:credentials"], "dst": ["svc:hark"], "ip": ["tcp:443"]},
+		{"src": ["tag:credentials"], "dst": ["svc:jellyfin"], "ip": ["tcp:443"]},
 		{"src": ["tag:credentials"], "dst": ["tag:nas"], "ip": ["tcp:445"]},
 
 		{
@@ -189,10 +190,14 @@
 		},
 		{
 			"src":    "tag:credentials",
-			"accept": ["svc:hark:443", "tag:nas:445"],
+			"accept": ["svc:hark:443", "svc:jellyfin:443", "tag:nas:445"],
 			"deny": [
+				"svc:jellyfin:80",
+				"svc:jellyfin:8096",
 				"sietch:22",
+				"sietch:443",
 				"sietch:445",
+				"sietch:8096",
 				"jacurutu:22",
 				"jacurutu:445",
 				"tag:nas:443",
