@@ -136,6 +136,9 @@ let
           if [[ -e "$HOME/.gemini/config/mcp_config.json" ]]; then
             ensure_link "$HOME/.gemini/config/mcp_config.json" "$profile/config/mcp_config.json"
           fi
+          if [[ -e "$HOME/.gemini/config/hooks.json" ]]; then
+            ensure_link "$HOME/.gemini/config/hooks.json" "$profile/config/hooks.json"
+          fi
           if [[ -d "$profile/antigravity-acp" && -d "$cli_dir" ]]; then
             ensure_link "$cli_dir/mcp_oauth_tokens.json" "$profile/antigravity-acp/mcp_oauth_tokens.json"
           fi

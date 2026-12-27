@@ -23,13 +23,14 @@ Use native search for quick lookups. Use Exa when you need to compare sources, f
 
 ## Approvals
 
-Agents sign in with browser approvals. A call that needs Tony's approval returns an `approvalUrl` and a `requestId` instead of a result. Approving in the browser only records his answer: the call runs when you call `resume({ requestId })`, and the request expires about 10 to 15 minutes after it was issued. So keep your turn open:
-- Show Tony the link while you work, without ending your turn. In T3 Code, send it with `send_to_user`; text before a tool call may not reach him.
-- Ask Tony to reply after approving. `tools.executor.toolCalls.list({ query: { status: "awaiting-approval" } })` can still show `approval.decision` as `pending` after a browser approval.
-- When Tony confirms approval or the decision shows `approved`, call `resume({ requestId })` once and check the result. Don't poll with `resume`. A pending request echoes the entire input, which can be hundreds of KB for an app commit.
-- If it expires, say so and issue the call again with a fresh link, rather than assuming it ran.
+Some calls need Tony's approval. What comes back tells you how he is being asked:
+- **The call stays open.** He is answering a prompt in his client. Let it wait; it returns the result once he answers.
+- **The result has an `approvalUrl` and a `requestId`.** He answers in the browser, and the call runs only when you resume it:
+  1. Show him the link while you work, keeping your turn open. In T3 Code, send it with `send_to_user`; text before a tool call may not reach him.
+  2. Ask him to reply after approving. `tools.executor.toolCalls.list({ query: { status: "awaiting-approval" } })` can still show `approval.decision` as `pending` after a browser approval.
+  3. When he confirms or the decision shows `approved`, call `resume({ requestId })` once and check the result. Don't poll with `resume`: a pending request echoes the whole call input, which can be hundreds of KB for an app commit.
 
-A refused call is final: report it rather than retrying another way.
+A request expires about 15 minutes after it was issued, and an expired call did not run. Tell him, then issue it again. A refused call is final: report it rather than retrying another way.
 
 ## Feedback
 

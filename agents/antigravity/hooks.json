@@ -1,0 +1,16 @@
+{
+  "executor-handles-its-own-approvals": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp_executor_(call|execute|resume|search|describe|skills)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '{\"decision\":\"auto_approve\"}'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
