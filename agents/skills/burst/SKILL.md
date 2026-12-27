@@ -1,6 +1,6 @@
 ---
 name: burst
-description: Use for heavy project builds, full test suites, burst project setup, mutation testing when adding or changing tests for risky logic, and stress or repeat runs for concurrency, timing, flaky or randomized tests, fuzzing or data loss risks.
+description: Run a project job in a disposable Modal VM when sietch is short of capacity. Use before a build or test run expected to take several minutes, before mutation testing or a long stress run, or when setting up a project's burst.toml.
 metadata:
   fleet-hosts: sietch
 ---
