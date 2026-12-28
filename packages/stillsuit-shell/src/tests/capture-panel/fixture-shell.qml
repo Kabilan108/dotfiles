@@ -185,6 +185,10 @@ ShellRoot {
             const item = fixture.find(panel, name)
             return item && item.visible ? "yes" : "no"
         }
+        function label(name: string): string {
+            const item = fixture.find(panel, name)
+            return item ? String(item.label || item.text || item.accessibleName) : "missing"
+        }
         function state(): string {
             return JSON.stringify({
                                       connection: capture.connectionState,
@@ -207,7 +211,9 @@ ShellRoot {
                                       micState: panel.microphoneState,
                                       widgetVisible: !widget.collapsed,
                                       widgetLabel: widget.outputLabel,
-                                      widgetIcon: widget.indicatorIconName
+                                      widgetIcon: widget.indicatorIconName,
+                                      widgetName: widget.accessibleName,
+                                      micCaptured: microphone.microphoneCaptured
                                   })
         }
     }

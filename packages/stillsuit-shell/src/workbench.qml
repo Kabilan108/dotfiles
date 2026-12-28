@@ -33,6 +33,7 @@ ShellRoot {
     property var effectiveTheme: ({})
     readonly property var publicTheme: _publicTheme(effectiveTheme)
     property string fixtureId: ""
+    property var recordingTarget: null
     property var actionLog: []
     property var liveNotifications: []
     property int nextNotificationId: 100
@@ -108,7 +109,10 @@ ShellRoot {
                                model: model
                            } : null
         }
-        onRevisionChanged: shell.applyModels()
+        onRevisionChanged: {
+            shell.applyModels()
+            shell._applyRecording()
+        }
     }
 
     SurfaceRouter {
@@ -272,6 +276,8 @@ ShellRoot {
         models.rebuild()
         compositor.apply(document.compositor || {}, shell.screens)
         applyModels()
+        recordingTarget = null
+        _applyRecording()
         _writeWorkflowState(document)
         _replaceNotifications(document.notifications || [])
         return true
@@ -348,17 +354,24 @@ ShellRoot {
             presentNotification(specs[specIndex])
     }
 
-    function _writeWorkflowState(document) {
-        var runtimeRoot = Quickshell.env("STILLSUIT_WORKBENCH_STATE") || ""
-        if (runtimeRoot === "")
+    function _applyRecording() {
+        var workflows = serviceRegistry.get("stillsuit.workflows")
+        var capture = workflows ? workflows.recording : null
+        if (!capture || capture === recordingTarget || fixtureId === "")
             return
-        var capture = serviceRegistry.get("stillsuit.workflows").recording
+        recordingTarget = capture
         capture.connectionState = "connected"
         capture.applyLine(JSON.stringify(Object.assign({
                                                            type: "state",
                                                            phase: "idle",
                                                            actions: ["start"]
-                                                       }, document.recording || {})))
+                                                       }, models.fixture.recording || {})))
+    }
+
+    function _writeWorkflowState(document) {
+        var runtimeRoot = Quickshell.env("STILLSUIT_WORKBENCH_STATE") || ""
+        if (runtimeRoot === "")
+            return
         meetingJobsWriter.path = runtimeRoot + "/meeting-jobs.json"
         meetingJobsWriter.setText(JSON.stringify(document.meetingJobs || {
                                                      schemaVersion: 1,

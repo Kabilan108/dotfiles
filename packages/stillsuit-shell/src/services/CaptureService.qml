@@ -8,6 +8,8 @@ Scope {
     required property var context
 
     readonly property string apiVersion: "2"
+    readonly property var phases: ["idle", "selecting", "recording", "paused", "processing", "done",
+        "error"]
     readonly property var settings: context.settings ? context.settings.values : ({})
     readonly property string socketPath: String(settings.dictatorCaptureSocketPath || "")
     readonly property var startCommand: Array.isArray(settings.dictatorCaptureStartCommand)
@@ -166,6 +168,8 @@ Scope {
         if (!message || typeof message !== "object")
             return
         if (message.type === "state") {
+            if (phases.indexOf(message.phase) === -1)
+                return
             snapshot = message
             received = true
         } else if (message.type === "reply" && String(message.id || "") === pendingId && pendingId

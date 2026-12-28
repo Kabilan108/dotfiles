@@ -121,7 +121,11 @@ Item {
     readonly property bool annotated: Boolean(result && result.bundle)
     readonly property bool published: Boolean(result && result.url)
     readonly property bool copied: Boolean(result && result.copied)
+    readonly property bool publishing: running("publish") || jobRunning && job.kind === "publish"
+    readonly property bool resultNeeded: jobRunning || jobFailed || published && !copied
     readonly property bool processing: Boolean(recording && recording.processing)
+    readonly property bool meetingPreset: Boolean(recording && recording.snapshot.preset
+                                                  === "meeting")
     readonly property bool paused: Boolean(recording && recording.paused)
     readonly property bool microphoneCaptured: Boolean(recording && recording.microphone)
     readonly property bool desktopAudioCaptured: Boolean(recording && recording.desktopAudio)
@@ -133,8 +137,8 @@ Item {
     readonly property bool microphoneLevelLive: microphoneState === "live" && Boolean(service
                                                                                       && service.microphoneLive)
     readonly property real microphoneLevel: service ? Number(service.level) || 0 : 0
-    readonly property bool canFinishAsMeeting: can("stop") && (microphoneCaptured
-                                                               || desktopAudioCaptured)
+    readonly property bool canFinishAsMeeting: can("stop") && !meetingPreset && (microphoneCaptured
+                                                                                 || desktopAudioCaptured)
     readonly property string activeStatus: processing ? Recording.progressText(recording.progress) :
                                                         paused ? "Paused" : "Recording"
     readonly property string meetingCurrentJobId: meeting && meeting.snapshot ? String(
@@ -169,6 +173,7 @@ Item {
         if (opened && mode === "setup")
             resetSetup()
     }
+    onProcessingChanged: drawer = ""
 
     function open(payloadJson) {
         opened = true
@@ -187,12 +192,8 @@ Item {
         opened = false
         drawer = ""
         completionCountdown.stop()
-        if (mode !== "completed")
-            return
-        if (can("dismiss"))
-            recording.dismiss()
-        else
-            dismissWhenIdle = true
+        dismissWhenIdle = mode === "completed"
+        dismissIfWaiting()
     }
 
     function can(action) {
@@ -314,7 +315,7 @@ Item {
             output: selectedMonitor,
             microphone: microphone,
             desktop_audio: desktopAudio,
-            keys: keyDisplay
+            keys: preset === "meeting" ? "off" : keyDisplay
         }
         if (draftTitle.trim() !== "")
             request.title = draftTitle.trim()
@@ -383,7 +384,9 @@ Item {
     }
 
     function publishRecording() {
-        return recording ? recording.publish() : "unavailable"
+        if (!recording)
+            return "unavailable"
+        return published ? recording.copy() : recording.publish()
     }
 
     readonly property string jobAction: job ? String(job.kind || "") : ""
@@ -461,7 +464,7 @@ Item {
             return
         if (mode !== "completed")
             dismissWhenIdle = false
-        else if (can("dismiss") && recording.dismiss() === "started")
+        else if (!resultNeeded && can("dismiss") && recording.dismiss() === "started")
             dismissWhenIdle = false
     }
 
@@ -487,10 +490,10 @@ Item {
                 completionCountdown.stop()
         }
         function onSnapshotChanged() {
-            root.dismissIfWaiting()
+            Qt.callLater(root.dismissIfWaiting)
         }
         function onPendingKindChanged() {
-            root.dismissIfWaiting()
+            Qt.callLater(root.dismissIfWaiting)
         }
     }
 
@@ -1133,21 +1136,26 @@ Item {
                             Ui.ShellChoiceButton {
                                 id: publishButton
 
+                                objectName: "recording-publish"
                                 Layout.fillWidth: true
                                 theme: root.theme
-                                visible: !root.annotated
-                                label: busy ? "Publishing…" : root.published ? "Link copied" :
-                                                                               "Publish link"
-                                iconName: root.published ? "check" : "upload"
-                                busy: root.jobRunning && root.job.kind === "publish"
-                                interactive: root.can("publish")
-                                accessibleName: "Publish recording and copy link"
+                                visible: !root.annotated || root.published
+                                label: busy ? "Publishing…" : !root.published ? "Publish link" :
+                                                                                root.copied
+                                                                                ? "Link copied" :
+                                                                                  "Copy link"
+                                iconName: !root.published ? "upload" : root.copied ? "check" :
+                                                                                     "copy"
+                                busy: root.publishing
+                                interactive: root.can(root.published ? "copy" : "publish")
+                                accessibleName: root.published ? "Copy published link" :
+                                                                 "Publish recording and copy link"
                                 onActivated: root.publishRecording()
                             }
 
                             Ui.ShellChoiceButton {
                                 objectName: "recording-copy-annotation"
-                                visible: root.annotated
+                                visible: root.annotated && !root.published
                                 Layout.fillWidth: true
                                 theme: root.theme
                                 primary: true
@@ -1159,8 +1167,21 @@ Item {
                             }
 
                             IconAction {
+                                objectName: "recording-publish-annotation"
+                                visible: root.annotated && !root.published && (root.can("publish")
+                                                                               || root.publishing)
+                                theme: root.theme
+                                surface: "filled"
+                                iconName: "upload"
+                                accessibleName: "Publish recording and copy link"
+                                busy: root.publishing
+                                enabled: busy || root.can("publish")
+                                onClicked: root.publishRecording()
+                            }
+
+                            IconAction {
                                 objectName: "recording-copy-path"
-                                visible: !root.annotated
+                                visible: !root.annotated && !root.published
                                 theme: root.theme
                                 surface: "filled"
                                 iconName: "copy"
@@ -1339,6 +1360,7 @@ Item {
                         }
 
                         ListHead {
+                            visible: root.preset !== "meeting"
                             Layout.fillWidth: true
                             theme: root.theme
                             text: "Show keys"
@@ -1346,6 +1368,7 @@ Item {
 
                         Choices {
                             objectName: "recording-key-display"
+                            visible: root.preset !== "meeting"
                             Layout.leftMargin: root.theme.metrics.spaceUnit * 2 + 2
                             Layout.rightMargin: root.theme.metrics.spaceUnit * 2 + 2
                             theme: root.theme
@@ -1359,7 +1382,7 @@ Item {
 
                         Ui.ShellText {
                             objectName: "recording-key-warning"
-                            visible: root.keyDisplay === "all"
+                            visible: root.preset !== "meeting" && root.keyDisplay === "all"
                             Layout.fillWidth: true
                             Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
                             Layout.rightMargin: root.theme.metrics.spaceUnit * 3 - 1
@@ -1445,6 +1468,22 @@ Item {
                         }
                     }
 
+                    Ui.ShellChoiceButton {
+                        objectName: "recording-cancel-selection"
+                        visible: root.selecting && (root.can("cancel") || root.running("cancel"))
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.listInset + root.theme.metrics.spaceUnit * 2 + 2
+                        Layout.rightMargin: root.listInset + root.theme.metrics.spaceUnit * 2 + 2
+                        Layout.bottomMargin: root.listInset + root.theme.metrics.spaceUnit * 2
+                        implicitHeight: root.theme.metrics.spaceUnit * 9
+                        theme: root.theme
+                        label: "Cancel"
+                        busy: root.running("cancel")
+                        interactive: root.can("cancel")
+                        accessibleName: "Cancel this recording"
+                        onActivated: root.recording.cancel()
+                    }
+
                     ColumnLayout {
                         id: activeActions
 
@@ -1464,10 +1503,13 @@ Item {
                                                          root.recording.progress) : root.recording
                                                      && root.recording.snapshot.preset
                                                      === "annotate" ? "Finish annotation" :
-                                                                      "Save video"
+                                                                      root.meetingPreset
+                                                                      ? "Finish meeting" :
+                                                                        "Save video"
                             busy: root.running("stop") || root.processing
                             enabled: root.can("stop")
-                            accessibleName: "Finish recording and save the video"
+                            accessibleName: root.meetingPreset ? "Finish meeting and make notes" :
+                                                                 "Finish recording and save the video"
                             onClicked: root.finishRecording()
                         }
 
@@ -1496,6 +1538,7 @@ Item {
                         }
 
                         Rule {
+                            visible: cancelControl.visible
                             theme: root.theme
                         }
 
@@ -1503,13 +1546,16 @@ Item {
                             id: cancelControl
 
                             objectName: "recording-discard"
+                            visible: !root.processing || root.can("cancel")
                             Layout.leftMargin: 2
                             Layout.bottomMargin: 1
                             theme: root.theme
-                            label: "Discard recording…"
+                            label: root.processing ? "Cancel annotation…" : "Discard recording…"
                             role: "warning"
                             interactive: root.can("cancel")
-                            accessibleName: "Cancel and discard recording"
+                            accessibleName: root.processing
+                                            ? "Cancel annotation and keep the video" :
+                                              "Cancel and discard recording"
                             onActivated: root.requestDiscard()
                         }
                     }
@@ -1529,14 +1575,17 @@ Item {
                         Strong {
                             Layout.fillWidth: true
                             theme: root.theme
-                            text: "Discard this recording?"
+                            text: root.processing ? "Cancel this annotation?" :
+                                                    "Discard this recording?"
                         }
 
                         Ui.ShellText {
+                            objectName: "recording-discard-detail"
                             Layout.fillWidth: true
                             Layout.topMargin: root.theme.metrics.spaceUnit
                             theme: root.theme
-                            text: "You won’t have a video or meeting notes."
+                            text: root.processing ? "The video stays." :
+                                                    "You won’t have a video or meeting notes."
                             sizeRole: "caption"
                             role: "secondary"
                             wrapMode: Text.Wrap
@@ -1551,7 +1600,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 theme: root.theme
-                                label: "Keep recording"
+                                label: root.processing ? "Keep going" : "Keep recording"
                                 onActivated: root.keepRecording()
                             }
 
@@ -1561,10 +1610,11 @@ Item {
                                 Layout.preferredWidth: 1
                                 theme: root.theme
                                 destructive: true
-                                label: "Discard"
+                                label: root.processing ? "Cancel annotation" : "Discard"
                                 busy: root.running("cancel")
                                 interactive: root.can("cancel")
-                                accessibleName: "Discard recording"
+                                accessibleName: root.processing ? "Cancel annotation" :
+                                                                  "Discard recording"
                                 onActivated: root.cancelAndClose()
                             }
                         }
