@@ -312,6 +312,7 @@ in
     fzf
     ghostty
     harkctl
+    just
     pagebin
     kitty.kitten
     lazygit

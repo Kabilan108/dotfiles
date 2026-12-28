@@ -7,6 +7,17 @@
 - Clear inherited OP_ variables with the `${!OP_@}` expansion, not compgen. The bash that env finds may lack the completion builtins.
 - Review the argument checks after any op upgrade that changes its flag parser or env-file expansion. They mirror op's parsing: op expands dollar variables in env files from its own environment (which holds the token), takes a bare word before the separator as the command, and lets a value-taking flag consume the next argument even when it is the separator.
 
+## burst
+
+- Base local capacity on available memory and pressure stalls. Parallel builds can stall sietch on memory and disk with cores idle, and swap stays full after the pressure passes.
+- Keep Modal out of sietch's Nix store. Never copy back VM store outputs or use Modal as a remote builder. Agents hold the Modal login and Nix trusts builder results without checking signatures. A compromised builder could change what sietch deploys.
+- Run VM commands as `dev` under `tini` and `setsid` with default signal dispositions. Scout's process tests depend on a non-root user, orphan reaping, a session and normal signal handling, which a plain Modal exec doesn't provide.
+- Keep Bash as the VM's `/bin/sh`. Debian's dash dropped signal masks in Scout's process tests.
+- Use `wild` from nixpkgs because mbx's own download loses the Nix library paths. Include clang because mbx invokes the linker through it.
+- Bump `BASE_VERSION` when changing the base image or its setup script. Otherwise burst can extend a saved project image built on the old base.
+- Sync source with `rsync --checksum` and omit `--times`. Preserving timestamps on unchanged files keeps Cargo from recompiling them after each upload.
+- Keep Modal calls inside `Cloud` so we can switch providers when the credits run out.
+
 ## monitorctl
 
 - Keep model-specific controls and preset restrictions in `monitorctl` and report them to the Stillsuit Picture panel. Two monitors can use different control codes for the same preset name.
@@ -31,3 +42,4 @@
 - Keep `--no-verify` on the commit in `mise-update`. `home/services/mise-update.nix` runs it with a PATH that has neither prek nor direnv, and every hook in `prek.toml` runs through `direnv exec`, so the hooks can only fail there. The script checks the lock itself by installing both tools with `--locked` and running them.
 - Change `uses_cpa` and `cpa_command` in `tmux-resurrect-agents` together with the wrappers in `modules/home/cpa-clients.nix`. The wrappers exec the real binary, so tmux-resurrect saves the binary's command line; the script detects a wrapped agent from the environment the wrapper exported (the CPA base URL for claude, `CPA_API_KEY` for codex) and strips the leading model_provider override that codex-cpa adds itself.
 - Exit nonzero from `share-pagebin` when any file fails, even if others were shared. Scout copies nothing and shows only stderr after a nonzero exit, so the URLs printed for the files that worked are lost; that is acceptable only because sharing again is safe: a file with a receipt goes through `pagebin update`, which keeps its URL.
+- Avoid Bash completion builtins such as compgen in `phone-cam`. `writeShellApplication` in `home/services/agent-phone.nix` runs it with a Bash that lacks them, so the script can pass when run directly and still fail once packaged.

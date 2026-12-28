@@ -55,36 +55,6 @@ remote_compaction = "v2"
 [mcp_servers.executor]
 url = "https://executor-v2.sole-pierce.ts.net/mcp?elicitation_mode=browser"
 
-[mcp_servers.browse]
-command = "/etc/profiles/per-user/kabilan/bin/browse"
-args = ["mcp"]
-
-[mcp_servers.node_repl]
-args = []
-command = "/nix/store/1py3wka7qzwnhy1dv55xvb1khr66kfm9-chatgpt-official-payload-26.1215.61830/usr/lib/chatgpt/resources/cua_node/bin/node_repl"
-env_vars = ["BROWSER_USE_ACCESS_EXECUTOR_ID", "BROWSER_USE_ACCESS_PIPE_PATH", "BROWSER_USE_ACCESS_VERIFYING_IDENTITY", "CODEX_APP_RUNTIME_CLI_PATH"]
-startup_timeout_sec = 120
-
-[mcp_servers.node_repl.env]
-NODE_REPL_NATIVE_PIPE_CONNECT_TIMEOUT_MS = "1000"
-NODE_REPL_NODE_MODULE_DIRS = "/nix/store/1py3wka7qzwnhy1dv55xvb1khr66kfm9-chatgpt-official-payload-26.1215.61830/usr/lib/chatgpt/resources/cua_node/lib/node_modules"
-NODE_REPL_NODE_PATH = "/nix/store/1py3wka7qzwnhy1dv55xvb1khr66kfm9-chatgpt-official-payload-26.1215.61830/usr/lib/chatgpt/resources/cua_node/bin/node"
-NODE_REPL_TRUSTED_CODE_PATHS = "/home/kabilan/.codex:/nix/store/1py3wka7qzwnhy1dv55xvb1khr66kfm9-chatgpt-official-payload-26.1215.61830/usr/lib/chatgpt/resources/cua_node/lib/node_modules"
-CODEX_HOME = "/home/kabilan/.codex"
-BROWSER_USE_AVAILABLE_BACKENDS = "chrome,iab,mcpapps"
-BROWSER_USE_TINYSKY_ENABLED = "1"
-NODE_REPL_INSTRUCTIONS_USE_CASE_BROWSER = "Control the in-app browser in conjunction with the Browser Plugin."
-NODE_REPL_INSTRUCTIONS_USE_CASE_CHROME = "Control the Chrome browser in conjunction with the Chrome Plugin. Prefer this method of controlling Chrome over alternatives (such as Computer Use) unless the user explicitly mentions an alternative."
-BROWSER_USE_CODEX_APP_BUILD_FLAVOR = "prod"
-BROWSER_USE_CODEX_APP_VERSION = "26.1215.61830"
-NODE_REPL_TRUSTED_SERVICES = '{"browser":"/home/kabilan/.codex/plugins/cache/openai-bundled/browser/26.1215.61830/scripts/browser-service.mjs"}'
-CODEX_CLI_PATH = "/nix/store/1py3wka7qzwnhy1dv55xvb1khr66kfm9-chatgpt-official-payload-26.1215.61830/usr/lib/chatgpt/resources/codex"
-NODE_REPL_LAZY_TRUSTED_WORKER = "0"
-
-[mcp_servers.cua_repl]
-command = "/nix/store/1py3wka7qzwnhy1dv55xvb1khr66kfm9-chatgpt-official-payload-26.1215.61830/usr/lib/chatgpt/ChatGPT"
-enabled = false
-
 [notice]
 hide_gpt5_1_migration_prompt = true
 "hide_gpt-5.1-codex-max_migration_prompt" = true

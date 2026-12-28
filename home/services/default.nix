@@ -1,5 +1,6 @@
 {
   imports = [
+    ./agent-phone.nix
     ./battery-watcher.nix
     ./codex-desktop.nix
     ./dictator.nix

@@ -71,7 +71,7 @@ GRAMMAR_BY_SUFFIX = {
 
 EXCLUDED = re.compile(
     r"(^|/)vendor/|^secrets/|^agents/claude/usage-data/|\.lock$|\.age$|(^|/)\.gitignore$"
-    r"|^agents/opencode/plugins/atuin\.ts$|^agents/pi/agent/extensions/atuin\.ts$"
+    r"|^agents/opencode/plugins/atuin\.ts$"
 )
 
 DIRECTIVE = re.compile(

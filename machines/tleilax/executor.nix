@@ -11,6 +11,7 @@ let
   id = toString cfg.uid;
   localPorts = lib.attrValues cfg.localServices;
   vpn = config.tleilax.mobergVpn;
+  jellyfinServiceAddress = "100.117.115.115";
   officePorts = lib.unique (
     map (
       origin:
@@ -43,8 +44,10 @@ in
         name. Each port becomes an allowed `http://127.0.0.1:<port>` origin
         (EXECUTOR_URL_ALLOW_HTTP_ORIGINS) and one of the only loopback ports,
         besides DNS and Executor's own, that the `executor-v2` nftables table
-        lets Executor's UID reach. Executor reaches nothing else on loopback,
-        the tailnet, the home LAN (router included) or over IPv6.
+        lets Executor's UID reach. On the tailnet it reaches only Jellyfin's
+        Tailscale Service, over HTTPS. It reaches nothing else on loopback or
+        the tailnet, and nothing on the home LAN (router included) or over
+        IPv6.
       '';
     };
 
@@ -53,12 +56,9 @@ in
       default = [ ];
       example = [ "https://pipelines.office.bedsideinfo.org" ];
       description = ''
-        HTTPS origins on the Moberg office network that Executor v2 apps may
-        call, through the VPN in moberg-vpn.nix. Each is an allowed origin
-        (EXECUTOR_URL_ALLOW_HTTP_ORIGINS), the only way Executor connects to
-        a name that resolves to a private address, and its port is one the
-        `executor-v2` nftables table lets Executor's UID reach on the office
-        subnet, through the tunnel only.
+        HTTPS origins on the Moberg office network for host-side MCP imports
+        and OAuth. The `executor-v2` nftables table lets Executor's UID reach
+        their ports on the office subnet through the VPN in moberg-vpn.nix.
       '';
     };
   };
@@ -89,7 +89,7 @@ in
     selfhost.tailnetServices.executor-v2.port = port;
 
     virtualisation.oci-containers.containers.executor-v2 = {
-      image = "ghcr.io/usefulsoftwareco/executor-selfhost:2.0.0-beta.95@sha256:6c36f4663a1196bd2acc47b74a5a76f7ae0ddaa682d2dcd0ce2bd4cb167cd1e5";
+      image = "ghcr.io/usefulsoftwareco/executor-selfhost:2.0.0-beta.114@sha256:5f542fb9c347e3576dee8b4f9a14174ce6d3190ffa9a3c588808b18193beab6d";
       user = "${id}:${id}";
       volumes = [
         "/var/lib/executor-v2:/app/data"
@@ -103,9 +103,7 @@ in
         BETTER_AUTH_URL = "https://executor-v2.sole-pierce.ts.net";
         EXECUTOR_DISABLE_ANALYTICS = "1";
         EXECUTOR_NO_UPDATE_CHECK = "1";
-        EXECUTOR_APPS_ALLOW_PRIVATE_FETCH = lib.boolToString (
-          cfg.localServices != { } || cfg.officeServices != [ ]
-        );
+        EXECUTOR_APPS_ALLOW_PRIVATE_FETCH = "true";
         EXECUTOR_URL_ALLOW_HTTP_ORIGINS = builtins.toJSON (
           map (p: "http://127.0.0.1:${toString p}") localPorts ++ cfg.officeServices
         );
@@ -145,6 +143,7 @@ in
               lib.concatMapStringsSep ", " toString officePorts
             } } accept
           ''}
+          oifname "tailscale0" ip daddr ${jellyfinServiceAddress} tcp dport 443 accept
           meta nfproto ipv6 reject with icmpx admin-prohibited
           oifname { "lo", "tailscale0" } drop
           ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop
