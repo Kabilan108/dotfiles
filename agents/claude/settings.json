@@ -80,6 +80,7 @@
       "mcp__executor__google_sheets",
       "mcp__executor__google_slides",
       "mcp__executor__google_tasks",
+      "mcp__executor__jellyfin",
       "mcp__executor__moberg_pipelines",
       "mcp__executor__outlook",
       "mcp__executor__railway",
