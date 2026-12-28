@@ -25,7 +25,6 @@
         inputs.hark.overlays.default
         inputs.scout.overlays.default
         inputs.tracer.overlays.default
-        inputs.atuin.overlays.default
       ];
 
       configurationRevision = {
@@ -234,7 +233,6 @@
       url = "github:kabilan108/tracer";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    atuin.url = "github:atuinsh/atuin/v18.27.0";
     mr-boxington = {
       url = "github:jdx/mr-boxington";
       inputs.nixpkgs.follows = "nixpkgs";
