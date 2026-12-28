@@ -93,6 +93,24 @@
 
   boot.zswap.enable = true;
 
+  services.below.enable = true;
+  systemd.services.below.serviceConfig = {
+    ExecStart = lib.mkForce [
+      ""
+      (lib.concatStringsSep " " [
+        "${lib.getExe pkgs.below} record"
+        "--collect-io-stat"
+        "--compress"
+        "--dict-compress-chunk-size 16"
+        "--retain-for-s ${toString (14 * 24 * 60 * 60)}"
+        "--store-size-limit ${toString (10 * 1024 * 1024 * 1024)}"
+      ])
+    ];
+    Group = "wheel";
+    LogsDirectoryMode = "0750";
+    UMask = "0027";
+  };
+
   services.earlyoom = {
     enable = true;
     freeMemThreshold = 10;
