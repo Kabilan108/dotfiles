@@ -142,6 +142,7 @@
     };
 
     dotfiles.services = {
+      agent-phone.enable = true;
       flake-update.enable = true;
       jetkvm-update-check.enable = true;
       moberg.devMaintenance.enable = true;
