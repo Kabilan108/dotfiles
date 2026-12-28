@@ -178,7 +178,6 @@ in
     };
 
   home.file = {
-    ".pi".source = agentLink "pi";
     ".claude".source = agentLink "claude";
     ".codex".source = agentLink "codex";
     ".grok" = {
