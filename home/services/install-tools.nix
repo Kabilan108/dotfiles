@@ -28,7 +28,7 @@ let
 
     update_tool viewh5 ${pkgs.uv}/bin/uv tool install -U --from git+https://github.com/kabilan108/viewh5 viewh5
 
-    for package in @steipete/summarize ccusage @earendil-works/pi-coding-agent; do
+    for package in @steipete/summarize ccusage; do
       update_tool "$package" ${pkgs.pnpm}/bin/pnpm add -g -y "$package"
     done
 

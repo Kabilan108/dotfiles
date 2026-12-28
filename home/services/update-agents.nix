@@ -52,7 +52,6 @@ let
 
     update_agent opencode opencode upgrade
     update_agent codex codex update
-    update_agent pi pi update
     update_agent claude claude upgrade
     update_agent agy agy update
     update_agent grok grok update
