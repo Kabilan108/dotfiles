@@ -31,6 +31,7 @@
 
   services.tailscale.extraSetFlags = lib.mkForce [ "--operator=" ];
   services.tailscale.openFirewall = true;
+  systemd.services.tailscaled.environment.TS_DEBUG_PRETENDPOINT = "68.80.119.91:41641";
 
   hardware.bluetooth.powerOnBoot = lib.mkForce false;
 
