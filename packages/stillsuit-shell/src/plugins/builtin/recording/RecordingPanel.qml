@@ -56,7 +56,6 @@ Item {
     property string keyDisplay: "shortcuts"
     property bool desktopAudio: false
     property bool microphone: true
-    property bool dismissWhenIdle: false
     readonly property var presets: [
         {
             id: "annotate",
@@ -178,6 +177,8 @@ Item {
     function open(payloadJson) {
         opened = true
         drawer = ""
+        if (recording)
+            recording.dismissWhenIdle = false
         if (meeting)
             meeting.refresh()
         if (mode === "setup")
@@ -192,7 +193,8 @@ Item {
         opened = false
         drawer = ""
         completionCountdown.stop()
-        dismissWhenIdle = mode === "completed"
+        if (recording)
+            recording.dismissWhenIdle = mode === "completed"
         dismissIfWaiting()
     }
 
@@ -460,12 +462,12 @@ Item {
     }
 
     function dismissIfWaiting() {
-        if (!dismissWhenIdle || opened)
+        if (!recording || !recording.dismissWhenIdle || opened)
             return
         if (mode !== "completed")
-            dismissWhenIdle = false
+            recording.dismissWhenIdle = false
         else if (!resultNeeded && can("dismiss") && recording.dismiss() === "started")
-            dismissWhenIdle = false
+            recording.dismissWhenIdle = false
     }
 
     onJobRunningChanged: {

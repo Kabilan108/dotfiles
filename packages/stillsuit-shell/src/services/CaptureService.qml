@@ -42,6 +42,7 @@ Scope {
 
     property var snapshot: ({})
     property bool received: false
+    property bool dismissWhenIdle: false
     property string connectionState: configured ? "connecting" : "unconfigured"
     property int reconnectAttempts: 0
     property string pendingId: ""

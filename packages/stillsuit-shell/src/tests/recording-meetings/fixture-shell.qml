@@ -26,6 +26,7 @@ ShellRoot {
         readonly property bool paused: phase === "paused"
         readonly property bool active: phase === "recording" || paused || processing
         readonly property bool completed: phase === "done"
+        property bool dismissWhenIdle: false
         property string elapsedText: "01:02"
         property string title: "fixture recording"
         property string label: "eDP-1"

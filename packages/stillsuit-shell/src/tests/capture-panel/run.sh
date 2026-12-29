@@ -255,6 +255,14 @@ expect '(.countdown | not)'
 before=$(wc -l < "$log")
 ipc close >/dev/null
 quiet "$before"
+ipc open >/dev/null
+control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"export\",\"phase\":\"done\",\"format\":\"gif\",\"output\":\"/tmp/clip.gif\"},$finished}}"
+expect .countdown
+quiet "$before"
+control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"export\",\"phase\":\"running\",\"format\":\"gif\"},$running}}"
+expect '(.countdown | not)'
+ipc close >/dev/null
+quiet "$before"
 control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"export\",\"phase\":\"done\",\"format\":\"gif\",\"output\":\"/tmp/clip.gif\"},$finished}}"
 sent '{"cmd":"dismiss"}'
 

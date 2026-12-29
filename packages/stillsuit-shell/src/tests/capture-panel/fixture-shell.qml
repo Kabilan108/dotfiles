@@ -66,6 +66,7 @@ ShellRoot {
         id: actions
         function surfaceClose(pluginId) {
             panel.close()
+            otherPanel.close()
             return "ok"
         }
         function surfaceOpen(pluginId, payloadJson) {
@@ -125,6 +126,12 @@ ShellRoot {
             service: microphone
         }
     }
+    Recording.RecordingPanel {
+        id: otherPanel
+        context: context
+        outputId: "SIDE-1"
+        service: microphone
+    }
     Recording.RecordingWidget {
         id: widget
         visible: false
@@ -160,6 +167,7 @@ ShellRoot {
         }
         function close(): string {
             panel.close()
+            otherPanel.close()
             return "closed"
         }
         function call(name: string, argument: string): string {
