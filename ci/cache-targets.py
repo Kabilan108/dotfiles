@@ -120,33 +120,11 @@ def import_drvs(name: str, cache: Path, drvs: list[str]) -> None:
             sys.exit(f"cache-targets: {path} is not a build of {name}")
 
 
-def require_atuin_ifd() -> None:
-    lock = json.loads((ROOT / "flake.lock").read_text())
-    locked = lock["nodes"][lock["nodes"]["root"]["inputs"]["atuin"]]["locked"]
-    ref = f"github:{locked['owner']}/{locked['repo']}/{locked['rev']}"
-    proc = subprocess.run(
-        [
-            "nix", "eval", "--raw",
-            "--option", "allow-import-from-derivation", "false",
-            f"{ref}#packages.x86_64-linux.default.drvPath",
-        ],
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode == 0:
-        sys.exit(
-            f"cache-targets: {ref} now evaluates without IFD. Remove require_atuin_ifd() "
-            "and evaluate the hosts with allow-import-from-derivation false again."
-        )
-    if "allow-import-from-derivation" not in proc.stderr:
-        sys.exit(f"cache-targets: evaluating {ref} failed:\n{proc.stderr}")
-
-
 def closure(flake: str, host: str) -> list[str]:
     """The derivations and sources in host's ungrafted system closure."""
     top = run(
         "nix", "eval", "--raw",
-        "--option", "allow-import-from-derivation", "true",
+        "--option", "allow-import-from-derivation", "false",
         "--apply", UNGRAFTED_TOPLEVEL,
         f"{flake}#nixosConfigurations.{host}",
     )
@@ -181,7 +159,6 @@ def find(
 
 def targets(names: list[str]) -> dict[str, dict[str, list[str]]]:
     """Map each pname to {drv path: [output paths]} across all hosts."""
-    require_atuin_ifd()
     found, seen = find(names, str(ROOT), HOSTS)
     missing = [name for name in names if name not in seen]
     if missing:
