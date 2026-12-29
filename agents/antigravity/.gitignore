@@ -2,6 +2,7 @@
 !.gitignore
 !AGENTS.md
 !mcp_config.json
+!hooks.json
 !skills/
 skills/*
 !skills/.gitignore

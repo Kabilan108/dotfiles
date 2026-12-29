@@ -48,7 +48,7 @@ character of `#` that is not `#!` and is not data). Add them with `"embedded": t
 A note goes in the `AGENTS.md` of the deepest subsystem directory that contains
 every file it is about. Read the existing `AGENTS.md` there first and draft only
 what it lacks. Write drafts to `<drafts>/notes/<repo-dir>/AGENTS.md`. Never target
-`agents/codex`, `agents/claude`, `agents/antigravity`, `agents/opencode`, `agents/pi`,
+`agents/codex`, `agents/claude`, `agents/antigravity`, `agents/opencode`,
 `agents/skills`, `agents/*-skills` or `.agents/skills`; notes about files there go to
 `agents/AGENTS.md`.
 

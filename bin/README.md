@@ -8,6 +8,9 @@ useful bash tools. some of these are used as part of my desktop env others are j
 - [brightctl](./brightctl):
   controls brightness using acpilight's `xbacklight` utility.
 
+- [burst](./burst) runs a project command locally or in a disposable Modal VM.
+  See the [burst skill](../agents/skills/burst/SKILL.md) for what can go to Modal, how to run a job and how to set up a project.
+
 - [cmp-branches](./cmp-branches):
   compares all local git branches with a reference branch, showing ahead and behind commits.
 
@@ -61,6 +64,9 @@ useful bash tools. some of these are used as part of my desktop env others are j
 
 - [pathurl](./pathurl):
   converts a file path to a file:// url, useful for easy copy-paste.
+
+- [phone-cam](./phone-cam):
+  takes photos and records silent video on sietch using the spare Galaxy S10+. For live viewing, see the [agent-phone skill](../agents/skills/agent-phone/SKILL.md).
 
 - [pickers](./pickers):
   uses fzf to select directories or ssh hosts, and opens them in a new or split tmux window.

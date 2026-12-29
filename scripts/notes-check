@@ -24,7 +24,7 @@ REPO = Path(
     ).stdout.strip()
 )
 HARNESS_DIRS = re.compile(
-    r"^(agents/(codex|claude|antigravity|opencode|pi|skills|[a-z]+-skills)/|\.agents/skills/|\.claude/)"
+    r"^(agents/(codex|claude|antigravity|opencode|skills|[a-z]+-skills)/|\.agents/skills/|\.claude/)"
 )
 SOURCE_SUFFIXES = {
     ".nix", ".sh", ".py", ".qml", ".js", ".mjs", ".ts", ".mts", ".go", ".lua",
