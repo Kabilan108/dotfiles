@@ -30,6 +30,7 @@
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
 
   services.tailscale.extraSetFlags = lib.mkForce [ "--operator=" ];
+  services.tailscale.openFirewall = true;
 
   hardware.bluetooth.powerOnBoot = lib.mkForce false;
 
