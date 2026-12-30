@@ -299,15 +299,19 @@ approve a build. An old per-host tag at HEAD counts as no tag, so `rebuild`
 offers to sign a fleet tag, as for any unsigned HEAD.
 
 On jacurutu, `deploy` and `rebuild` wait for this cache before a signed
-build. `deploy-wait` runs `ci/cache-targets.py heavy` from the tagged commit,
-which evaluates jacurutu's system alone and lists the packages marked
-`# wait` in `ci/cache-packages` that neither the local store nor the cache
-has. It then follows that tag's Actions run with `gh` until those packages'
-build jobs finish. It only reads GitHub, and it decides only when to build.
-The switch still builds the signed commit, and Nix still checks the cache's
-signature on every path it downloads. A broken or lying run can make
-jacurutu wait, or compile what it would have compiled anyway. The planner
-runs as me, from the signed commit that is about to be built.
+build. `deploy-wait` runs `ci/cache-targets.py heavy-plan` as me from the
+tagged commit. It evaluates jacurutu alone and lists each missing local
+output for packages marked `# wait` in `ci/cache-packages`. It follows the
+tag's Actions run only for packages missing from both caches.
+
+Before the rebuild, `deploy-wait` fetches those exact outputs, including
+cache hits. GitHub supplies job status only. A previous rebuild can leave
+Nix believing a newly published output is missing for an hour. Only this
+fetch ignores cached misses. It runs `nix-store` through sudo because the
+daemon restricts that setting to trusted users. Nix checks signatures as
+usual, with local and remote builders disabled. If the outputs still
+aren't in the store after three attempts, it asks before building locally.
+The switch still verifies the tag under the lock and builds the signed commit.
 
 Two cases end the wait early. A tag that isn't on GitHub, such as one whose
 push failed, started no run, so `deploy-wait` says how to push it and builds
