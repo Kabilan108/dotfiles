@@ -39,11 +39,6 @@ ShellRoot {
         id: osdService
         context: fixtureContext
     }
-    Recording.CompletionCountdown {
-        id: completionCountdown
-        property int expirationCount: 0
-        onExpired: expirationCount += 1
-    }
     Recording.FailedMeetingJobsView {
         id: meetingQueue
         context: fixtureContext
@@ -99,13 +94,6 @@ ShellRoot {
                                           rowLimit: meetingQueue.rowLimit,
                                           jobs: meetingQueue.failedJobs
                                       },
-                                      completion: {
-                                          remainingMs: completionCountdown.remainingMs,
-                                          remainingSeconds: completionCountdown.remainingSeconds,
-                                          running: completionCountdown.running,
-                                          interactionActive: completionCountdown.interactionActive,
-                                          expirationCount: completionCountdown.expirationCount
-                                      },
                                       dictator: {
                                           apiVersion: workflows.dictator.apiVersion,
                                           state: workflows.dictator.visualizerState,
@@ -136,17 +124,6 @@ ShellRoot {
         }
         function doubleRetry(jobId: string): string {
             return JSON.stringify([workflows.meeting.retry(jobId), workflows.meeting.retry(jobId)])
-        }
-        function completionStart(): string {
-            completionCountdown.start()
-            return "ok"
-        }
-        function completionInteract(active: bool): string {
-            completionCountdown.interactionActive = active
-            return "ok"
-        }
-        function completionTick(milliseconds: int): string {
-            return completionCountdown.tick(milliseconds) ? "expired" : "waiting"
         }
     }
 }

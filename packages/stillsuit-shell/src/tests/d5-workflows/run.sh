@@ -122,16 +122,6 @@ jq -e '.queue.failedCount == 5 and .queue.rowLimit == 5
   and [.queue.jobs[].title] == ["Failed C","Failed D","Failed E","Failed F","Failed G"]
   and ([.queue.jobs[].phase] | all(. == "error"))' >/dev/null <<<"$state"
 
-[[ $(ipc completionStart) == ok ]]
-[[ $(ipc completionTick 2000) == waiting ]]
-[[ $(ipc completionInteract true) == ok ]]
-[[ $(ipc completionTick 5000) == waiting ]]
-jq -e '.completion.remainingMs == 3000 and .completion.interactionActive and .completion.expirationCount == 0' >/dev/null <<<"$(ipc state)"
-[[ $(ipc completionInteract false) == ok ]]
-[[ $(ipc completionTick 2999) == waiting ]]
-[[ $(ipc completionTick 1) == expired ]]
-jq -e '.completion.remainingMs == 0 and (.completion.running | not) and .completion.expirationCount == 1' >/dev/null <<<"$(ipc state)"
-
 [[ $(ipc openResult) == started ]]
 for _ in {1..100}; do [[ -s $STILLSUIT_FIXTURE_OPEN_LOG ]] && break; sleep 0.02; done
 [[ $(sed -n '1p' "$STILLSUIT_FIXTURE_OPEN_LOG") == '/tmp/fixture-note.md' ]]

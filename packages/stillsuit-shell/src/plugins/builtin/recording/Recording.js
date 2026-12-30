@@ -16,8 +16,6 @@ function strongWeight(typography) {
 }
 
 function surfaceAlpha(surface, hovered, pressed) {
-    if (surface === "filled")
-        return pressed ? 0.16 : hovered ? 0.11 : 0.055
     if (surface === "round")
         return pressed ? 0.16 : hovered ? 0.12 : 0.075
     return pressed ? pressedAlpha : hovered ? hoverAlpha : 0
@@ -55,21 +53,6 @@ function progressText(progress) {
 
 function rememberedKeys(value) {
     return value === "off" ? "off" : "shortcuts"
-}
-
-function sizeText(result) {
-    var value = Math.max(0, Number(result && result.size_bytes) || 0)
-    var units = ["B", "KB", "MB", "GB"]
-    var index = 0
-    while (value >= 1024 && index < units.length - 1) {
-        value /= 1024
-        index++
-    }
-    return (index === 0 ? String(value) : value.toFixed(1)) + " " + units[index]
-}
-
-function resultName(result) {
-    return result ? fileName(result.recording) : ""
 }
 
 function fileName(path) {

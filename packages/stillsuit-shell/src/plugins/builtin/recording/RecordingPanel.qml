@@ -25,14 +25,8 @@ Item {
     readonly property real listInset: theme.metrics.spaceUnit * 2 + 1
     readonly property string mode: !recording || !recording.connected ? "unavailable" :
                                                                         recording.active ? "active" :
-                                                                                           recording.completed
-                                                                                           ? "completed" :
-                                                                                             recording.phase
-                                                                                             === "error"
-                                                                                             ? "error" :
-                                                                                               "setup"
+                                                                                           "setup"
     readonly property int meetingQueueRowCount: meetingQueue.rowCount
-    readonly property bool completionCountdownRunning: completionCountdown.running
     readonly property var monitorRows: {
         var rows = context.compositor && Array.isArray(context.compositor.outputs)
                 ? context.compositor.outputs : []
@@ -50,7 +44,6 @@ Item {
     property string drawer: ""
     property string selectedMonitor: ""
     property string draftTitle: ""
-    property string renameTitle: ""
     property string kind: "record"
     property bool annotate: true
     readonly property string preset: kind === "meeting" ? "meeting" : annotate ? "annotate" :
@@ -109,22 +102,13 @@ Item {
                                                                         "Start recording"
     readonly property bool selecting: Boolean(recording && recording.phase === "selecting")
     readonly property bool canStart: can("start") && selectedMonitor !== ""
-    readonly property var job: recording ? recording.job : null
-    readonly property var result: recording ? recording.result : null
-    readonly property bool jobRunning: Boolean(job && job.phase === "running")
-    readonly property bool exportDone: Boolean(job && job.kind === "export" && job.phase === "done")
-    readonly property bool jobFailed: Boolean(job && job.phase === "error")
-    readonly property string jobName: !job ? "" : job.kind === "export" ? (job.format === "webm"
-                                                                           ? "WebM" : "GIF")
-                                                                          + " export" : job.kind
-                                                                          === "meeting"
-                                                                          ? "Meeting hand-off" :
-                                                                            "Publishing"
-    readonly property bool annotated: Boolean(result && result.bundle)
-    readonly property bool published: Boolean(result && result.url)
-    readonly property bool copied: Boolean(result && result.copied)
-    readonly property bool publishing: running("publish") || jobRunning && job.kind === "publish"
-    readonly property bool resultNeeded: jobRunning || jobFailed || published && !copied
+    readonly property bool copyOffered: Boolean(recording && recording.lastRecording
+                                                && recording.offers("copy"))
+    readonly property bool copyAnswered: Boolean(recording && recording.answeredKind === "copy")
+    readonly property bool lastCopied: copyAnswered && recording.replyError === ""
+    readonly property string copyError: copyAnswered ? recording.replyError : ""
+    readonly property string notice: !recording ? "" : copyAnswered ? recording.stateError :
+                                                                      recording.errorMessage
     readonly property bool processing: Boolean(recording && recording.processing)
     readonly property bool meetingPreset: Boolean(recording && recording.snapshot.preset
                                                   === "meeting")
@@ -181,24 +165,16 @@ Item {
         opened = true
         drawer = ""
         if (recording)
-            recording.dismissWhenIdle = false
+            recording.forgetCopy()
         if (meeting)
             meeting.refresh()
         if (mode === "setup")
             resetSetup()
-        if (mode === "completed") {
-            renameTitle = recording.title
-            completionCountdown.start()
-        }
     }
 
     function close() {
         opened = false
         drawer = ""
-        completionCountdown.stop()
-        if (recording)
-            recording.dismissWhenIdle = mode === "completed"
-        dismissIfWaiting()
     }
 
     function can(action) {
@@ -369,134 +345,12 @@ Item {
         return recording ? _runAndClose(recording.stop(true)) : "unavailable"
     }
 
-    function openResultAndClose() {
-        return recording ? _runAndClose(recording.openResult()) : "unavailable"
-    }
-
-    function openFolderAndClose() {
-        return recording ? _runAndClose(recording.openFolder()) : "unavailable"
-    }
-
-    function copyAndClose() {
-        return recording ? _runAndClose(recording.copy()) : "unavailable"
-    }
-
-    function exportRecording(format) {
-        return recording ? recording.exportAs(format) : "unavailable"
-    }
-
-    function publishRecording() {
-        if (!recording)
-            return "unavailable"
-        return published ? recording.copy() : recording.publish()
-    }
-
-    readonly property string jobAction: job ? String(job.kind || "") : ""
-
-    function retryJob() {
-        if (!jobFailed)
-            return "unavailable"
-        if (jobAction === "export")
-            return exportRecording(job.format)
-        return jobAction === "publish" ? publishRecording() : jobAction === "meeting"
-                                         ? recording.handToMeeting() : "unavailable"
-    }
-
-    function startRename() {
-        if (!can("rename"))
-            return "unavailable"
-        renameTitle = recording.title
-        drawer = "rename"
-        Qt.callLater(renameInput.focusAndSelect)
-        return "editing"
-    }
-
-    function cancelRename() {
-        drawer = ""
-        return "cancelled"
-    }
-
-    function submitRename() {
-        var outcome = recording ? recording.rename(renameTitle) : "unavailable"
-        if (outcome === "started")
-            drawer = ""
-        return outcome
-    }
-
-    function newRecording() {
-        completionCountdown.stop()
-        return recording ? recording.dismiss() : "unavailable"
-    }
-
-    function dismissError() {
-        return recording ? recording.dismiss() : "unavailable"
+    function copyLast() {
+        return recording ? recording.copy() : "unavailable"
     }
 
     function closeSurface() {
         context.actions.surfaceClose("stillsuit.recording")
-    }
-
-    CompletionCountdown {
-        id: completionCountdown
-        timeoutMs: 30000
-        interactionActive: completionHover.hovered || panelFocus.activeFocus || root.jobRunning
-        onExpired: root.closeSurface()
-    }
-
-    Timer {
-        interval: 100
-        repeat: true
-        running: completionCountdown.running
-        onTriggered: completionCountdown.tick(interval)
-    }
-
-    property bool wasActive: false
-    readonly property bool ownsRecording: Boolean(recording && recording.output === root.outputId)
-
-    function presentCompletion() {
-        if (opened || !ownsRecording)
-            return
-        context.actions.surfaceOpen("stillsuit.recording", JSON.stringify({
-                                                                              outputId: root.outputId
-                                                                          }))
-    }
-
-    function dismissIfWaiting() {
-        if (!recording || !recording.dismissWhenIdle || opened)
-            return
-        if (mode !== "completed")
-            recording.dismissWhenIdle = false
-        else if (!resultNeeded && can("dismiss") && recording.dismiss() === "started")
-            recording.dismissWhenIdle = false
-    }
-
-    onJobRunningChanged: {
-        if (!opened || mode !== "completed")
-            return
-        if (jobRunning)
-            completionCountdown.stop()
-        else
-            completionCountdown.start()
-    }
-
-    Connections {
-        target: root.recording
-        function onPhaseChanged() {
-            var finished = root.wasActive && root.recording.completed
-            root.wasActive = root.recording.active
-            if (root.opened && root.recording.completed)
-                completionCountdown.start()
-            else if (finished)
-                root.presentCompletion()
-            else if (!root.recording.completed)
-                completionCountdown.stop()
-        }
-        function onSnapshotChanged() {
-            Qt.callLater(root.dismissIfWaiting)
-        }
-        function onPendingKindChanged() {
-            Qt.callLater(root.dismissIfWaiting)
-        }
     }
 
     component Rule: Rectangle {
@@ -688,10 +542,6 @@ Item {
         }
     }
 
-    HoverHandler {
-        id: completionHover
-    }
-
     FocusScope {
         id: panelFocus
 
@@ -861,7 +711,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.topMargin: root.theme.metrics.spaceUnit * 2
                             theme: root.theme
-                            text: root.recording ? root.recording.errorMessage : ""
+                            text: root.notice
                             sizeRole: "caption"
                             color: root.theme.semantic.status.warning
                             wrapMode: Text.Wrap
@@ -1066,228 +916,9 @@ Item {
                     }
 
                     ColumnLayout {
-                        id: completedMain
+                        id: unavailableMain
 
-                        visible: root.mode === "completed"
-                        Layout.fillWidth: true
-                        Layout.leftMargin: root.padX
-                        Layout.rightMargin: root.padX
-                        Layout.topMargin: root.padY
-                        Layout.bottomMargin: root.padY
-                        spacing: 0
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: root.theme.metrics.spaceUnit * 2 + 2
-
-                            Ui.ShellIcon {
-                                theme: root.theme
-                                name: "check"
-                                pixelSize: root.theme.metrics.iconSmall + 2
-                                color: root.theme.semantic.status.success
-                            }
-
-                            Strong {
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                text: root.annotated ? "Annotation ready" : "Recording saved"
-                            }
-
-                            Ui.ShellText {
-                                theme: root.theme
-                                text: root.recording ? root.recording.elapsedText + " · "
-                                                       + Recording.sizeText(root.result) : ""
-                                sizeRole: "caption"
-                                role: "secondary"
-                                font.features: {
-                                    "tnum": 1
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            visible: root.drawer !== "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3
-                            spacing: root.theme.metrics.spaceUnit * 3
-
-                            MonitorArt {
-                                Layout.leftMargin: 3
-                                theme: root.theme
-                                target: root.captureTarget
-                            }
-
-                            Ui.ShellText {
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                text: Recording.resultName(root.result)
-                                font.weight: root.theme.typography.weightMedium
-                                elide: Text.ElideMiddle
-                            }
-
-                            IconAction {
-                                id: renameButton
-
-                                objectName: "recording-rename"
-                                visible: root.can("rename")
-                                Layout.rightMargin: -root.theme.metrics.spaceUnit * 2
-                                theme: root.theme
-                                iconName: "edit"
-                                iconColor: root.theme.semantic.content.secondary
-                                accessibleName: "Rename recording"
-                                onClicked: root.startRename()
-                            }
-                        }
-
-                        TitleField {
-                            id: renameInput
-
-                            objectName: "recording-rename-field"
-                            visible: root.drawer === "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3
-                            theme: root.theme
-                            iconName: "edit"
-                            text: root.renameTitle
-                            placeholderText: "Recording name"
-                            onTextChanged: root.renameTitle = text
-                            onAccepted: root.submitRename()
-                        }
-
-                        RowLayout {
-                            visible: root.drawer === "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3 + 1
-                            spacing: root.theme.metrics.spaceUnit * 2
-
-                            Ui.ShellChoiceButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                theme: root.theme
-                                label: "Cancel"
-                                onActivated: root.cancelRename()
-                            }
-
-                            Ui.ShellChoiceButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                theme: root.theme
-                                primary: true
-                                label: "Rename"
-                                iconName: "check"
-                                interactive: root.renameTitle.trim() !== "" && root.can("rename")
-                                onActivated: root.submitRename()
-                            }
-                        }
-
-                        RowLayout {
-                            id: footerActions
-
-                            visible: root.drawer !== "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3 + 1
-                            spacing: root.theme.metrics.spaceUnit + 2
-
-                            IconAction {
-                                objectName: "recording-open-file"
-                                theme: root.theme
-                                surface: "filled"
-                                iconName: "play"
-                                accessibleName: "Open recording"
-                                enabled: root.can("open")
-                                onClicked: root.openResultAndClose()
-                            }
-
-                            Ui.ShellChoiceButton {
-                                id: publishButton
-
-                                objectName: "recording-publish"
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                visible: !root.annotated || root.published
-                                label: busy ? "Publishing…" : !root.published ? "Publish link" :
-                                                                                root.copied
-                                                                                ? "Link copied" :
-                                                                                  "Copy link"
-                                iconName: !root.published ? "upload" : root.copied ? "check" :
-                                                                                     "copy"
-                                busy: root.publishing
-                                interactive: root.can(root.published ? "copy" : "publish")
-                                accessibleName: root.published ? "Copy published link" :
-                                                                 "Publish recording and copy link"
-                                onActivated: root.publishRecording()
-                            }
-
-                            Ui.ShellChoiceButton {
-                                objectName: "recording-copy-annotation"
-                                visible: root.annotated && !root.published
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                primary: true
-                                label: root.copied ? "Copied for an agent" : "Copy for an agent"
-                                iconName: root.copied ? "check" : "copy"
-                                interactive: root.can("copy")
-                                accessibleName: "Copy the annotation text for an agent"
-                                onActivated: root.copyAndClose()
-                            }
-
-                            IconAction {
-                                objectName: "recording-publish-annotation"
-                                visible: root.annotated && !root.published && (root.can("publish")
-                                                                               || root.publishing)
-                                theme: root.theme
-                                surface: "filled"
-                                iconName: "upload"
-                                accessibleName: "Publish recording and copy link"
-                                busy: root.publishing
-                                enabled: busy || root.can("publish")
-                                onClicked: root.publishRecording()
-                            }
-
-                            IconAction {
-                                objectName: "recording-copy-path"
-                                visible: !root.annotated && !root.published
-                                theme: root.theme
-                                surface: "filled"
-                                iconName: "copy"
-                                accessibleName: "Copy path"
-                                enabled: root.can("copy")
-                                onClicked: root.copyAndClose()
-                            }
-
-                            IconAction {
-                                objectName: "recording-open-folder"
-                                theme: root.theme
-                                surface: "filled"
-                                iconName: "folder"
-                                accessibleName: "Open folder"
-                                enabled: root.can("open_folder")
-                                onClicked: root.openFolderAndClose()
-                            }
-                        }
-
-                        Ui.ShellText {
-                            objectName: "recording-warning"
-                            visible: text !== ""
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 2
-                            theme: root.theme
-                            text: root.recording && root.recording.errorMessage !== ""
-                                  ? root.recording.errorMessage : String(root.result
-                                                                         && root.result.warning
-                                                                         || "")
-                            role: "danger"
-                            sizeRole: "caption"
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 3
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    ColumnLayout {
-                        id: failureMain
-
-                        visible: root.mode === "error" || root.mode === "unavailable"
+                        visible: root.mode === "unavailable"
                         Layout.fillWidth: true
                         Layout.leftMargin: root.padX
                         Layout.rightMargin: root.padX
@@ -1309,29 +940,17 @@ Item {
                             Strong {
                                 Layout.fillWidth: true
                                 theme: root.theme
-                                text: root.mode === "error" ? "Recording failed" :
-                                                              "Recording unavailable"
-                            }
-
-                            Ui.ShellText {
-                                visible: text !== ""
-                                theme: root.theme
-                                text: root.recording ? root.recording.output : ""
-                                sizeRole: "caption"
-                                role: "secondary"
+                                text: "Recording unavailable"
                             }
                         }
 
                         Ui.ShellText {
-                            visible: text !== ""
                             Layout.fillWidth: true
                             Layout.topMargin: root.theme.metrics.spaceUnit * 2
                             theme: root.theme
-                            text: root.mode === "error" ? root.recording.errorMessage :
-                                                          root.recording
-                                                          && root.recording.configured
-                                                          ? "Dictator's capture service isn't running." :
-                                                            "Screen capture isn't set up on this machine."
+                            text: root.recording && root.recording.configured
+                                  ? "Dictator's capture service isn't running." :
+                                    "Screen capture isn't set up on this machine."
                             sizeRole: "caption"
                             role: "secondary"
                             wrapMode: Text.Wrap
@@ -1340,22 +959,8 @@ Item {
                         }
 
                         Ui.ShellChoiceButton {
-                            objectName: "recording-dismiss-error"
-                            visible: root.mode === "error"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3 + 1
-                            theme: root.theme
-                            primary: true
-                            label: "Dismiss"
-                            busy: root.running("dismiss")
-                            interactive: root.can("dismiss")
-                            onActivated: root.dismissError()
-                        }
-
-                        Ui.ShellChoiceButton {
                             objectName: "recording-start-service"
-                            visible: root.mode === "unavailable" && Boolean(root.recording
-                                                                            && root.recording.canStartService)
+                            visible: Boolean(root.recording && root.recording.canStartService)
                             Layout.fillWidth: true
                             Layout.topMargin: root.theme.metrics.spaceUnit * 3 + 1
                             theme: root.theme
@@ -1371,8 +976,7 @@ Item {
                 id: companionPlate
 
                 objectName: "recording-companion-plate"
-                visible: root.mode === "setup" || root.mode === "active" || root.mode
-                         === "completed"
+                visible: root.mode !== "unavailable"
                 companion: true
                 theme: root.theme
                 width: plates.width
@@ -1492,6 +1096,36 @@ Item {
                             busy: root.selecting || root.running("start")
                             interactive: root.canStart
                             onActivated: root.startCapture()
+                        }
+
+                        Ui.ShellPlainAction {
+                            objectName: "recording-copy-last"
+                            visible: root.copyOffered
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.bottomMargin: root.theme.metrics.spaceUnit
+                            theme: root.theme
+                            role: "secondary"
+                            iconName: root.lastCopied ? "check" : "copy"
+                            label: root.lastCopied ? "Copied" : "Last recording: copy again"
+                            interactive: root.can("copy")
+                            onActivated: root.copyLast()
+                        }
+
+                        Ui.ShellText {
+                            objectName: "recording-copy-error"
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            Layout.rightMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            Layout.bottomMargin: root.theme.metrics.spaceUnit * 2
+                            theme: root.theme
+                            text: root.copyError
+                            sizeRole: "caption"
+                            color: root.theme.semantic.status.warning
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
                         }
                     }
 
@@ -1698,159 +1332,6 @@ Item {
                                                                   "Discard recording"
                                 onActivated: root.cancelAndClose()
                             }
-                        }
-                    }
-
-                    ColumnLayout {
-                        id: completedActions
-
-                        visible: root.mode === "completed"
-                        Layout.fillWidth: true
-                        Layout.margins: root.listInset
-                        spacing: 0
-
-                        ColumnLayout {
-                            id: exportActions
-
-                            visible: root.can("export") || (root.job && root.job.kind === "export")
-                            Layout.fillWidth: true
-                            spacing: 0
-
-                            ListHead {
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                text: "Export"
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: root.theme.metrics.spaceUnit * 2 + 2
-                                Layout.rightMargin: root.theme.metrics.spaceUnit * 2 + 2
-                                Layout.topMargin: 1
-                                Layout.bottomMargin: root.theme.metrics.spaceUnit * 2
-                                spacing: root.theme.metrics.spaceUnit * 2
-
-                                Ui.ShellChoiceButton {
-                                    id: gifButton
-
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    theme: root.theme
-                                    label: "GIF"
-                                    busy: root.jobRunning && root.job.format === "gif"
-                                    interactive: root.can("export")
-                                    accessibleName: "Export as GIF"
-                                    onActivated: root.exportRecording("gif")
-                                }
-
-                                Ui.ShellChoiceButton {
-                                    id: webmButton
-
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    theme: root.theme
-                                    label: "WebM"
-                                    busy: root.jobRunning && root.job.format === "webm"
-                                    interactive: root.can("export")
-                                    accessibleName: "Export as WebM"
-                                    onActivated: root.exportRecording("webm")
-                                }
-                            }
-
-                            RowLayout {
-                                id: exportResult
-
-                                visible: root.exportDone
-                                Layout.fillWidth: true
-                                Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
-                                Layout.rightMargin: root.theme.metrics.spaceUnit
-                                Layout.bottomMargin: root.theme.metrics.spaceUnit
-                                spacing: root.theme.metrics.spaceUnit * 2 + 2
-
-                                Ui.ShellIcon {
-                                    theme: root.theme
-                                    name: "check"
-                                    pixelSize: root.theme.metrics.iconSmall - 1
-                                    color: root.theme.semantic.status.success
-                                }
-
-                                Ui.ShellText {
-                                    Layout.fillWidth: true
-                                    theme: root.theme
-                                    text: root.job ? Recording.fileName(root.job.output) : ""
-                                    sizeRole: "caption"
-                                    elide: Text.ElideMiddle
-                                }
-                            }
-
-                            Rule {
-                                theme: root.theme
-                            }
-                        }
-
-                        RowLayout {
-                            objectName: "recording-job-failure"
-
-                            visible: root.jobFailed
-                            Layout.fillWidth: true
-                            Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
-                            Layout.rightMargin: root.theme.metrics.spaceUnit * 3 - 1
-                            Layout.topMargin: root.theme.metrics.spaceUnit
-                            Layout.bottomMargin: root.theme.metrics.spaceUnit * 2
-                            spacing: root.theme.metrics.spaceUnit * 3
-
-                            Ui.ShellIcon {
-                                Layout.alignment: Qt.AlignTop
-                                Layout.topMargin: 1
-                                theme: root.theme
-                                name: "warning"
-                                pixelSize: root.theme.metrics.iconMedium
-                                color: root.theme.semantic.status.danger
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 3
-
-                                Strong {
-                                    Layout.fillWidth: true
-                                    theme: root.theme
-                                    text: root.jobName + " failed"
-                                }
-
-                                Ui.ShellText {
-                                    Layout.fillWidth: true
-                                    theme: root.theme
-                                    text: root.job ? String(root.job.error || "") : ""
-                                    sizeRole: "caption"
-                                    role: "secondary"
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                }
-
-                                Ui.ShellPlainAction {
-                                    Layout.leftMargin: -root.theme.metrics.spaceUnit * 2
-                                    theme: root.theme
-                                    label: "Retry"
-                                    iconName: "refresh"
-                                    interactive: root.jobAction !== "" && root.can(root.jobAction)
-                                    accessibleName: "Retry " + root.jobName
-                                    onActivated: root.retryJob()
-                                }
-                            }
-                        }
-
-                        ListItem {
-                            objectName: "recording-new"
-                            Layout.fillWidth: true
-                            theme: root.theme
-                            iconName: "record"
-                            label: "New recording"
-                            trailingIconName: "chevron-right"
-                            busy: root.running("dismiss")
-                            enabled: root.can("dismiss")
-                            onClicked: root.newRecording()
                         }
                     }
                 }

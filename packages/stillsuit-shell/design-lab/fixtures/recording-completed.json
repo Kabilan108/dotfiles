@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "recording-completed",
   "name": "Recording saved",
-  "description": "Capture finished; completion panel with rename, publish, and file actions.",
+  "description": "Capture finished; the panel shows the start screen and can copy the last recording again.",
   "compositor": {
     "focusedOutputId": "WB-1",
     "workspaces": [
@@ -345,9 +345,9 @@
       "copied": true
     },
     "actions": [
+      "start",
       "dismiss",
       "rename",
-      "export",
       "publish",
       "copy",
       "open",

@@ -68,7 +68,7 @@ jq -e '.nextKeyX == 244 and .recordingWidgetCollapsed and .recordingWidgetWidth 
 jq -e --argjson x "$anchor_x" '.anchorX == $x and .nextKeyX > 244 and .recordingKeyVisible
   and (.recordingWidgetCollapsed | not) and (.meetingKeyVisible | not)' <<< "$(ipc state)" >/dev/null
 [[ $(ipc completeExternally other-output) == closed ]]
-[[ $(ipc completeExternally "$(ipc outputId)") == opened ]]
+[[ $(ipc completeExternally "$(ipc outputId)") == closed ]]
 jq -e --argjson x "$anchor_x" '.anchorX == $x and .nextKeyX == 244' <<< "$(ipc state)" >/dev/null
 
 [[ $(ipc openRecording idle) == open ]]
@@ -76,7 +76,7 @@ jq -e --argjson x "$anchor_x" '.anchorX == $x and .nextKeyX == 244' <<< "$(ipc s
 state=$(ipc state)
 jq -e '.recordingPanelWidth == .standardPanelWidth' <<< "$state" >/dev/null
 [[ $(ipc openRecording "done") == open ]]
-jq -e '.recordingOpen and .panelMode == "completed" and .completionCountdownRunning
+jq -e '.recordingOpen and .panelMode == "setup"
   and .recordingMeetingRows == 1 and .meetingRows == 2 and .recordingPanelWidth == .standardPanelWidth' \
   <<< "$(ipc state)" >/dev/null
 

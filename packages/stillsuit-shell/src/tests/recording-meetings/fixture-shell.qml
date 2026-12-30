@@ -25,8 +25,6 @@ ShellRoot {
         readonly property bool processing: phase === "processing"
         readonly property bool paused: phase === "paused"
         readonly property bool active: phase === "recording" || paused || processing
-        readonly property bool completed: phase === "done"
-        property bool dismissWhenIdle: false
         property string elapsedText: "01:02"
         property string title: "fixture recording"
         property string label: "eDP-1"
@@ -35,11 +33,7 @@ ShellRoot {
         property bool desktopAudio: false
         property bool drawing: false
         property var progress: null
-        property var job: null
-        property var result: ({
-                                  recording: "/tmp/fixture recording.mp4",
-                                  size_bytes: 2048
-                              })
+        property var lastRecording: null
         property var snapshot: ({
                                     preset: "record"
                                 })
@@ -47,20 +41,22 @@ ShellRoot {
                                     keys: "shortcuts"
                                 })
         property string errorMessage: ""
+        property string stateError: ""
+        property string replyError: ""
+        property string answeredKind: ""
         property string pendingKind: ""
         property int togglePauseCount: 0
-        property int dismissCount: 0
         function can(action) {
             return true
+        }
+        function offers(action) {
+            return true
+        }
+        function forgetCopy() {
         }
         function togglePause() {
             togglePauseCount += 1
             phase = paused ? "recording" : "paused"
-            return "started"
-        }
-        function dismiss() {
-            dismissCount += 1
-            phase = "idle"
             return "started"
         }
     }
@@ -452,8 +448,6 @@ ShellRoot {
                                       meetingTitle: recordingPanel.meetingTitle,
                                       meetingDetail: recordingPanel.meetingDetail,
                                       recordingPhase: recordingModel.phase,
-                                      completionCountdownRunning:
-                                      recordingPanel.completionCountdownRunning,
                                       recordingPanelWidth: recordingPanel.implicitWidth,
                                       standardPanelWidth: fixture.theme.metrics.panelWidth,
                                       recordingMeetingRows: recordingPanel.meetingQueueRowCount,

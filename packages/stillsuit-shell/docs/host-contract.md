@@ -604,11 +604,14 @@ keeps the last state message it was sent, and sends a command only in direct
 response to a typed user action. The protocol is the capture contract in the Dictator repository.
 
 The service computes nothing the socket can say: `elapsed_ms`, `label`,
-`progress`, `result` and `job` arrive ready to show, and `actions` lists what
+`progress`, `result` and `last` arrive ready to show, and `actions` lists what
 would be accepted. Per-output views consume the service and enable controls with
-`can(action)`. When the socket is missing the phase is `unavailable`, and
-`dictatorCaptureStartCommand` starts the process on request. The workbench has
-no socket and feeds fixture states to `applyLine` directly.
+`can(action)`. The recording panel starts and controls recordings and can copy
+the last one again. Dictator shows the result itself, so the panel never opens
+because a recording ended and never sends `dismiss`. When the socket is missing
+the phase is `unavailable`, and `dictatorCaptureStartCommand` starts the process
+on request. The workbench has no socket and feeds fixture states to `applyLine`
+directly.
 
 ## Workbench boundary
 

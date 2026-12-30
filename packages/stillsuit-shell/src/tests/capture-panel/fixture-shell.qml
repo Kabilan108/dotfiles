@@ -217,7 +217,7 @@ ShellRoot {
                                       elapsed: capture.elapsedText,
                                       error: capture.errorMessage,
                                       pending: capture.pendingKind,
-                                      countdown: panel.completionCountdownRunning,
+                                      actions: capture.actions,
                                       micState: panel.microphoneState,
                                       widgetVisible: !widget.collapsed,
                                       widgetLabel: widget.outputLabel,

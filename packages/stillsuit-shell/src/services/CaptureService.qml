@@ -22,7 +22,6 @@ Scope {
     readonly property bool paused: phase === "paused"
     readonly property bool processing: phase === "processing"
     readonly property bool active: phase === "recording" || paused || processing
-    readonly property bool completed: phase === "done"
     readonly property string title: String(snapshot.title || "")
     readonly property string label: String(snapshot.label || "")
     readonly property string output: String(snapshot.output || "")
@@ -34,19 +33,19 @@ Scope {
     readonly property var actions: Array.isArray(snapshot.actions) ? snapshot.actions : []
     readonly property var defaults: _object(snapshot.defaults)
     readonly property var progress: snapshot.progress || null
-    readonly property var result: snapshot.result || null
-    readonly property var job: snapshot.job || null
-    readonly property string errorMessage: replyError !== "" ? replyError : String(snapshot.error
-                                                                                   || "")
+    readonly property var lastRecording: (phase === "done" ? snapshot.result : phase === "idle"
+                                                             ? snapshot.last : null) || null
+    readonly property string stateError: String(snapshot.error || "")
+    readonly property string errorMessage: replyError !== "" ? replyError : stateError
     readonly property bool commandPending: pendingKind !== ""
 
     property var snapshot: ({})
     property bool received: false
-    property bool dismissWhenIdle: false
     property string connectionState: configured ? "connecting" : "unconfigured"
     property int reconnectAttempts: 0
     property string pendingId: ""
     property string pendingKind: ""
+    property string answeredKind: ""
     property string replyError: ""
     property int _nextId: 0
 
@@ -64,8 +63,12 @@ Scope {
         return hours > 0 ? pad(hours) + ":" + rest : rest
     }
 
+    function offers(action) {
+        return connected && actions.indexOf(action) !== -1
+    }
+
     function can(action) {
-        return connected && !commandPending && actions.indexOf(action) !== -1
+        return offers(action) && !commandPending
     }
 
     function send(command, fields) {
@@ -80,7 +83,7 @@ Scope {
                                     })
         pendingId = request.id
         pendingKind = command
-        replyError = ""
+        _clearAnswer()
         replyTimer.restart()
         socket.write(JSON.stringify(request) + "\n")
         socket.flush()
@@ -105,37 +108,15 @@ Scope {
     function cancel() {
         return _perform("cancel", "cancel")
     }
-    function dismiss() {
-        return _perform("dismiss", "dismiss")
-    }
     function toggleDrawing() {
         return _perform("draw", "draw")
-    }
-    function rename(requestedTitle) {
-        var value = String(requestedTitle || "").trim()
-        return value === "" ? "invalid" : _perform("rename", "rename", {
-                                                       title: value
-                                                   })
-    }
-    function exportAs(format) {
-        return ["gif", "webm"].indexOf(format) === -1 ? "invalid" : _perform("export", "export", {
-                                                                                 format: format
-                                                                             })
-    }
-    function handToMeeting() {
-        return _perform("meeting", "meeting")
-    }
-    function publish() {
-        return _perform("publish", "publish")
     }
     function copy() {
         return _perform("copy", "copy")
     }
-    function openResult() {
-        return _perform("open", "open")
-    }
-    function openFolder() {
-        return _perform("open_folder", "open_folder")
+    function forgetCopy() {
+        if (answeredKind === "copy")
+            _clearAnswer()
     }
 
     function startService() {
@@ -148,11 +129,17 @@ Scope {
         return "started"
     }
 
+    function _clearAnswer() {
+        answeredKind = ""
+        replyError = ""
+    }
+
     function _finishCommand(error) {
         replyTimer.stop()
+        replyError = String(error || "")
+        answeredKind = pendingKind
         pendingId = ""
         pendingKind = ""
-        replyError = String(error || "")
     }
 
     function applyLine(line) {
@@ -188,7 +175,7 @@ Scope {
         reconnectTimer.restart()
     }
 
-    onPhaseChanged: replyError = ""
+    onPhaseChanged: _clearAnswer()
 
     Timer {
         id: replyTimer

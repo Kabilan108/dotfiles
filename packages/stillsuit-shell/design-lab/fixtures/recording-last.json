@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "recording-publish-fail",
-  "name": "Recording saved (publish fails)",
-  "description": "Completion panel where the publish helper rejects the upload.",
+  "id": "recording-last",
+  "name": "Last recording",
+  "description": "Nothing is recording; the start screen can copy the last recording again.",
   "compositor": {
     "focusedOutputId": "WB-1",
     "workspaces": [
@@ -326,32 +326,20 @@
     {
       "appName": "Calendar",
       "summary": "Standup in 10 minutes",
-      "body": "Neuro-ICU sync \u2014 Meet link in invite",
+      "body": "Neuro-ICU sync — Meet link in invite",
       "urgency": 1
     }
   ],
   "recording": {
-    "phase": "done",
-    "preset": "record",
-    "title": "standup-fail",
-    "label": "WB-1",
-    "output": "WB-1",
-    "elapsed_ms": 754000,
-    "result": {
-      "recording": "/home/kabilan/media/recordings/standup-fail.mp4",
+    "phase": "idle",
+    "last": {
+      "recording": "/home/kabilan/media/recordings/standup.mp4",
       "size_bytes": 184000000,
-      "duration_ms": 754000
-    },
-    "job": {
-      "kind": "publish",
-      "phase": "error",
-      "error": "upload rejected: 413 payload too large"
+      "duration_ms": 754000,
+      "copied": false
     },
     "actions": [
-      "dismiss",
-      "rename",
-      "export",
-      "publish",
+      "start",
       "copy",
       "open",
       "open_folder"

@@ -86,8 +86,9 @@ quiet() {
 shot() { if [[ -n ${STILLSUIT_FIXTURE_SHOTS:-} ]]; then sleep 0.4; grim "$STILLSUIT_FIXTURE_SHOTS/$1.png"; fi; }
 
 defaults='"defaults":{"annotate":{"microphone":true,"desktop_audio":false},"record":{"microphone":false,"desktop_audio":false},"meeting":{"microphone":true,"desktop_audio":true},"keys":"shortcuts"}'
-finished='"actions":["start","dismiss","rename","export","publish","meeting","copy","open","open_folder"]'
-running='"actions":["start","dismiss","copy","open","open_folder"]'
+finished='"actions":["start","dismiss","rename","publish","meeting","copy","open","open_folder"]'
+after='"actions":["start","copy","open","open_folder"]'
+file='"recording":"/tmp/c/recording.mp4","bundle":"/tmp/c","size_bytes":2097152,"duration_ms":62400'
 
 ipc open >/dev/null
 expect '.mode == "unavailable" and (.canStart | not)'
@@ -106,6 +107,8 @@ ipc close >/dev/null
 ipc open >/dev/null
 expect '.kind == "record" and .annotate and .preset == "annotate" and .target == "region" and .microphone and (.desktopAudio | not) and .keys == "shortcuts" and .canStart'
 is "$(ipc shows recording-key-warning)" no
+is "$(ipc shows recording-copy-last)" no
+is "$(ipc shows recording-copy-error)" no
 shot setup
 is "$(ipc press recording-desktop-toggle)" pressed
 is "$(ipc press recording-annotate-toggle)" pressed
@@ -154,6 +157,7 @@ sent '{"cmd":"start","preset":"annotate","target":"window","title":"My title","o
 control "{\"state\":{\"phase\":\"selecting\",\"preset\":\"annotate\",\"output\":\"HEADLESS-1\",\"actions\":[\"cancel\"],$defaults}}"
 ipc open >/dev/null
 expect '.phase == "selecting" and .mode == "setup" and (.canStart | not)'
+expect '(.widgetVisible | not)'
 is "$(ipc shows recording-cancel-selection)" yes
 shot selecting
 is "$(ipc call toggleDrawer displays)" displays
@@ -220,137 +224,106 @@ control "{\"state\":{\"phase\":\"processing\",\"preset\":\"annotate\",\"output\"
 expect '.status == "Transcribing"'
 is "$(ipc shows recording-discard)" no
 ipc close >/dev/null
-control "{\"state\":{\"phase\":\"done\",\"preset\":\"annotate\",\"title\":\"My title\",\"output\":\"HEADLESS-1\",\"elapsed_ms\":62400,\"result\":{\"recording\":\"/tmp/c/recording.mp4\",\"bundle\":\"/tmp/c\",\"size_bytes\":2097152,\"duration_ms\":62400,\"copied\":true,\"warning\":\"No transcript: Siren did not answer\"},$finished,$defaults}}"
-expect '.opened and .mode == "completed" and .countdown and (.widgetVisible | not)'
-is "$(ipc shows recording-warning)" yes
-is "$(ipc shows recording-publish)" no
-is "$(ipc shows recording-publish-annotation)" yes
-shot annotated
-is "$(ipc press recording-publish-annotation)" pressed
-sent '{"cmd":"publish"}'
-expect '.opened and .pending == ""'
-is "$(ipc press recording-copy-annotation)" pressed
+control "{\"state\":{\"phase\":\"done\",\"preset\":\"annotate\",\"title\":\"My title\",\"output\":\"HEADLESS-1\",\"elapsed_ms\":62400,\"result\":{$file,\"copied\":true},$finished,$defaults}}"
+expect '.phase == "done" and .mode == "setup"'
+before=$(wc -l < "$log")
+quiet "$before"
+expect '(.opened | not) and (.widgetVisible | not) and .widgetName == "Start a recording"'
+ipc toggleFromBar >/dev/null
+expect '.opened and .mode == "setup" and .canStart and .annotate and .microphone'
+is "$(ipc shows recording-start)" yes
+is "$(ipc shows recording-notice)" no
+is "$(ipc shows recording-copy-last)" yes
+is "$(ipc label recording-copy-last)" "Last recording: copy again"
+is "$(ipc shows recording-copy-error)" no
+shot last-recording-done
+ipc close >/dev/null
+quiet "$before"
+ipc open >/dev/null
+is "$(ipc press recording-copy-last)" pressed
 sent '{"cmd":"copy"}'
-expect '(.opened | not)'
-sent '{"cmd":"dismiss"}'
+expect '.opened and .pending == ""'
+is "$(ipc label recording-copy-last)" Copied
+control "{\"state\":{\"phase\":\"done\",\"preset\":\"annotate\",\"output\":\"HEADLESS-1\",\"result\":{$file,\"copied\":true},\"job\":{\"kind\":\"publish\",\"phase\":\"running\"},$finished,$defaults}}"
+sleep 0.2
+is "$(ipc label recording-copy-last)" Copied
+shot copied
+quiet "$((before + 1))"
+ipc close >/dev/null
 ipc open >/dev/null
-is "$(ipc call startRename '')" editing
-is "$(ipc call submitRename '')" started
-sent '{"cmd":"rename","title":"My title"}'
-ipc set renameTitle '"  "' >/dev/null
-is "$(ipc call submitRename '')" invalid
-is "$(ipc call exportRecording avi)" invalid
-is "$(ipc call exportRecording gif)" started
-sent '{"cmd":"export","format":"gif"}'
+is "$(ipc label recording-copy-last)" "Last recording: copy again"
+is "$(ipc press recording-start)" pressed
+sent '{"cmd":"start","preset":"annotate","target":"window","output":"HEADLESS-1","microphone":true,"desktop_audio":false,"keys":"shortcuts"}'
+expect '(.opened | not) and .pending == ""'
 
-control "{\"state\":{\"phase\":\"done\",\"preset\":\"record\",\"title\":\"Clip\",\"output\":\"HEADLESS-1\",\"result\":{\"recording\":\"/tmp/clip.mp4\",\"size_bytes\":512,\"duration_ms\":1000},\"job\":{\"kind\":\"export\",\"phase\":\"running\",\"format\":\"gif\"},$running,$defaults}}"
-expect '.mode == "completed" and (.countdown | not) and .pending == ""'
-is "$(ipc shows recording-rename)" no
-shot exporting
-before=$(wc -l < "$log")
-ipc close >/dev/null
-quiet "$before"
-control "{\"state\":{\"phase\":\"done\",\"preset\":\"record\",\"title\":\"Clip\",\"output\":\"HEADLESS-1\",\"result\":{\"recording\":\"/tmp/clip.mp4\",\"size_bytes\":512,\"duration_ms\":1000},\"job\":{\"kind\":\"export\",\"phase\":\"error\",\"format\":\"gif\",\"error\":\"encoder failed\"},$finished,$defaults}}"
-quiet "$before"
 ipc open >/dev/null
-ipc close >/dev/null
-quiet "$before"
-ipc open >/dev/null
-is "$(ipc shows recording-job-failure)" yes
-shot export-failed
-is "$(ipc call retryJob '')" started
-sent '{"cmd":"export","format":"gif"}'
-expect '.pending == ""'
-clip="\"phase\":\"done\",\"preset\":\"record\",\"title\":\"Clip\",\"output\":\"HEADLESS-1\",$defaults"
-file='"recording":"/tmp/clip.mp4","size_bytes":512,"duration_ms":1000'
-control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"export\",\"phase\":\"running\",\"format\":\"gif\"},$running}}"
-expect '(.countdown | not)'
-before=$(wc -l < "$log")
-ipc close >/dev/null
-quiet "$before"
-ipc open >/dev/null
-control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"export\",\"phase\":\"done\",\"format\":\"gif\",\"output\":\"/tmp/clip.gif\"},$finished}}"
-expect .countdown
-quiet "$before"
-control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"export\",\"phase\":\"running\",\"format\":\"gif\"},$running}}"
-expect '(.countdown | not)'
-ipc close >/dev/null
-quiet "$before"
-control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"export\",\"phase\":\"done\",\"format\":\"gif\",\"output\":\"/tmp/clip.gif\"},$finished}}"
-sent '{"cmd":"dismiss"}'
-
-control "{\"state\":{$clip,\"result\":{$file},$finished}}"
-ipc open >/dev/null
-is "$(ipc label recording-publish)" "Publish link"
-is "$(ipc shows recording-copy-path)" yes
-is "$(ipc press recording-publish)" pressed
-sent '{"cmd":"publish"}'
-control "{\"state\":{$clip,\"result\":{$file},\"job\":{\"kind\":\"publish\",\"phase\":\"running\"},$running}}"
-expect '.pending == "" and (.countdown | not)'
-is "$(ipc label recording-publish)" "Publishing…"
-published='"job":{"kind":"publish","phase":"done","output":"https://pagebin.example/v/fixture"}'
-link='"url":"https://pagebin.example/v/fixture"'
-control "{\"state\":{$clip,\"result\":{$file,$link,\"copied\":false},$published,$finished}}"
-expect '.countdown'
-is "$(ipc label recording-publish)" "Copy link"
-is "$(ipc shows recording-copy-path)" no
-shot link-not-copied
-before=$(wc -l < "$log")
-ipc close >/dev/null
-quiet "$before"
-ipc open >/dev/null
-control "{\"state\":{$clip,\"result\":{$file,$link,\"copied\":true},$published,$finished}}"
-for _ in {1..60}; do [[ $(ipc label recording-publish) == "Link copied" ]] && break; sleep 0.05; done
-is "$(ipc label recording-publish)" "Link copied"
-shot link-copied
-uploads=$(rg -c '"cmd": "publish"' "$log")
-for _ in 1 2; do
-  before=$(wc -l < "$log")
-  is "$(ipc press recording-publish)" pressed
-  sent '{"cmd":"copy"}'
-  expect '.opened and .pending == ""'
-  is "$(wc -l < "$log")" "$((before + 1))"
-done
-is "$(rg -c '"cmd": "publish"' "$log")" "$uploads"
-control "{\"state\":{$clip,\"result\":{$file,$link,\"bundle\":\"/tmp/c\",\"copied\":true},$published,$finished}}"
-for _ in {1..60}; do [[ $(ipc shows recording-copy-path) == no && $(ipc shows recording-copy-annotation) == no ]] && break; sleep 0.05; done
-is "$(ipc shows recording-copy-annotation)" no
-is "$(ipc shows recording-publish-annotation)" no
-is "$(ipc label recording-publish)" "Link copied"
-shot annotated-published
-
-meeting="\"phase\":\"done\",\"preset\":\"meeting\",\"title\":\"Standup\",\"output\":\"HEADLESS-1\",\"result\":{$file},$defaults"
-control "{\"state\":{$meeting,\"job\":{\"kind\":\"meeting\",\"phase\":\"running\"},$running}}"
-expect '(.countdown | not)'
-before=$(wc -l < "$log")
-ipc close >/dev/null
-quiet "$before"
-control "{\"state\":{$meeting,\"job\":{\"kind\":\"meeting\",\"phase\":\"error\",\"error\":\"queue is full\"},$finished}}"
-quiet "$before"
-ipc open >/dev/null
-is "$(ipc shows recording-job-failure)" yes
-shot meeting-failed
-
-control "{\"state\":{\"phase\":\"done\",\"preset\":\"meeting\",\"title\":\"Standup\",\"output\":\"HEADLESS-1\",\"result\":{\"recording\":\"/tmp/standup.mp4\",\"size_bytes\":512,\"duration_ms\":1000},\"job\":{\"kind\":\"meeting\",\"phase\":\"error\",\"error\":\"queue is full\"},$finished,$defaults}}"
-is "$(ipc shows recording-job-failure)" yes
-is "$(ipc call retryJob '')" started
-sent '{"cmd":"meeting"}'
-
+is "$(ipc call selectKind meeting)" selected
+control "{\"state\":{\"phase\":\"idle\",\"last\":{$file,\"copied\":true},$after,$defaults}}"
+expect '.phase == "idle" and .kind == "meeting"'
+is "$(ipc shows recording-copy-last)" yes
+is "$(ipc call selectKind record)" selected
+shot last-recording
 control '{"refuse":"The recording file is gone"}'
-is "$(ipc call publishRecording '')" started
+is "$(ipc press recording-copy-last)" pressed
 expect '.error == "The recording file is gone" and .pending == ""'
-control '{"refuse":"","raw":"{broken"}'
+is "$(ipc label recording-copy-last)" "Last recording: copy again"
+is "$(ipc shows recording-copy-error)" yes
+is "$(ipc label recording-copy-error)" "The recording file is gone"
+is "$(ipc shows recording-notice)" no
+shot copy-refused
+is "$(ipc call startCapture '')" started
+expect '.error == "The recording file is gone" and .pending == ""'
+ipc open >/dev/null
+is "$(ipc shows recording-copy-error)" no
+is "$(ipc shows recording-notice)" yes
+control '{"refuse":""}'
+is "$(ipc press recording-copy-last)" pressed
+expect '.error == "" and .pending == ""'
+is "$(ipc label recording-copy-last)" Copied
+is "$(ipc shows recording-copy-error)" no
+control '{"silent":true}'
+is "$(ipc press recording-copy-last)" pressed
+expect '.pending == "copy"'
+is "$(ipc shows recording-copy-last)" yes
+is "$(ipc label recording-copy-last)" "Last recording: copy again"
+is "$(ipc press recording-copy-last)" disabled
+control '{"drop":true,"silent":false}'
+expect '.connection == "connected" and .phase == "idle" and .pending == ""'
+is "$(ipc label recording-copy-last)" "Last recording: copy again"
+
+control "{\"state\":{\"phase\":\"idle\",\"last\":{$file},\"actions\":[\"start\"],$defaults}}"
+for _ in {1..60}; do [[ $(ipc shows recording-copy-last) == no ]] && break; sleep 0.05; done
+is "$(ipc shows recording-copy-last)" no
+control "{\"state\":{\"phase\":\"idle\",$after,$defaults}}"
+expect '.actions == ["start","copy","open","open_folder"]'
+is "$(ipc shows recording-copy-last)" no
+control "{\"state\":{\"phase\":\"done\",\"output\":\"HEADLESS-1\",\"result\":{$file},\"actions\":[\"copy\"],$defaults}}"
+expect '.phase == "done" and (.canStart | not)'
+is "$(ipc press recording-start)" disabled
+is "$(ipc shows recording-copy-last)" yes
+
+control '{"raw":"{broken"}'
 control '{"raw":"[]"}'
 control '{"raw":"{\"type\":\"state\"}"}'
 control '{"raw":"{\"type\":\"state\",\"phase\":\"unheard-of\",\"actions\":[\"start\"]}"}'
 sleep 0.2
-expect '.mode == "completed" and .connection == "connected"'
+expect '.phase == "done" and .mode == "setup" and .connection == "connected"'
 
+ipc close >/dev/null
+before=$(wc -l < "$log")
 control "{\"state\":{\"phase\":\"error\",\"output\":\"HEADLESS-1\",\"error\":\"No encoder could be opened\",\"actions\":[\"dismiss\",\"start\"],$defaults}}"
-expect '.mode == "error" and .error == "No encoder could be opened"'
+expect '.phase == "error"'
+quiet "$before"
+expect '(.opened | not) and (.widgetVisible | not) and .widgetName == "Start a recording"'
+ipc toggleFromBar >/dev/null
+expect '.opened and .mode == "setup" and .canStart and .error == "No encoder could be opened"'
+is "$(ipc label recording-notice)" "No encoder could be opened"
+is "$(ipc shows recording-copy-last)" no
 shot error
-is "$(ipc press recording-dismiss-error)" pressed
-sent '{"cmd":"dismiss"}'
+is "$(ipc press recording-start)" pressed
+sent '{"cmd":"start","preset":"annotate","target":"window","output":"HEADLESS-1","microphone":true,"desktop_audio":false,"keys":"shortcuts"}'
+expect '(.opened | not) and .pending == ""'
+ipc open >/dev/null
 
 control "{\"state\":{\"phase\":\"idle\",\"error\":\"Nothing was kept\",\"actions\":[\"start\"],$defaults}}"
 expect '.mode == "setup" and .canStart'
@@ -365,6 +338,10 @@ expect '.connection == "connected" and .phase == "recording" and .elapsed == "00
 kill "$server_pid"
 expect '.mode == "unavailable" and (.widgetVisible | not) and .pending == ""'
 
+if rg -n '"cmd": "dismiss"' "$log"; then
+  echo "the panel dismissed a recording" >&2
+  exit 1
+fi
 if rg -n 'ERROR:|Failed to load configuration|Type .* unavailable|Cannot assign|TypeError|ReferenceError|Binding loop' "$tmp_dir/quickshell.log"; then
   echo "capture-panel fixture logged a QML error" >&2
   exit 1
