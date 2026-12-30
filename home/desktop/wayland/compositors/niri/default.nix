@@ -45,8 +45,6 @@ in
     ]
     ++ acuTools;
 
-  programs.niri.config = null;
-
   services.kanshi = lib.mkIf (osConfig.networking.hostName == "jacurutu") {
     enable = true;
     settings = [

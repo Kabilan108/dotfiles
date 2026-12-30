@@ -86,7 +86,7 @@ and approve nothing.
   `--key` overrides the choice. A fleet deploy picks once, for its one tag,
   and the question names the key.
 - Before jacurutu builds, `deploy-wait` checks for packages marked `# wait`
-  in `ci/cache-packages` (niri, ghostty, dictator) that jacurutu would compile
+  in `ci/cache-packages` (such as ghostty and dictator) that jacurutu would compile
   because neither its store nor the cache has them. It prints the Actions run
   and waits for those packages' `build <pkg>` jobs only. A failed job, a
   timeout or Ctrl-C asks whether to build locally. `--no-wait` skips the
