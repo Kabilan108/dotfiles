@@ -204,6 +204,8 @@ ShellRoot {
                                       mode: panel.mode,
                                       opened: panel.opened,
                                       drawer: panel.drawer,
+                                      kind: panel.kind,
+                                      annotate: panel.annotate,
                                       preset: panel.preset,
                                       target: panel.captureTarget,
                                       keys: panel.keyDisplay,

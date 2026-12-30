@@ -51,16 +51,16 @@ Item {
     property string selectedMonitor: ""
     property string draftTitle: ""
     property string renameTitle: ""
-    property string preset: "annotate"
+    property string kind: "record"
+    property bool annotate: true
+    readonly property string preset: kind === "meeting" ? "meeting" : annotate ? "annotate" :
+                                                                                 "record"
     property string captureTarget: "region"
+    property string recordTarget: "region"
     property string keyDisplay: "shortcuts"
     property bool desktopAudio: false
     property bool microphone: true
-    readonly property var presets: [
-        {
-            id: "annotate",
-            label: "Annotate"
-        },
+    readonly property var kinds: [
         {
             id: "record",
             label: "Record"
@@ -72,16 +72,19 @@ Item {
     ]
     readonly property var captureTargets: [
         {
+            id: "monitor",
+            label: "Monitor",
+            icon: "monitor"
+        },
+        {
             id: "region",
-            label: "Region"
+            label: "Region",
+            icon: "region"
         },
         {
             id: "window",
-            label: "Window"
-        },
-        {
-            id: "monitor",
-            label: "Monitor"
+            label: "Window",
+            icon: "window"
         }
     ]
     readonly property var keyDisplays: [
@@ -213,13 +216,7 @@ Item {
         }) ? focused : monitorRows.length > 0 ? monitorName(monitorRows[0]) : ""
         draftTitle = ""
         keyDisplay = recording ? Recording.rememberedKeys(recording.defaults.keys) : "shortcuts"
-        applyPresetDefaults()
-    }
-
-    function applyPresetDefaults() {
-        var defaults = recording ? recording.presetDefaults(preset) : ({})
-        microphone = defaults.microphone === true
-        desktopAudio = defaults.desktop_audio === true
+        selectKind("record")
     }
 
     function _choose(rows, value) {
@@ -228,13 +225,14 @@ Item {
         })
     }
 
-    function selectPreset(value) {
-        if (!_choose(presets, value))
+    function selectKind(value) {
+        if (!_choose(kinds, value))
             return "invalid"
-        preset = value
-        if (value === "meeting")
-            captureTarget = "monitor"
-        applyPresetDefaults()
+        kind = value
+        annotate = true
+        microphone = true
+        desktopAudio = value === "meeting"
+        captureTarget = value === "meeting" ? "monitor" : recordTarget
         return "selected"
     }
 
@@ -242,6 +240,8 @@ Item {
         if (!_choose(captureTargets, value))
             return "invalid"
         captureTarget = value
+        if (kind === "record")
+            recordTarget = value
         drawer = ""
         return "selected"
     }
@@ -604,6 +604,56 @@ Item {
         }
     }
 
+    component TargetButton: Ui.ShellAction {
+        id: targetButton
+
+        required property var theme
+        property string iconName: "circle"
+        property string label: ""
+        property bool picked: false
+        readonly property color ink: picked || hovered ? theme.semantic.content.primary :
+                                                         theme.semantic.content.secondary
+
+        implicitHeight: theme.metrics.spaceUnit * 9
+        accessibleFallback: label
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: effectiveAccessibleName
+        Accessible.checked: picked
+
+        Rectangle {
+            anchors.fill: parent
+            radius: targetButton.theme.metrics.radiusMedium
+            color: Recording.tint(targetButton.theme.semantic.content.primary, targetButton.picked
+                                  ? 0.1 : Recording.surfaceAlpha("ghost", targetButton.hovered,
+                                                                 targetButton.pressed))
+            border.width: 1
+            border.color: targetButton.focusVisible ? targetButton.theme.semantic.outline.focus :
+                                                      Recording.tint(
+                                                          targetButton.theme.semantic.content.primary,
+                                                          targetButton.picked ? 0.28 : 0.08)
+        }
+
+        RowLayout {
+            anchors.centerIn: parent
+            spacing: targetButton.theme.metrics.spaceUnit * 2 - 1
+
+            Ui.ShellIcon {
+                theme: targetButton.theme
+                name: targetButton.iconName
+                pixelSize: targetButton.theme.metrics.iconSmall
+                color: targetButton.ink
+            }
+
+            Ui.ShellText {
+                theme: targetButton.theme
+                text: targetButton.label
+                sizeRole: "caption"
+                font.weight: targetButton.theme.typography.weightMedium
+                color: targetButton.ink
+            }
+        }
+    }
+
     component AudioState: RowLayout {
         id: audioState
 
@@ -686,22 +736,35 @@ Item {
 
                         Choices {
                             theme: root.theme
-                            model: root.presets
-                            current: root.preset
-                            prefix: "Preset "
+                            model: root.kinds
+                            current: root.kind
+                            prefix: "Mode "
                             onChosen: function (value) {
-                                root.selectPreset(value)
+                                root.selectKind(value)
                             }
                         }
 
-                        Choices {
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 2
-                            theme: root.theme
-                            model: root.captureTargets
-                            current: root.captureTarget
-                            prefix: "Capture "
-                            onChosen: function (value) {
-                                root.selectTarget(value)
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: root.theme.metrics.spaceUnit * 3
+                            spacing: root.theme.metrics.spaceUnit * 2
+
+                            Repeater {
+                                model: root.captureTargets
+
+                                TargetButton {
+                                    required property var modelData
+
+                                    objectName: "recording-target-" + modelData.id
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    theme: root.theme
+                                    iconName: modelData.icon
+                                    label: modelData.label
+                                    picked: root.captureTarget === modelData.id
+                                    accessibleName: "Capture " + modelData.label.toLowerCase()
+                                    onActivated: root.selectTarget(modelData.id)
+                                }
                             }
                         }
 
@@ -1358,6 +1421,22 @@ Item {
                             Accessible.description: "Record your microphone"
                             onToggled: function (requestedChecked) {
                                 root.microphone = requestedChecked
+                            }
+                        }
+
+                        ToggleItem {
+                            objectName: "recording-annotate-toggle"
+                            visible: root.kind === "record"
+                            Layout.fillWidth: true
+                            theme: root.theme
+                            iconName: "edit"
+                            label: "Annotate"
+                            checked: root.annotate
+                            reducedMotion: root.reducedMotion
+                            Accessible.description:
+                                "Turn what you say, click and draw into notes for an agent"
+                            onToggled: function (requestedChecked) {
+                                root.annotate = requestedChecked
                             }
                         }
 

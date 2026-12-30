@@ -104,11 +104,22 @@ expect '.connection == "connected" and .mode == "setup"'
 control "{\"state\":{\"phase\":\"idle\",\"actions\":[\"start\"],$defaults}}"
 ipc close >/dev/null
 ipc open >/dev/null
-expect '.preset == "annotate" and .target == "region" and .microphone and (.desktopAudio | not) and .keys == "shortcuts" and .canStart'
+expect '.kind == "record" and .annotate and .preset == "annotate" and .target == "region" and .microphone and (.desktopAudio | not) and .keys == "shortcuts" and .canStart'
 is "$(ipc shows recording-key-warning)" no
 shot setup
-is "$(ipc call selectPreset meeting)" selected
-expect '.target == "monitor" and .microphone and .desktopAudio'
+is "$(ipc press recording-desktop-toggle)" pressed
+is "$(ipc press recording-annotate-toggle)" pressed
+expect '(.annotate | not) and .preset == "record" and .microphone and .desktopAudio'
+shot setup-video-only
+is "$(ipc press recording-start)" pressed
+sent '{"cmd":"start","preset":"record","target":"region","output":"HEADLESS-1","microphone":true,"desktop_audio":true,"keys":"shortcuts"}'
+ipc open >/dev/null
+expect '.annotate and .microphone and (.desktopAudio | not)'
+is "$(ipc press recording-microphone-toggle)" pressed
+expect '(.microphone | not)'
+is "$(ipc call selectKind meeting)" selected
+expect '.preset == "meeting" and .target == "monitor" and .microphone and .desktopAudio'
+is "$(ipc shows recording-annotate-toggle)" no
 is "$(ipc shows recording-key-display)" no
 is "$(ipc call selectKeys all)" selected
 is "$(ipc shows recording-key-warning)" no
@@ -116,13 +127,15 @@ shot setup-meeting
 is "$(ipc press recording-start)" pressed
 sent '{"cmd":"start","preset":"meeting","target":"monitor","output":"HEADLESS-1","microphone":true,"desktop_audio":true,"keys":"off"}'
 ipc open >/dev/null
-is "$(ipc shows recording-key-display)" no
-is "$(ipc call selectPreset record)" selected
-expect '(.microphone | not) and (.desktopAudio | not)'
-is "$(ipc call selectPreset nonsense)" invalid
-is "$(ipc call selectPreset annotate)" selected
+expect '.kind == "record" and .annotate and .target == "region" and .microphone and (.desktopAudio | not)'
+is "$(ipc call selectKind nonsense)" invalid
 is "$(ipc shows recording-key-display)" yes
-is "$(ipc call selectTarget window)" selected
+is "$(ipc press recording-target-window)" pressed
+expect '.target == "window"'
+is "$(ipc call selectKind meeting)" selected
+is "$(ipc press recording-target-region)" pressed
+is "$(ipc call selectKind record)" selected
+expect '.target == "window"'
 is "$(ipc call toggleDrawer displays)" displays
 is "$(ipc call chooseMonitor missing)" invalid
 is "$(ipc call chooseMonitor SIDE-1)" selected

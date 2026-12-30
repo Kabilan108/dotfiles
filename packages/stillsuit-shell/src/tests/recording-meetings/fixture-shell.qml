@@ -50,9 +50,6 @@ ShellRoot {
         property string pendingKind: ""
         property int togglePauseCount: 0
         property int dismissCount: 0
-        function presetDefaults(preset) {
-            return ({})
-        }
         function can(action) {
             return true
         }

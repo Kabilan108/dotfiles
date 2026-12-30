@@ -68,10 +68,6 @@ Scope {
         return connected && !commandPending && actions.indexOf(action) !== -1
     }
 
-    function presetDefaults(preset) {
-        return _object(defaults[preset])
-    }
-
     function send(command, fields) {
         var socket = socketLoader.item
         if (!connected || !socket)
