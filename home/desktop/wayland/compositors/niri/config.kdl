@@ -109,6 +109,11 @@ window-rule {
     block-out-from "screen-capture"
 }
 
+layer-rule {
+    match namespace="^dictator-capture-toolbar$"
+    block-out-from "screen-capture" kind="hide"
+}
+
 window-rule {
     match title="^Picture[- ]in[- ][Pp]icture$"
     open-floating true
