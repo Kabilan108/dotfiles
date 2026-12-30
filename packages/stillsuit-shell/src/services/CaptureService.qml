@@ -46,6 +46,7 @@ Scope {
     property string pendingId: ""
     property string pendingKind: ""
     property string answeredKind: ""
+    property string _copyTarget: ""
     property string replyError: ""
     property int _nextId: 0
 
@@ -112,7 +113,13 @@ Scope {
         return _perform("draw", "draw")
     }
     function copy() {
-        return _perform("copy", "copy")
+        var outcome = _perform("copy", "copy")
+        if (outcome === "started")
+            _copyTarget = _lastPath()
+        return outcome
+    }
+    function _lastPath() {
+        return String(lastRecording && lastRecording.recording || "")
     }
     function forgetCopy() {
         if (answeredKind === "copy")
@@ -136,8 +143,9 @@ Scope {
 
     function _finishCommand(error) {
         replyTimer.stop()
-        replyError = String(error || "")
-        answeredKind = pendingKind
+        var outdated = pendingKind === "copy" && _copyTarget !== _lastPath()
+        replyError = outdated ? "" : String(error || "")
+        answeredKind = outdated ? "" : pendingKind
         pendingId = ""
         pendingKind = ""
     }

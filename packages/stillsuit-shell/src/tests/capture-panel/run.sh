@@ -287,6 +287,13 @@ expect '.pending == "copy"'
 is "$(ipc shows recording-copy-last)" yes
 is "$(ipc label recording-copy-last)" "Last recording: copy again"
 is "$(ipc press recording-copy-last)" disabled
+control "{\"state\":{\"phase\":\"idle\",\"last\":{\"recording\":\"/tmp/newer.mp4\"},$after,$defaults}}"
+sleep 0.2
+control "$(tail -n 1 "$log" | jq -c '{raw: ({type: "reply", id: .id, ok: true} | tojson)}')"
+expect '.pending == ""'
+is "$(ipc label recording-copy-last)" "Last recording: copy again"
+is "$(ipc press recording-copy-last)" pressed
+expect '.pending == "copy"'
 control '{"drop":true,"silent":false}'
 expect '.connection == "connected" and .phase == "idle" and .pending == ""'
 is "$(ipc label recording-copy-last)" "Last recording: copy again"
