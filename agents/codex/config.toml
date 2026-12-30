@@ -381,6 +381,9 @@ trust_level = "trusted"
 [projects."/home/kabilan/repos/scout"]
 trust_level = "trusted"
 
+[projects."/home/kabilan/repos/executor-apps"]
+trust_level = "trusted"
+
 [tui]
 screen_reader_detection_done = true
 
