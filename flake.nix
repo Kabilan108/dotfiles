@@ -67,7 +67,6 @@
             ./modules/nixos/helium.nix
             ./modules/nixos/modretro-chromatic.nix
             ./modules/nixos/desktop-wayland.nix
-            inputs."niri-flake".nixosModules.niri
             ./modules/nixos/wayland/niri.nix
           ]
           ++ modules;
@@ -173,11 +172,6 @@
     };
     home-manager = {
       url = "github:nix-community/home-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    "niri-flake" = {
-      url = "github:sodiboo/niri-flake";
-      inputs.niri-unstable.url = "github:niri-wm/niri";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     stylix = {

@@ -2,7 +2,6 @@
 
 ## niri.nix
 
-- Keep the `niri-unstable` input override to github:niri-wm/niri in `flake.nix`. niri-flake stopped bumping its own pin in August 2026, and fixes such as SHM screencasting on NVIDIA arrive only through ours. Remove the override when niri-flake tracks niri again.
-- Build niri from niri-flake's overlay applied to our nixpkgs, never from niri-flake's packages. niri needs the system glibc to load newer Mesa drivers.
-- Keep `libdisplay-info_0_2` from `packages/libdisplay-info/0.2.nix` in the overlay. The pinned niri revision requires libdisplay-info 0.2, which newer nixpkgs removed. Remove the vendored package once niri no longer needs 0.2.
-- Leave `doCheck = false` on `niri-unstable`. The check phase rebuilds the crate graph for cargo test, about 7 of the 20 minutes niri takes in the cache CI, and upstream CI already runs the tests.
+- Take niri from nixpkgs with no override. The build then comes from cache.nixos.org; any override makes both hosts compile it, and it is no longer in `ci/cache-packages`. If an unreleased fix is needed, override the source, add niri back to that list, and drop both at the next release.
+- Keep the `polkit-kde-agent` user service. The nixpkgs niri module starts no polkit agent, so desktop apps that ask for a password would fail without a prompt.
+- Keep `useNautilus = false`. Scout is the file chooser (`modules/home/scout.nix`), and the option would install Nautilus only to back the portal it replaces.

@@ -220,13 +220,12 @@ when generating the first sk key.
 ## Binary cache (decided 2026-11-01)
 
 CI builds the expensive packages (`ci/cache-packages`) and publishes them to
-`kabilan108.cachix.org`. Most build on free GitHub runners; niri, dictator-gui
+`kabilan108.cachix.org`. Most build on free GitHub runners; dictator-gui
 and disktree build on Namespace runners, which then hold the push token
 ([ADR 0010](adr/0010-heavy-cache-builds-on-namespace-runners.md)). There is no cache on sietch:
 sietch runs agents, so a cache it signed would let them choose what jacurutu
-installs. ghostty comes from `ghostty.cachix.org`; niri.cachix.org is off,
-since niri builds against our nixpkgs and that cache only ever served crate
-tarballs.
+installs. ghostty comes from `ghostty.cachix.org`, and niri comes from
+`cache.nixos.org` with the rest of nixpkgs.
 
 GitHub runs the workflow file from the commit that triggered the run, so
 whoever creates the trigger chooses the code that gets the push token. A

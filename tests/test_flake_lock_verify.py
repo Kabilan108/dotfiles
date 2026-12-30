@@ -580,6 +580,41 @@ class FlakeLockVerify(unittest.TestCase):
         out = self.verify("7", code=0)
         self.assertIn("home-manager/data: source declared by the root flake.nix", out)
 
+    def open_undeclared_input_pr(self, override: dict[str, Any] | None, edge: str | list[str]) -> None:
+        flake = copy.deepcopy(ROOT_FLAKE)
+        if override is not None:
+            flake["inputs"]["home-manager"].setdefault("inputs", {})["implicit"] = override
+        (self.work / "flake.nix").write_text(json.dumps(flake))
+        self.set_base(base_root_lock())
+        pr = updated_root_lock()
+        pr["nodes"]["home-manager"]["inputs"]["implicit"] = edge
+        self.open_pr(pr)
+
+    def test_undeclared_input_overridden_with_follows_passes(self) -> None:
+        self.open_undeclared_input_pr({"follows": "nixpkgs"}, ["nixpkgs"])
+        out = self.verify("7", code=0)
+        self.assertNotIn("FAIL", out)
+
+    def test_undeclared_input_bound_elsewhere_than_its_follows_fails(self) -> None:
+        self.open_undeclared_input_pr({"follows": "nixpkgs"}, ["boot-nixpkgs"])
+        out = self.verify("7", code=1)
+        self.assertIn("home-manager/implicit: the root flake.nix declares follows 'nixpkgs'", out)
+
+    def test_undeclared_input_with_its_own_node_fails(self) -> None:
+        self.open_undeclared_input_pr({"follows": "nixpkgs"}, "nixpkgs")
+        out = self.verify("7", code=1)
+        self.assertIn("home-manager/implicit: the root flake.nix declares follows 'nixpkgs'", out)
+
+    def test_undeclared_input_overridden_with_a_source_fails(self) -> None:
+        self.open_undeclared_input_pr({"url": "github:NixOS/nixpkgs/nixos-unstable"}, "nixpkgs")
+        out = self.verify("7", code=1)
+        self.assertIn("home-manager/implicit: no flake.nix declares this input", out)
+
+    def test_undeclared_input_without_an_override_fails(self) -> None:
+        self.open_undeclared_input_pr(None, ["nixpkgs"])
+        out = self.verify("7", code=1)
+        self.assertIn("home-manager/implicit: no flake.nix declares this input", out)
+
     def test_removed_input_still_declared_fails(self) -> None:
         root = updated_root_lock()
         del root["nodes"]["home-manager"]["inputs"]["old"], root["nodes"]["nixpkgs_3"]

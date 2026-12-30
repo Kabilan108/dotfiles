@@ -1,27 +1,28 @@
+{ pkgs, ... }:
 {
-  inputs,
-  pkgs,
-  ...
-}:
-{
-  nixpkgs.overlays = [
-    inputs."niri-flake".overlays.niri
-    (_final: prev: {
-      libdisplay-info_0_2 = prev.callPackage ../../../packages/libdisplay-info/0.2.nix { };
-      niri-unstable = prev.niri-unstable.overrideAttrs { doCheck = false; };
-    })
-  ];
-
-  niri-flake.cache.enable = false;
-
   programs.niri = {
     enable = true;
-    package = pkgs.niri-unstable;
+    useNautilus = false;
+  };
+
+  systemd.user.services.polkit-kde-agent = {
+    description = "KDE polkit authentication agent";
+    wantedBy = [ "niri.service" ];
+    after = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    serviceConfig = {
+      Type = "simple";
+      ExecStart = "${pkgs.kdePackages.polkit-kde-agent-1}/libexec/polkit-kde-authentication-agent-1";
+      Restart = "on-failure";
+      RestartSec = 1;
+      TimeoutStopSec = 10;
+    };
   };
 
   security.pam.services.swaylock = { };
 
-  xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gnome ];
-
-  environment.systemPackages = [ pkgs.xwayland-satellite ];
+  environment.systemPackages = [
+    pkgs.xdg-utils
+    pkgs.xwayland-satellite
+  ];
 }

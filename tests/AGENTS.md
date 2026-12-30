@@ -17,3 +17,7 @@
 - `alert.nasFreePercent = 100` keeps free space below the threshold on every run, so the test can see the first success alert and the next one stay quiet.
 - The `partial` job backs up `/sys/bus/pci/rescan` because it is write-only in sysfs: even root's read fails, so restic exits 3.
 - `stale_check()` runs `systemctl reset-failed` before each start because back-to-back starts would trip systemd's start limit.
+
+## Fleet alert VM test (`fleet-alert.nix`)
+
+- Allow a few `OnFailure` triggers, not exactly one. When the VM's network card appears, `network-addresses-eth1.service` pulls in `sysinit.target` again, which retries the failing unit. The alert loop this test guards against triggers thousands of times and boot never finishes.
