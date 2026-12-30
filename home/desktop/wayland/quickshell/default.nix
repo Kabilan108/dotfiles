@@ -47,7 +47,7 @@ let
     name = "stillsuit-publish";
     runtimeInputs = [ pkgs.pagebin ];
     text = ''
-      exec pagebin publish --json --no-infer "$1"
+      exec pagebin publish --json --no-infer --share-ttl 7d "$1"
     '';
   };
   openHelper = pkgs.writeShellApplication {
