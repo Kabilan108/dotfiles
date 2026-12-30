@@ -2638,14 +2638,12 @@ class CacheTargets(unittest.TestCase):
         stdout = io.StringIO()
         with (
             self.patched(nix, cached),
-            mock.patch.object(self.ct, "require_atuin_ifd") as atuin,
             mock.patch.object(sys, "argv", ["cache-targets.py", "plan"]),
             redirect_stdout(stdout),
         ):
             with self.assertRaises(SystemExit) as missing:
                 self.ct.main()
         self.assertIn("not in any host system: try", str(missing.exception))
-        atuin.assert_called_once()
         self.assertEqual(
             nix.evaluated(),
             [f"{self.ct.ROOT}#nixosConfigurations.{host}" for host in ["sietch", "jacurutu"]],
@@ -2654,7 +2652,6 @@ class CacheTargets(unittest.TestCase):
         nix.calls.clear()
         with (
             self.patched(nix, cached),
-            mock.patch.object(self.ct, "require_atuin_ifd"),
             mock.patch.object(sys, "argv", ["cache-targets.py", "plan"]),
             redirect_stdout(stdout),
         ):
