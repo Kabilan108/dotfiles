@@ -22,6 +22,7 @@ in
 
   programs.scout = {
     enable = true;
+    settings.theme = "layered";
     actions.share = {
       label = "Share on PageBin";
       command = lib.getExe sharePagebin;

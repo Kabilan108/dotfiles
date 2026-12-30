@@ -15,6 +15,9 @@
         with a jacurutu output in neither the local store nor the cache, in
         file order. FLAKE (default: this checkout) names the commit to
         evaluate. It evaluates jacurutu only, so deploy-wait can run it there.
+    cache-targets.py heavy-plan FLAKE
+        Print {"packages": [...], "outputs": [...]}. Packages need CI.
+        Outputs are all missing local # wait paths, including cache hits.
 
 Reading the derivations out of each host's system closure means CI builds
 exactly what the hosts would, and nothing they don't use.
@@ -133,9 +136,8 @@ def closure(flake: str, host: str) -> list[str]:
 
 def find(
     names: list[str], flake: str, hosts: list[str]
-) -> tuple[dict[str, dict[str, list[str]]], set[str]]:
-    """Map each pname to {drv path: [output paths]} across hosts, and the
-    pnames seen in any of their systems."""
+) -> dict[str, dict[str, list[str]]]:
+    """Map each pname to {drv path: [output paths]} across hosts."""
     name_re = re.compile(
         r"/[a-z0-9]{32}-(?:" + "|".join(map(re.escape, names)) + r")-[^/]*\.drv$"
     )
@@ -144,38 +146,41 @@ def find(
         candidates.update(p for p in closure(flake, host) if name_re.search(p))
 
     found: dict[str, dict[str, list[str]]] = {name: {} for name in names}
-    seen: set[str] = set()
     for path, drv in show(sorted(candidates)).items():
         pname = drv.get("env", {}).get("pname")
         outputs = drv.get("outputs", {}).values()
         if pname not in found or any("hash" in o or "hashAlgo" in o for o in outputs):
             continue
-        seen.add(pname)
-        outs = sorted(store_path(o["path"]) for o in outputs)
-        if not all(cached(out, UPSTREAM) for out in outs):
-            found[pname][path] = outs
-    return found, seen
+        found[pname][path] = sorted(store_path(o["path"]) for o in outputs)
+    return found
 
 
 def targets(names: list[str]) -> dict[str, dict[str, list[str]]]:
     """Map each pname to {drv path: [output paths]} across all hosts."""
-    found, seen = find(names, str(ROOT), HOSTS)
-    missing = [name for name in names if name not in seen]
+    found = find(names, str(ROOT), HOSTS)
+    missing = [name for name in names if not found[name]]
     if missing:
         sys.exit(f"cache-targets: not in any host system: {' '.join(missing)}")
-    return found
+    return {
+        name: {drv: outs for drv, outs in drvs.items() if not all(cached(o, UPSTREAM) for o in outs)}
+        for name, drvs in found.items()
+    }
 
 
-def heavy(flake: str) -> list[str]:
-    """The heavy pnames WAIT_HOST would have to build itself."""
+def heavy(flake: str) -> dict[str, list[str]]:
+    """Separate the jobs to wait for from the outputs to fetch."""
     names = heavy_packages()
-    found, _ = find(names, flake, [WAIT_HOST])
+    found = find(names, flake, [WAIT_HOST])
     outs = {name: sorted({o for paths in drvs.values() for o in paths}) for name, drvs in found.items()}
     every = sorted({o for paths in outs.values() for o in paths})
     absent = set()
     if every:
         absent = set(run("nix-store", "--check-validity", "--print-invalid", *every).split())
-    return [name for name in names if any(o in absent and not cached(o) for o in outs[name])]
+    pending = [
+        name for name in names
+        if any(o in absent and not cached(o, UPSTREAM) and not cached(o) for o in outs[name])
+    ]
+    return {"packages": pending, "outputs": sorted(absent)}
 
 
 def cached(path: str, cache: str = CACHE) -> bool:
@@ -209,9 +214,9 @@ def main() -> None:
             import_drvs(name, Path(cache), drvs)
         case ["drvs", name] if name in packages():
             print("\n".join(targets([name])[name]))
-        case ["heavy"]:
-            print(json.dumps(heavy(str(ROOT))))
-        case ["heavy", flake]:
+        case ["heavy", *args] if len(args) <= 1:
+            print(json.dumps(heavy(args[0] if args else str(ROOT))["packages"]))
+        case ["heavy-plan", flake]:
             print(json.dumps(heavy(flake)))
         case _:
             sys.exit(__doc__)

@@ -64,6 +64,30 @@ pause() {
   sleep "$1" || true
 }
 
+prefetch() {
+  local attempt
+  if [[ -n $paths ]]; then
+    local -a outputs
+    mapfile -t outputs <<<"$paths"
+    echo "Fetching heavy packages into the local store."
+    for attempt in 1 2 3; do
+      ((interrupted)) && give_up ""
+      if sudo nix-store --realise --option narinfo-cache-negative-ttl 0 \
+        --option max-jobs 0 --option builders "" "${outputs[@]}" &&
+        nix-store --check-validity "${outputs[@]}"; then
+        break
+      fi
+      if ((interrupted || attempt == 3)); then
+        give_up "Couldn't fetch every heavy package for $tag."
+      fi
+      echo "Retrying the download in 3 seconds."
+      pause 3
+    done
+  fi
+  echo "Every heavy package is in the local store."
+  exit 0
+}
+
 if [[ -z $commit ]]; then
   commit=$(git -C "$repo" rev-parse --verify --quiet "refs/tags/$tag^{commit}") ||
     give_up "deploy-wait: no tag $tag in $repo."
@@ -80,13 +104,15 @@ fi
 
 echo "Checking which heavy packages $tag would compile here."
 if ! git -C "$repo" archive "$commit" ci | tar -x -C "$work" ||
-  ! planned=$(python3 "$work/ci/cache-targets.py" heavy "git+file://$top?rev=$commit") ||
-  ! names=$(jq -r 'if type == "array" and all(.[]; type == "string") then .[] else error("not a list of names") end' <<<"$planned"); then
+  ! planned=$(python3 "$work/ci/cache-targets.py" heavy-plan "git+file://$top?rev=$commit") ||
+  ! names=$(jq -er '.packages | select(type == "array" and all(.[]; type == "string")) | join("\n")' <<<"$planned") ||
+  ! paths=$(jq -er '.outputs | select(type == "array" and all(.[];
+      test("\\A/nix/store/[0-9a-z]{32}-[a-zA-Z0-9+._?=-]+\\z") and (endswith(".drv") | not)))
+    | join("\n")' <<<"$planned"); then
   give_up "Couldn't tell which heavy packages $tag needs."
 fi
 if [[ -z $names ]]; then
-  echo "Every heavy package is in the local store or the cache."
-  exit 0
+  prefetch
 fi
 mapfile -t pending <<<"$names"
 echo "Without CI this build would compile: ${pending[*]}"
@@ -153,8 +179,7 @@ while :; do
       give_up "CI didn't publish ${failed[*]}. $url"
     fi
     if ((${#still[@]} == 0)); then
-      echo "CI has published everything this build needs."
-      exit 0
+      prefetch
     fi
     pending=("${still[@]}")
     waiting=${waiting%, }

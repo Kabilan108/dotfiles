@@ -37,6 +37,8 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stdout
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -2175,11 +2177,20 @@ class DeployWait(DeployGate):
         bin_dir.mkdir()
         stubs = {
             "python3": (
-                '[[ $# == 3 && $1 == */ci/cache-targets.py && $2 == heavy ]] || exit 96\n'
+                '[[ $# == 3 && $1 == */ci/cache-targets.py && $2 == heavy-plan ]] || exit 96\n'
                 f'printf "%s\\n" "$3" > "{self.tmp}/planner-flake"\n'
                 f'cp "$1" "{self.tmp}/planner-script"\n'
                 '[[ ${TEST_PLANNER_EXIT:-0} == 0 ]] || exit "$TEST_PLANNER_EXIT"\n'
                 f'cat "{self.tmp}/heavy.json"'
+            ),
+            "sudo": (
+                f'echo "$*" >> "{self.tmp}/sudo"\n'
+                '[[ $1 == nix-store ]] || exit 96\n'
+                'exec "$@"'
+            ),
+            "nix-store": (
+                f'echo "$*" >> "{self.tmp}/fetches"\n'
+                '[[ $1 != --check-validity ]] || exit "${TEST_INVALID:-0}"'
             ),
             "gh": (
                 f'd="{self.tmp}/gh"\n'
@@ -2200,8 +2211,12 @@ class DeployWait(DeployGate):
         self.env.update(DEPLOY_WAIT_POLL="0", DEPLOY_WAIT_FIND="3", DEPLOY_WAIT_TIMEOUT="20")
         self.cmd = ["bash", str(SCRIPTS / "deploy-wait.sh"), "-C", str(self.work), T1]
 
-    def heavy(self, names: list[str] | str) -> None:
-        (self.tmp / "heavy.json").write_text(names if isinstance(names, str) else json.dumps(names))
+    def heavy(self, names: list[str] | str, outputs: list[str] | None = None) -> None:
+        if isinstance(names, list):
+            if outputs is None:
+                outputs = [f"/nix/store/{'a' * 32}-{name}" for name in names]
+            names = json.dumps({"packages": names, "outputs": outputs})
+        (self.tmp / "heavy.json").write_text(names)
 
     def respond(self, kind: str, *responses: object) -> None:
         for i, response in enumerate(responses, 1):
@@ -2230,7 +2245,8 @@ class DeployWait(DeployGate):
         self.heavy([])
         r = self.wait()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("Every heavy package is in the local store or the cache.", r.stdout)
+        self.assertIn("Every heavy package is in the local store.", r.stdout)
+        self.assertEqual(self.lines("sudo"), [])
         self.assertEqual(self.gh_calls(), [])
         self.assertEqual((self.tmp / "planner-script").read_text(), "committed planner\n")
         self.assertEqual(
@@ -2264,7 +2280,13 @@ class DeployWait(DeployGate):
         self.assertIn("Waiting on niri: plan in_progress, ghostty: plan in_progress.", r.stdout)
         self.assertIn("ghostty was in the cache by the time CI planned.", r.stdout)
         self.assertIn("CI published niri.", r.stdout)
-        self.assertTrue(r.stdout.endswith("CI has published everything this build needs.\n"), r.stdout)
+        self.assertTrue(r.stdout.endswith("Every heavy package is in the local store.\n"), r.stdout)
+        outputs = f"/nix/store/{'a' * 32}-niri /nix/store/{'a' * 32}-ghostty"
+        self.assertEqual(self.lines("fetches"), [
+            "--realise --option narinfo-cache-negative-ttl 0 --option max-jobs 0 "
+            f"--option builders  {outputs}",
+            f"--check-validity {outputs}",
+        ])
         calls = self.gh_calls()
         lists = [c for c in calls if c.startswith("run list")]
         self.assertEqual(len(lists), 2)
@@ -2275,6 +2297,63 @@ class DeployWait(DeployGate):
             [c for c in calls if c.startswith("run view")],
             ["run view 7 --repo owner/dotfiles --json status,conclusion,jobs"] * 3,
         )
+
+    def test_cached_output_after_a_real_nix_miss(self) -> None:
+        (self.tmp / "wait-bin/nix-store").unlink()
+        cache = self.tmp / "cache"
+        fixture = self.tmp / "fixture"
+        fixture.write_text("published")
+        self.env.update(
+            NIX_CONF_DIR=str(self.tmp),
+            NIX_USER_CONF_FILES="",
+            NIX_CONFIG="experimental-features = nix-command flakes\nsubstituters =",
+            NIX_REMOTE=f"local?root={self.tmp}/producer",
+            XDG_CACHE_HOME=str(self.tmp / "xdg"),
+        )
+        added = self.run_cmd(["nix", "store", "add-file", str(fixture)])
+        self.assertEqual(added.returncode, 0, added.stderr)
+        output = added.stdout.strip()
+        copied = self.run_cmd(["nix", "copy", "--to", cache.as_uri(), output])
+        self.assertEqual(copied.returncode, 0, copied.stderr)
+        [info] = cache.glob("*.narinfo")
+        hidden = info.rename(self.tmp / "unpublished")
+        handler = partial(SimpleHTTPRequestHandler, directory=str(cache))
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                self.env["NIX_REMOTE"] = f"local?root={self.tmp}/consumer"
+                self.env["NIX_CONFIG"] += f" http://127.0.0.1:{server.server_port}"
+                fetch = ["nix-store", "--realise", output]
+                self.assertNotEqual(self.run_cmd(fetch).returncode, 0)
+                hidden.rename(info)
+                self.assertNotEqual(self.run_cmd(fetch).returncode, 0)
+                self.heavy([], [output])
+                r = self.wait()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(self.gh_calls(), [])
+                self.assertEqual(Path(f"{self.tmp}/consumer{output}").read_text(), "published")
+            finally:
+                server.shutdown()
+
+    def test_invalid_after_fetch_retries_and_asks(self) -> None:
+        self.heavy([], [f"/nix/store/{'a' * 32}-ghostty"])
+        sleep = self.tmp / "wait-bin/sleep"
+        sleep.write_text("#!/usr/bin/env bash\nexit 0\n")
+        sleep.chmod(0o755)
+        self.env["TEST_INVALID"] = "1"
+        r = self.wait()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(len(self.lines("sudo")), 3)
+        self.assertIn("no terminal to ask", r.stderr)
+        code, out = self.at_terminal(self.cmd, "y\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Build locally anyway? [y/N]", out)
+
+    def test_bad_output_never_reaches_sudo(self) -> None:
+        for path in ["--option", f"/nix/store/{'a' * 32}-foo.drv", "/tmp/path"]:
+            self.heavy([], [path])
+            self.assertEqual(self.wait().returncode, 1)
+            self.assertEqual(self.lines("sudo"), [])
 
     def test_a_failed_job_asks(self) -> None:
         self.heavy(["niri"])
@@ -2410,7 +2489,7 @@ class DeployWait(DeployGate):
         self.heavy([])
         r = self.wait(DEPLOY_REPO_URL=f"file://{self.tmp}/nowhere.git")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("Every heavy package is in the local store or the cache.", r.stdout)
+        self.assertIn("Every heavy package is in the local store.", r.stdout)
 
     def test_a_job_waiting_for_approval_says_so(self) -> None:
         self.heavy(["niri"])
@@ -2614,7 +2693,9 @@ class CacheTargets(unittest.TestCase):
     def test_heavy_lists_what_jacurutu_would_compile(self) -> None:
         nix, cached = self.fixture()
         with self.patched(nix, cached):
-            self.assertEqual(self.ct.heavy("git+file:///r?rev=abc"), ["dictator-gui", "dictator"])
+            plan = self.ct.heavy("git+file:///r?rev=abc")
+        self.assertEqual(plan["packages"], ["dictator-gui", "dictator"])
+        self.assertEqual(plan["outputs"], sorted(o for o in nix.invalid if "pagebin" not in o))
         self.assertEqual(nix.evaluated(), ["git+file:///r?rev=abc#nixosConfigurations.jacurutu"])
         self.assertFalse(any("sietch" in " ".join(c) for c in nix.calls), nix.calls)
 
@@ -2622,7 +2703,7 @@ class CacheTargets(unittest.TestCase):
         nix, cached = self.fixture()
         nix.invalid = set()
         with self.patched(nix, cached):
-            self.assertEqual(self.ct.heavy("x"), [])
+            self.assertEqual(self.ct.heavy("x"), {"packages": [], "outputs": []})
 
     def test_main_prints_the_heavy_list(self) -> None:
         nix, cached = self.fixture()
