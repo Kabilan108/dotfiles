@@ -136,6 +136,7 @@ class Declaration:
     follows: list[str] | None
     source: dict[str, Any] | None
     flake: bool = True
+    implicit: bool = False
 
 
 class Inherit(Exception):
@@ -477,6 +478,10 @@ class Verifier:
         Follows are relative to the flake that declares them. The `flake`
         flag comes from the input's own declaration even when an override
         supplies the source.
+
+        A flake can also take an input as an `outputs` argument without
+        declaring it. That is accepted only when the outermost override for it
+        is a follows, so it can reuse a checked input but never bring a source.
         """
         specs: list[tuple[dict[str, Any] | None, str]] = []
         for depth in range(len(path)):
@@ -487,7 +492,12 @@ class Verifier:
             specs.append((spec if isinstance(spec, dict) else None, where))
         own, own_where = specs[-1]
         if own is None:
-            return None
+            override = next(((d, spec, where) for d, (spec, where) in enumerate(specs) if spec), None)
+            if override is None or "follows" not in override[1]:
+                return None
+            depth, spec, where = override
+            target = [step for step in spec["follows"].split("/") if step]
+            return Declaration(where, [*path[:depth], *target], None, implicit=True)
         flake = own.get("flake", True)
         for depth, (spec, where) in enumerate(specs):
             if spec is None:
@@ -541,7 +551,7 @@ class Verifier:
             decl = self.declaration(pr, path, root_flake, path_status)
         except Inherit as err:
             return err.status, err.note
-        if decl is not None:
+        if decl is not None and not decl.implicit:
             return FAIL, f"removed from the lock, but {decl.where} still declares it"
         return PASS, "no flake.nix declares it any more"
 

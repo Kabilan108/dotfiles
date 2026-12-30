@@ -37,6 +37,9 @@ The permission model for these services is in `docs/security-hardening.md` ("Sel
 - Keep `rsize` and `wsize` at 1 MiB on the sealed mounts. With `seal` the CIFS client encrypts each request in a buffer sized from them, and at the 4 MiB default that is an order-4 allocation, which failed under memory fragmentation mid-copy (ENOMEM on close).
 - Keep `/library` mounted at boot, read-only and `hard`. While the NAS is away, reads wait instead of failing, so a Jellyfin library scan can't see files vanish.
 - Keep Jellyfin's library at `/media`. Its database stores the `/media/...` paths from the old container, and keeping them valid preserves watch state and metadata.
+- Keep `/dev/nvidiactl` and both `/dev/nvidia-uvm*` nodes in Jellyfin's `DeviceAllow`. Enabling hardware acceleration makes the NixOS module allow only `/dev/nvidia0`, and CUDA decode and NVENC also need the control and UVM devices.
+- Leave HEVC RExt (4:2:2/4:4:4) hardware decoding off and AV1 hardware encoding off. sietch's RTX 3090 can't do either.
+- Keep `forceEncodingConfig` on. Jellyfin already has an `encoding.xml`, and without it the module only writes the file on first start, so the Nix settings would be ignored.
 - Keep `_netdev` on the `/media` bind. As a plain local bind it joined `local-fs.target`, which then waited on `/library` and the network, and systemd broke that cycle at boot by mounting `/library` before the network.
 
 ## Media acquisition (`media-arr.nix`, `mullvad-relays.nix`)
