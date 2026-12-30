@@ -78,7 +78,7 @@ code can't show live in two places:
 - Keep the `darkline` input in `flake.nix` on upstream's `production` branch. Upstream moves it only to promote a stable release, so the weekly flake update brings in releases; its default branch, `dev`, takes every merge. Build it with `final.callPackage` on upstream's package file, because its flake has no overlay and its own package output misses this overlay set.
 - Bring pagebin in through its overlay, not its flake package. `bun build --compile` embeds the bun that builds it, so the overlay makes it use this overlay set's bun.
 - Keep the two agenix copies of `secrets/nix-access-tokens.age` in `user.nix` and reach them through links included with `!include`. Root's Nix must read a root-owned copy, because a kabilan-owned file included from the system Nix config could be rewritten to load plugins into root's Nix. The links exist because the Codex sandbox hides the agenix runtime directory: Nix ignores its whole config when an include path sits in a hidden directory, but skips an unreadable link.
-- Keep `rightcontrol = "rightcontrol"` in the keyd settings in `configuration.nix`. keyd otherwise sends Right Ctrl through its `control` layer as a left Ctrl, and niri's `Control_R` push-to-talk bind for Dictator never fires.
+- Keep `rightcontrol = "rightcontrol"` in the keyd settings in `configuration.nix`. keyd otherwise sends Right Ctrl through its `control` layer as a left Ctrl.
 - Keep jacurutu's key on the sietch-only Android secrets in `secrets.nix` (the Hark release keystore and signing properties, and the personal keystore). It is the second way to recover them, and losing them means re-signing every app on Tony's phone.
 
 ## Rules
