@@ -9,7 +9,7 @@ let
       cd ${projects}
       export BLEED_RELAY=${origin}
       export BLEED_PROJECTS_DIR=${projects}
-      exec ${lib.getExe pkgs.bleed} mcp "$@"
+      exec ${lib.getExe pkgs.bleed} mcp --renderer browser "$@"
     '';
   };
 in

@@ -11,6 +11,10 @@ The permission model for these services is in `docs/security-hardening.md` ("Sel
 - Keep stdout and stderr on null and the query log off. Blocky's `log.privacy` redaction preserves name lengths and isn't applied to every error. Turn output back on only while debugging.
 - `LimitCORE=0` and `MemorySwapMax=0` are set on nginx and tailscaled as well as Blocky because Tailscale Serve and the nginx front both handle decrypted DoH messages. The limits apply to everything those two services do on the host.
 
+## Bleed (`bleed.nix`)
+
+- Keep `--renderer browser` in `bleed-mcp`. By default, one failed Chromium start switches the rest of the session to Bleed's CPU renderer, which draws all text in a pixel font and reports it only on stderr, which T3 discards. With the flag the render fails with an error, and the next call starts Chromium again.
+
 ## CPA (`cliproxyapi.nix`, `cpa-usage-front.nix`)
 
 - The admin front forwards `/v8/management/`, `/v0/management/` and `GET /v1/models` because the pinned dashboard calls v8, probes v0 for old backends, and fills its model list card from `/v1/models`. Check those three again when bumping the panel.
