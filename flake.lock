@@ -193,11 +193,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798675680,
-        "narHash": "sha256-aLbiEzP4H+oZuI85urwNmXYko5ns1WUgTUAj+ErVVJU=",
+        "lastModified": 1798694295,
+        "narHash": "sha256-aE6IZqnCslNhb2i+UotvjQwnSaBYF2PrAmad+UdqWPE=",
         "owner": "kabilan108",
         "repo": "dictator",
-        "rev": "11bfedd0cead6f09fa326e52a6af483241371096",
+        "rev": "4c7d164188b2cbfbac2d359e7960f423b1dead11",
         "type": "github"
       },
       "original": {
