@@ -292,6 +292,8 @@ def test_load_siren_vocabulary_handles_missing_empty_and_malformed_files(
     empty = tmp_path / "empty.json"
     empty.write_text(json.dumps({"version": 1, "terms": []}))
     assert load_vocab(empty) == []
+    empty.write_text(json.dumps({"version": 2, "entries": []}))
+    assert load_vocab(empty) == []
 
     broken = tmp_path / "broken.json"
     broken.write_text("{not valid json")
@@ -300,14 +302,33 @@ def test_load_siren_vocabulary_handles_missing_empty_and_malformed_files(
     wrong_shape = tmp_path / "wrong.json"
     wrong_shape.write_text(json.dumps({"version": 1, "terms": "Claude"}))
     assert load_vocab(wrong_shape) is None
+    wrong_shape.write_text(json.dumps({"version": 2, "entries": [{"aliases": ["one"]}]}))
+    assert load_vocab(wrong_shape) is None
 
 
+@pytest.mark.parametrize(
+    "glossary",
+    [
+        {"version": 1, "terms": ["Stillsuit", "E-BOOST"]},
+        {
+            "version": 2,
+            "entries": [
+                {"term": "Stillsuit", "aliases": ["still suit"]},
+                {"term": " E-BOOST "},
+                {"term": "e-boost"},
+            ],
+        },
+    ],
+)
 def test_submit_transcript_job_sends_dictator_vocabulary_when_present(
-    tmp_path: Path, executor: FakeExecutor, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    executor: FakeExecutor,
+    monkeypatch: pytest.MonkeyPatch,
+    glossary: dict[str, Any],
 ) -> None:
     env, _, _, _ = pipeline_env(tmp_path, executor)
     glossary_file = tmp_path / "glossary.json"
-    glossary_file.write_text(json.dumps({"version": 1, "terms": ["Stillsuit", "E-BOOST"]}))
+    glossary_file.write_text(json.dumps(glossary))
     env["MEETING_MINUTES_SIREN_VOCABULARY"] = str(glossary_file)
     namespace = load_script(env, monkeypatch)
 

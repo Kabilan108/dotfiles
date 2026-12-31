@@ -1022,16 +1022,25 @@ def load_siren_vocabulary(path: Path | None = None) -> list[str] | None:
         )
         return None
 
-    if not isinstance(raw, dict) or not isinstance(raw.get("terms"), list):
-        print(
-            f"warning: ignoring malformed Siren vocabulary {source}: expected object with 'terms' list",
-            file=sys.stderr,
-        )
+    items = None
+    if isinstance(raw, dict):
+        if raw.get("version", 1) == 1:
+            items = raw.get("terms")
+        elif raw.get("version") == 2:
+            entries = raw.get("entries")
+            if isinstance(entries, list) and all(
+                isinstance(entry, dict) and isinstance(entry.get("term"), str)
+                for entry in entries
+            ):
+                items = [entry["term"] for entry in entries]
+
+    if not isinstance(items, list):
+        print(f"warning: ignoring malformed Siren vocabulary {source}", file=sys.stderr)
         return None
 
     seen: set[str] = set()
     terms: list[str] = []
-    for item in raw["terms"]:
+    for item in items:
         if not isinstance(item, str):
             continue
         trimmed = item.strip()
