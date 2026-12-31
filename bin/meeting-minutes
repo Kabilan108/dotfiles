@@ -402,6 +402,10 @@ class MeetingMinutesError(RuntimeError):
     pass
 
 
+class CodexToolViolation(MeetingMinutesError):
+    pass
+
+
 class SirenHttpError(MeetingMinutesError):
     def __init__(self, status_code: int, message: str) -> None:
         super().__init__(message)
@@ -2363,7 +2367,7 @@ def run_codex(
     atomic_write_text(log_prefix.with_suffix(".stderr.log"), result.stderr)
     tools_used = codex_tool_events(result.stdout)
     if tools_used:
-        raise MeetingMinutesError(
+        raise CodexToolViolation(
             f"Codex used tools despite the lockdown: {sorted(set(tools_used))}"
         )
     return result
@@ -2423,9 +2427,32 @@ def resume_codex_agent(
     return run_codex(command, prompt, log_prefix)
 
 
+def codex_event_types(stdout: str) -> list[str]:
+    types: list[str] = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        kind = event.get("type") if isinstance(event, dict) else None
+        if (
+            isinstance(kind, str)
+            and re.fullmatch(r"[a-z][a-z_.]{0,39}", kind)
+            and kind not in types
+        ):
+            types.append(kind)
+    return types[:12]
+
+
 def codex_failure_detail(result: subprocess.CompletedProcess[str]) -> str:
-    detail = (result.stderr or result.stdout).strip()[-1000:]
-    return f"codex exited with status {result.returncode}: {detail}"
+    """Exit status and Codex's own event names only. Codex output can echo
+    the prompt or the model's reply, so its text stays in the stage logs."""
+    events = ", ".join(codex_event_types(result.stdout or "")) or "none"
+    stderr_lines = len((result.stderr or "").splitlines())
+    return (
+        f"codex exited with status {result.returncode} "
+        f"(events: {events}; {stderr_lines} stderr lines in the stage log)"
+    )
 
 
 def executor_pages(
@@ -4773,6 +4800,8 @@ def repair_citations(run: MeetingRun, minutes: dict[str, Any]) -> dict[str, Any]
                 or candidate["cited_ranges"] <= CITATION_MAX_RANGES
             ):
                 item.update(candidate)
+    except CodexToolViolation:
+        raise
     except (MeetingMinutesError, OSError, subprocess.SubprocessError) as error:
         outcome = {**outcome, "status": "failed", "error": str(error)[:1000]}
     unresolved = [
@@ -4990,6 +5019,8 @@ def run_minutes_pipeline(
             "draft_bullets": bullet_count(draft),
             "final_bullets": bullet_count(minutes),
         }
+    except CodexToolViolation:
+        raise
     except (MeetingMinutesError, OSError, subprocess.SubprocessError) as error:
         minutes = draft
         review = {"status": "failed", "error": str(error)[:1000]}
