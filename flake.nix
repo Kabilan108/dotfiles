@@ -22,6 +22,7 @@
         })
         inputs.pagebin.overlays.default
         inputs.atlas.overlays.default
+        inputs.carryall.overlays.default
         inputs.hark.overlays.default
         inputs.scout.overlays.default
         inputs.tracer.overlays.default
@@ -185,6 +186,10 @@
 
     atlas = {
       url = "github:kabilan108/atlas";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    carryall = {
+      url = "github:Kabilan108/carryall";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     dictator = {

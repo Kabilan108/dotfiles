@@ -7,6 +7,7 @@
   imports = [
     ../tailnet-services.nix
     ./blocky.nix
+    ./carryall.nix
     ./sera.nix
     ./cliproxyapi.nix
     ./cpa-usage-front.nix

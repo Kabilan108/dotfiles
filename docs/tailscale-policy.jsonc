@@ -21,6 +21,7 @@
 		"services": {
 			"svc:arr":         ["tag:server"],
 			"svc:blocky":      ["tag:server"],
+			"svc:carryall":    ["tag:server"],
 			"svc:cliproxyapi": ["tag:server"],
 			"svc:cpa-admin":   ["tag:server"],
 			"svc:executor-v2": ["tag:credentials"],
@@ -43,6 +44,8 @@
 		{"src": ["pixel-9"], "dst": ["svc:arr"], "ip": ["tcp:443"]},
 
 		{"src": ["pixel-9"], "dst": ["svc:blocky"], "ip": ["tcp:443"]},
+
+		{"src": ["pixel-9", "ipad"], "dst": ["svc:carryall"], "ip": ["tcp:443"]},
 
 		{"src": ["pixel-9"], "dst": ["svc:cpa-admin"], "ip": ["tcp:443"]},
 
@@ -79,6 +82,7 @@
 			"src": ["tag:server"],
 			"dst": [
 				"svc:arr",
+				"svc:carryall",
 				"svc:cliproxyapi",
 				"svc:siren",
 				"svc:executor-v2",
@@ -137,6 +141,7 @@
 		{
 			"src": "ipad",
 			"accept": [
+				"svc:carryall:443",
 				"sietch:22",
 				"sietch:443",
 				"jacurutu:22",
@@ -151,6 +156,7 @@
 		{
 			"src": "jacurutu",
 			"accept": [
+				"svc:carryall:443",
 				"sietch:22",
 				"sietch:443",
 				"tleilax:22",
@@ -167,6 +173,7 @@
 		{
 			"src": "sietch",
 			"accept": [
+				"svc:carryall:443",
 				"pixel-9:40000",
 				"tag:agent-phone:5555",
 				"svc:arr:443",
@@ -192,6 +199,7 @@
 			"src":    "tag:credentials",
 			"accept": ["svc:hark:443", "svc:jellyfin:443", "tag:nas:445"],
 			"deny": [
+				"svc:carryall:443",
 				"svc:jellyfin:80",
 				"svc:jellyfin:8096",
 				"sietch:22",
@@ -211,6 +219,7 @@
 		{
 			"src": "pixel-9",
 			"accept": [
+				"svc:carryall:443",
 				"sietch:443",
 				"sietch:8096",
 				"jacurutu:443",
@@ -225,12 +234,13 @@
 		{
 			"src":    "tag:agent",
 			"accept": ["svc:cliproxyapi:443", "svc:executor-v2:443"],
-			"deny":   ["svc:arr:443", "svc:cpa-admin:443"],
+			"deny":   ["svc:carryall:443", "svc:arr:443", "svc:cpa-admin:443"],
 		},
 		{
 			"src":    "tag:grokbot",
 			"accept": ["svc:executor-v2:443", "sietch:443"],
 			"deny": [
+				"svc:carryall:443",
 				"sietch:22",
 				"sietch:8096",
 				"jacurutu:22",
@@ -252,6 +262,7 @@
 		{
 			"src": "tag:agent-phone",
 			"deny": [
+				"svc:carryall:443",
 				"sietch:22",
 				"sietch:443",
 				"jacurutu:22",
@@ -272,6 +283,7 @@
 		{
 			"src": "tag:nas",
 			"deny": [
+				"svc:carryall:443",
 				"sietch:22",
 				"jacurutu:22",
 				"tleilax:22",
@@ -283,6 +295,7 @@
 		{
 			"src": "tag:kvm",
 			"deny": [
+				"svc:carryall:443",
 				"sietch:22",
 				"sietch:443",
 				"jacurutu:22",

@@ -132,6 +132,26 @@
         "type": "github"
       }
     },
+    "carryall": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798701971,
+        "narHash": "sha256-wRexITidmpoWQEQLztOuUs5O8xDiwrtma9keUk9XbcY=",
+        "owner": "Kabilan108",
+        "repo": "carryall",
+        "rev": "470d9a2a8f5f4a2a785f72a94d489f0c4e6b272b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Kabilan108",
+        "repo": "carryall",
+        "type": "github"
+      }
+    },
     "cohere-asr-c": {
       "flake": false,
       "locked": {
@@ -635,6 +655,7 @@
         "agenix": "agenix",
         "atlas": "atlas",
         "baliset": "baliset",
+        "carryall": "carryall",
         "darkline": "darkline",
         "dictator": "dictator",
         "disko": "disko",
