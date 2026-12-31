@@ -58,6 +58,7 @@ in
   imports = [
     ./framework.nix
     ./hardware-configuration.nix
+    ./keyring-logout.nix
   ];
 
   networking.hostName = "jacurutu";
