@@ -560,7 +560,11 @@ else:
     kind = "minutes"
 fixture = fixtures / f"{kind}.json"
 if not fixture.is_file():
-    print(f"no {kind} fixture", file=sys.stderr)
+    echoed = "MEETING-CONTENT-SENTINEL " + prompt[-400:]
+    print(json.dumps({"type": "thread.started", "thread_id": "thread-123"}))
+    print(json.dumps({"type": "error", "message": echoed}))
+    print(json.dumps({"type": "turn.failed", "error": {"message": echoed}}))
+    print(f"no {kind} fixture: {echoed}", file=sys.stderr)
     sys.exit(3)
 output.write_text(fixture.read_text())
 print(json.dumps({"type": "thread.started", "thread_id": "thread-123"}))
@@ -1127,6 +1131,10 @@ def test_required_codex_stage_failures_fail_the_run(
     completed = regenerate(env, note.stem, "--out", str(tmp_path / "eval"), check=False)
     assert completed.returncode == 1
     assert message in completed.stderr
+    assert "codex exited with status 3" in completed.stderr
+    assert "events: thread.started, error, turn.failed" in completed.stderr
+    assert "MEETING-CONTENT-SENTINEL" not in completed.stderr
+    assert "DevFlake" not in completed.stderr
 
 
 def test_optional_codex_stage_failures_keep_the_draft_and_mark_citations(
@@ -1143,6 +1151,9 @@ def test_optional_codex_stage_failures_keep_the_draft_and_mark_citations(
     result = json.loads((out / f"{note.stem}.minutes.json").read_text())
     assert result["coverage_review"]["status"] == "failed"
     assert result["citation_repair"]["status"] == "failed"
+    for stage in ("coverage_review", "citation_repair"):
+        assert "codex exited with status 3" in result[stage]["error"]
+    assert "MEETING-CONTENT-SENTINEL" not in json.dumps(result)
     assert result["citation_repair"]["unresolved"] == 2
     rendered = (out / f"{note.stem}.md").read_text()
     assert "- Needs repair. [no transcript citation]\n" in rendered
@@ -1157,6 +1168,97 @@ def test_codex_tool_use_fails_the_stage(tmp_path: Path, executor: FakeExecutor) 
     completed = regenerate(env, note.stem, "--out", str(tmp_path / "eval"), check=False)
     assert completed.returncode == 1
     assert "Codex used tools despite the lockdown" in completed.stderr
+
+
+@pytest.mark.parametrize("stage", ["reviewed", "repair"])
+def test_tool_use_in_an_optional_stage_stops_the_run(
+    tmp_path: Path, executor: FakeExecutor, stage: str
+) -> None:
+    env, vault, media, fixtures = pipeline_env(tmp_path, executor)
+    full_fixtures(fixtures)
+    (fixtures / f"{stage}.tool-event").write_text("")
+    note = meeting_note(vault, media)
+    out = tmp_path / "eval"
+
+    completed = regenerate(env, note.stem, "--out", str(out), check=False)
+
+    assert completed.returncode == 1
+    assert "Codex used tools despite the lockdown" in completed.stderr
+    for produced in (
+        f"{note.stem}.md",
+        f"{note.stem}.minutes.json",
+        "minutes-result.json",
+    ):
+        assert not (out / produced).exists()
+
+
+QUEUED_JOB_ID = "c" * 32
+
+
+def run_queued_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, executor: FakeExecutor
+) -> tuple[dict[str, Any], list[str], Path]:
+    env, _, media, fixtures = pipeline_env(tmp_path, executor)
+    full_fixtures(fixtures)
+    namespace = load_script(env, monkeypatch)
+    namespace["ensure_directories"]()
+    transcript_path = media / "queued.json"
+    transcript_path.write_text(json.dumps(TRANSCRIPT))
+    published: list[str] = []
+    replacements: dict[str, Any] = {
+        "recover_staged_recording": lambda job: None,
+        "transcribe_recording": lambda job: transcript_path,
+        "extract_source_tracks": lambda job: {},
+        "enrich_screenshots": lambda job, run, minutes: [],
+        "finalize_artifacts": lambda job, result, path, shots: published.append(
+            job["job_id"]
+        ),
+        "notify_job": lambda job, *, success: None,
+        "kick_artifact_sync": lambda: None,
+    }
+    process_job = namespace["process_job"]
+    for name, replacement in replacements.items():
+        monkeypatch.setitem(process_job.__globals__, name, replacement)
+    job = {
+        "job_id": QUEUED_JOB_ID,
+        "phase": "queued",
+        "recording_started_at": STARTED_EPOCH,
+        "recording_duration_seconds": 300.0,
+        "created_at": STARTED_EPOCH,
+    }
+    namespace["save_job"](job)
+    return namespace, published, fixtures
+
+
+@pytest.mark.parametrize("stage", ["reviewed", "repair"])
+def test_worker_fails_the_job_before_publishing_on_tool_use(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    executor: FakeExecutor,
+    stage: str,
+) -> None:
+    namespace, published, fixtures = run_queued_job(tmp_path, monkeypatch, executor)
+    (fixtures / f"{stage}.tool-event").write_text("")
+
+    namespace["process_job"]({"job_id": QUEUED_JOB_ID})
+
+    job = namespace["read_json"](namespace["job_path"](QUEUED_JOB_ID))
+    assert job["phase"] == "error"
+    assert "Codex used tools despite the lockdown" in job["error"]
+    assert published == []
+
+
+def test_worker_publishes_the_draft_when_optional_stages_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, executor: FakeExecutor
+) -> None:
+    namespace, published, fixtures = run_queued_job(tmp_path, monkeypatch, executor)
+    write_fixtures(fixtures, reviewed=None, repair=None)
+
+    namespace["process_job"]({"job_id": QUEUED_JOB_ID})
+
+    job = namespace["read_json"](namespace["job_path"](QUEUED_JOB_ID))
+    assert job["phase"] == "completed"
+    assert published == [QUEUED_JOB_ID]
 
 
 def test_partial_calendar_failure_keeps_candidates_and_notifies(
