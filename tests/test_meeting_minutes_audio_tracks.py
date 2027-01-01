@@ -6,7 +6,6 @@ import runpy
 import shutil
 import subprocess
 import sys
-import threading
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +13,6 @@ import pytest
 
 ROOT = Path(__file__).parents[1]
 MINUTES = ROOT / "bin" / "meeting-minutes"
-RECORDER = ROOT / "bin" / "stillsuit-recorder"
 
 SPLIT_LAYOUT = [
     {"index": 0, "role": "mixed", "sources": ["default_output", "default_input"]},
@@ -55,101 +53,6 @@ def load(
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     return runpy.run_path(str(script))
-
-
-def recorder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
-    return runpy.run_path(str(RECORDER))
-
-
-@pytest.mark.parametrize(
-    ("desktop", "microphone", "arguments", "roles"),
-    [
-        (
-            True,
-            True,
-            [
-                "-a",
-                "default_output|default_input",
-                "-a",
-                "default_output",
-                "-a",
-                "default_input",
-            ],
-            ["mixed", "desktop", "microphone"],
-        ),
-        (True, False, ["-a", "default_output"], ["desktop"]),
-        (False, True, ["-a", "default_input"], ["microphone"]),
-        (False, False, [], []),
-    ],
-)
-def test_recorder_writes_one_track_per_source_plus_the_mix(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    desktop: bool,
-    microphone: bool,
-    arguments: list[str],
-    roles: list[str],
-) -> None:
-    namespace = recorder(tmp_path, monkeypatch)
-    tracks = namespace["audio_tracks"](desktop_audio=desktop, microphone=microphone)
-    command = namespace["capture_command"]("DP-1", tracks, tmp_path / "out.mp4")
-
-    assert [track["role"] for track in tracks] == roles
-    assert [track["index"] for track in tracks] == list(range(len(roles)))
-    audio = [
-        value
-        for position, value in enumerate(command)
-        if value == "-a" or (position and command[position - 1] == "-a")
-    ]
-    assert audio == arguments
-    assert command[:3] == ["gpu-screen-recorder", "-w", "DP-1"]
-    assert command[-2:] == ["-o", str(tmp_path / "out.mp4")]
-    if desktop and microphone:
-        assert tracks == SPLIT_LAYOUT
-
-
-def test_recorder_passes_the_track_layout_to_the_meeting_queue(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    namespace = recorder(tmp_path, monkeypatch)
-    output = tmp_path / "meeting.mp4"
-    output.write_bytes(b"video")
-    helper = tmp_path / "meeting-minutes"
-    helper.write_text(
-        "#!/usr/bin/env python3\n"
-        "import json, sys\n"
-        f"open({str(tmp_path / 'enqueue.json')!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
-        'print(json.dumps({"job_id": "job", "recording": sys.argv[3]}))\n'
-    )
-    helper.chmod(0o755)
-    capture = subprocess.Popen(["sleep", "30"])
-    reaper = threading.Thread(target=capture.wait, daemon=True)
-    reaper.start()
-    try:
-        namespace["write_state"](
-            {
-                "phase": "recording",
-                "pid": capture.pid,
-                "output": str(output),
-                "started_at": 1_791_911_433.0,
-                "paused": False,
-                "paused_total": 0,
-                "audio_tracks": SPLIT_LAYOUT,
-            }
-        )
-        monkeypatch.setitem(
-            namespace["stop_recording"].__globals__, "MEETING_HELPER", helper
-        )
-        namespace["stop_recording"](meeting=True)
-    finally:
-        capture.kill()
-        capture.wait()
-
-    arguments = json.loads((tmp_path / "enqueue.json").read_text())
-    assert arguments[:3] == ["enqueue", "--recording", str(output)]
-    assert json.loads(arguments[arguments.index("--audio-tracks") + 1]) == SPLIT_LAYOUT
-    assert namespace["read_state"]()["phase"] == "meeting_queued"
 
 
 def test_enqueue_records_a_valid_layout_and_ignores_a_broken_one(

@@ -569,26 +569,6 @@
         "type": "github"
       }
     },
-    "omarecord": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1789930665,
-        "narHash": "sha256-rSnhECEKdrsAyYvkyar1I68SJLMaeEQquX8qagh1m9o=",
-        "owner": "Kabilan108",
-        "repo": "omarecord",
-        "rev": "42036207942abb2352b10911dd898d5d97b9ddcd",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Kabilan108",
-        "repo": "omarecord",
-        "type": "github"
-      }
-    },
     "omasnap": {
       "inputs": {
         "nixpkgs": [
@@ -645,7 +625,6 @@
         "mr-boxington": "mr-boxington",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_2",
-        "omarecord": "omarecord",
         "omasnap": "omasnap",
         "pagebin": "pagebin",
         "scout": "scout",
