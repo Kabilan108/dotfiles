@@ -367,6 +367,14 @@ class RejectedWrites(AgentOpCase):
                 self.refuse(*args, message=message)
                 self.assertEqual(self.calls(), [])
 
+    def test_duplicate_keys_are_refused_before_sign_in(self) -> None:
+        for action in (("create", "--title=T", "--category=Password"), ("edit", "abc123")):
+            for key in ("credential", r"\u0063redential"):
+                with self.subTest(action=action, key=key):
+                    payload = '{"credential":"first","' + key + '":"second"}'
+                    self.refuse("item", *action, "--vault=Agent Tools", stdin=payload, message="stdin must")
+                    self.assertEqual(self.calls(), [])
+
     def test_payload_checks_do_not_echo_payload(self) -> None:
         create = ("item", "create", "--vault=Moberg Dev", "--title=T", "--category=Password")
         for payload in (
