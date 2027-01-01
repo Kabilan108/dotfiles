@@ -3,9 +3,30 @@ set -euo pipefail
 
 env_file="$HOME/.config/op-agents/env"
 usage_hint='hand secrets to a command with: agent-op run --env-file=<file of op:// refs> -- <cmd>'
+writable_vaults=("Agent Tools" "Moberg Dev")
+
+write_usage="usage:
+  agent-op item create --vault <vault> --title <title> --category <category> [--tags a,b] [--url <url>] < fields.json
+  agent-op item edit --vault <vault> <item title or id> < fields.json
+
+fields.json is a JSON object of field label to string value, read from stdin:
+  {\"credential\": \"...\", \"hostname\": \"db.example\"}
+
+vaults: Agent Tools, Moberg Dev (the service account's grants decide what actually succeeds)
+categories: API Credential, Password, Login, Secure Note
+create refuses a title already in the vault. Built-in fields (username, password,
+credential, hostname, notesPlain) keep their types; other fields are concealed.
+edit changes the values of existing fields only. The item and each field label
+must match exactly one entry. Items with passkeys or files are refused.
+Neither command prints field values; both print the item id and field labels."
 
 refuse() {
   echo "agent-op: $1; $usage_hint" >&2
+  exit 2
+}
+
+refuse_write() {
+  printf 'agent-op: %s\n%s\n' "$1" "$write_usage" >&2
   exit 2
 }
 
@@ -66,12 +87,256 @@ check_run() {
   ((${#run_cmd[@]} > 0 || help)) || refuse "run needs '-- <cmd>'"
 }
 
+check_write() {
+  local action=$1 arg name value allowed vault_ok=0
+  shift
+  write_vault=""
+  write_title=""
+  write_category=""
+  write_tags=""
+  write_url=""
+  write_item=""
+  case "$action" in
+    create) allowed=" --vault --title --category --tags --url " ;;
+    edit) allowed=" --vault " ;;
+  esac
+  while (($#)); do
+    arg=$1
+    shift
+    case "$arg" in
+      -h | --help)
+        printf '%s\n' "$write_usage"
+        exit 0
+        ;;
+      --*)
+        name=${arg%%=*}
+        [[ "$allowed" == *" $name "* ]] || refuse_write "'$name' is not allowed for item $action"
+        if [[ "$arg" == *=* ]]; then
+          value=${arg#*=}
+        else
+          (($#)) || refuse_write "$name needs a value"
+          value=$1
+          shift
+        fi
+        case "$name" in
+          --vault) write_vault=$value ;;
+          --title) write_title=$value ;;
+          --category) write_category=$value ;;
+          --tags) write_tags=$value ;;
+          --url) write_url=$value ;;
+        esac
+        ;;
+      *=* | *\[*) refuse_write "field assignments are not allowed in arguments, where other processes can read them; send field values on stdin" ;;
+      -*) refuse_write "'$arg' is not allowed for item $action" ;;
+      *)
+        [[ "$action" == edit && -z "$write_item" ]] || refuse_write "unexpected argument for item $action; send field values on stdin"
+        write_item=$arg
+        ;;
+    esac
+  done
+
+  [[ -n "$write_vault" ]] || refuse_write "item $action needs --vault"
+  for value in "${writable_vaults[@]}"; do
+    [[ "$write_vault" != "$value" ]] || vault_ok=1
+  done
+  ((vault_ok)) || refuse_write "vault '$write_vault' is not writable through agent-op"
+
+  if [[ "$action" == create ]]; then
+    [[ -n "$write_title" ]] || refuse_write "item create needs --title"
+    case "$write_category" in
+      "API Credential") write_category=API_CREDENTIAL ;;
+      Password) write_category=PASSWORD ;;
+      Login) write_category=LOGIN ;;
+      "Secure Note") write_category=SECURE_NOTE ;;
+      "") refuse_write "item create needs --category" ;;
+      *) refuse_write "category '$write_category' is not allowed" ;;
+    esac
+  else
+    [[ -n "$write_item" ]] || refuse_write "item edit needs an item title or id"
+  fi
+
+  [[ ! -t 0 ]] || refuse_write "send the fields JSON on stdin, not from a terminal"
+  write_payload=$(cat)
+  printf '%s' "$write_payload" |
+    jq -e 'type == "object" and length > 0 and all(keys[]; length > 0) and all(.[]; type == "string")' >/dev/null 2>&1 ||
+    refuse_write "stdin must be a non-empty JSON object of field label to string value"
+  secret_values=$(printf '%s' "$write_payload" | jq -c '[.[]]')
+}
+
+sign_in() {
+  [[ -r "$env_file" ]] || {
+    echo "agent-op: cannot read $env_file (agenix secret secrets/op/agents.age)" >&2
+    exit 1
+  }
+
+  local line token=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == OP_SERVICE_ACCOUNT_TOKEN=* ]]; then
+      token="${line#OP_SERVICE_ACCOUNT_TOKEN=}"
+      token="${token%\"}"
+      token="${token#\"}"
+    fi
+  done <"$env_file"
+  [[ -n "$token" ]] || {
+    echo "agent-op: no OP_SERVICE_ACCOUNT_TOKEN in $env_file" >&2
+    exit 1
+  }
+
+  local name
+  for name in "${!OP_@}"; do
+    unset "$name"
+  done
+
+  export OP_SERVICE_ACCOUNT_TOKEN="$token"
+  export OP_BIOMETRIC_UNLOCK_ENABLED=false
+}
+
+redact() {
+  local text=$1 value
+  while IFS= read -r -d '' value; do
+    [[ -z "$value" ]] || text=${text//"$value"/"[redacted]"}
+  done < <(printf '%s' "$secret_values" |
+    jq -j '[.[] | select(length > 0) | ., (tojson | .[1:-1])] | unique | sort_by(-length) | .[] | ., "\u0000"' 2>/dev/null)
+  printf '%s' "$text"
+}
+
+op_quiet() {
+  local input=$1 status=0 err err_file
+  shift
+  err_file=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/agent-op.XXXXXX")
+  if [[ -n "$input" ]]; then
+    op_out=$(printf '%s' "$input" | op "$@" 2>"$err_file") || status=$?
+  else
+    op_out=$(op "$@" </dev/null 2>"$err_file") || status=$?
+  fi
+  err=$(<"$err_file")
+  rm -f "$err_file"
+  [[ -z "$err" ]] || printf '%s\n' "$(redact "$err")" >&2
+  if ((status)); then
+    echo "agent-op: op ${1:-} ${2:-} failed (exit $status)" >&2
+    exit "$status"
+  fi
+}
+
+vault_items() {
+  op_quiet "" item list --vault "$write_vault" --format json
+  jq -e 'type == "array"' >/dev/null 2>&1 <<<"$op_out" || {
+    echo "agent-op: could not read the item list for vault '$write_vault'" >&2
+    exit 1
+  }
+  printf '%s' "$op_out"
+}
+
+report() {
+  local verb=$1 summary
+  summary=$(printf '%s' "$op_out" | jq -r --arg verb "$verb" \
+    '"\($verb) item \(.id) \"\(.title)\" in \(.vault.name // "?"); fields: \([.fields[]? | select(.value != null and .value != "") | .label] | join(", "))"' \
+    2>/dev/null) || summary="$verb the item; op's output was withheld because it could not be summarized"
+  printf '%s\n' "$(redact "$summary")"
+}
+
+item_create() {
+  local items count template
+  items=$(vault_items)
+  count=$(jq --arg t "$write_title" '[.[] | select((.title | ascii_downcase) == ($t | ascii_downcase))] | length' <<<"$items")
+  ((count == 0)) || refuse_write "vault '$write_vault' already has $count item(s) titled '$write_title'; use item edit or another title"
+
+  template=$(printf '%s' "$write_payload" | jq -c --arg title "$write_title" --arg category "$write_category" --arg tags "$write_tags" --arg url "$write_url" '
+    def builtin: {
+      username: {type: "STRING", purpose: "USERNAME"},
+      password: {type: "CONCEALED", purpose: "PASSWORD"},
+      credential: {type: "CONCEALED"},
+      hostname: {type: "STRING"},
+      notesPlain: {type: "STRING", purpose: "NOTES"}
+    };
+    {
+      title: $title,
+      category: $category,
+      fields: [to_entries[] | . as $f | (builtin[$f.key] // null) as $b |
+        if $b then {id: $f.key, label: $f.key, value: $f.value} + $b
+        else {label: $f.key, type: "CONCEALED", value: $f.value} end]
+    }
+    + (if $tags == "" then {} else {tags: ($tags | split(","))} end)
+    + (if $url == "" then {} else {urls: [{href: $url, primary: true}]} end)
+  ' 2>/dev/null) || {
+    echo "agent-op: could not build the item template" >&2
+    exit 1
+  }
+
+  op_quiet "$template" item create - --vault "$write_vault" --format json
+  report created
+}
+
+item_edit() {
+  local items matches count item_id item problems merged
+  items=$(vault_items)
+  matches=$(jq -c --arg ref "$write_item" '
+    [.[] | select(.id == $ref) | .id] as $by_id |
+    if ($by_id | length) > 0 then $by_id
+    else [.[] | select((.title | ascii_downcase) == ($ref | ascii_downcase)) | .id] end
+  ' <<<"$items")
+  count=$(jq 'length' <<<"$matches")
+  ((count == 1)) || refuse_write "'$write_item' matches $count items in vault '$write_vault' (ids: $(jq -r 'join(", ")' <<<"$matches")); give exactly one item id"
+  item_id=$(jq -r '.[0]' <<<"$matches")
+
+  op_quiet "" item get "$item_id" --vault "$write_vault" --format json
+  item=$op_out
+  secret_values=$(printf '%s\n%s' "$secret_values" "$item" | jq -c -s '.[0] + [.[1] | .. | objects | .value? | strings]' 2>/dev/null) || {
+    echo "agent-op: could not read item $item_id" >&2
+    exit 1
+  }
+
+  problems=$(printf '%s\n%s' "$item" "$write_payload" | jq -r -s '
+    .[0] as $item | .[1] as $updates |
+    if ([$item | .. | objects | .type? | strings | ascii_upcase] | index("PASSKEY")) != null then
+      "the item has a passkey, which op drops when it rewrites an item"
+    elif (($item.files // []) | length) > 0 then
+      "the item has files, which agent-op does not rewrite"
+    else
+      [$updates | keys[] | . as $k |
+        ([$item.fields[]? | select(.id == $k or .label == $k)] | length) as $n |
+        if $n == 0 then "no field \"\($k)\""
+        elif $n > 1 then "\($n) fields match \"\($k)\""
+        else empty end] | join("; ")
+    end
+  ' 2>/dev/null) || {
+    echo "agent-op: could not read the item or the fields JSON" >&2
+    exit 1
+  }
+  [[ -z "$problems" ]] || refuse_write "not editing $item_id: $problems"
+
+  merged=$(printf '%s\n%s' "$item" "$write_payload" | jq -c -s '
+    .[0] as $item | .[1] as $updates |
+    $item | .fields |= map(. as $f |
+      ([$updates | to_entries[] | select(.key == $f.id or .key == $f.label) | .value] | first) as $v |
+      if $v == null then . else .value = $v end)
+  ' 2>/dev/null) || {
+    echo "agent-op: could not merge the fields JSON into the item" >&2
+    exit 1
+  }
+
+  op_quiet "$merged" item edit "$item_id" --vault "$write_vault" --format json
+  report updated
+}
+
+write_action=""
 case "${1:-}" in
   --version | -v | --help | -h) ;;
   whoami) refuse_flags "$@" ;;
-  vault | item)
+  vault)
     [[ "${2:-}" == list ]] || refuse "'$1 ${2:-}' is not allowed (only '$1 list')"
     refuse_flags "$@"
+    ;;
+  item)
+    case "${2:-}" in
+      list) refuse_flags "$@" ;;
+      create | edit)
+        write_action=$2
+        shift 2
+        check_write "$write_action" "$@"
+        ;;
+      *) refuse "'$1 ${2:-}' is not allowed (only 'item list', 'item create', 'item edit')" ;;
+    esac
     ;;
   run)
     shift
@@ -83,32 +348,13 @@ case "${1:-}" in
     fi
     ;;
   "") refuse "no subcommand given" ;;
-  *) refuse "'$1' is not allowed (allowed: run, whoami, vault list, item list, --version, --help)" ;;
+  *) refuse "'$1' is not allowed (allowed: run, whoami, vault list, item list, item create, item edit, --version, --help)" ;;
 esac
 
-[[ -r "$env_file" ]] || {
-  echo "agent-op: cannot read $env_file (agenix secret secrets/op/agents.age)" >&2
-  exit 1
-}
+sign_in
 
-token=""
-while IFS= read -r line || [[ -n "$line" ]]; do
-  if [[ "$line" == OP_SERVICE_ACCOUNT_TOKEN=* ]]; then
-    token="${line#OP_SERVICE_ACCOUNT_TOKEN=}"
-    token="${token%\"}"
-    token="${token#\"}"
-  fi
-done <"$env_file"
-[[ -n "$token" ]] || {
-  echo "agent-op: no OP_SERVICE_ACCOUNT_TOKEN in $env_file" >&2
-  exit 1
-}
-
-for name in "${!OP_@}"; do
-  unset "$name"
-done
-
-export OP_SERVICE_ACCOUNT_TOKEN="$token"
-export OP_BIOMETRIC_UNLOCK_ENABLED=false
-unset token line
-exec op "$@"
+case "$write_action" in
+  create) item_create ;;
+  edit) item_edit ;;
+  *) exec op "$@" ;;
+esac

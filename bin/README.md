@@ -2,6 +2,33 @@
 
 useful bash tools. some of these are used as part of my desktop env others are just clis.
 
+- [agent-op](./agent-op) runs `op` as the host's 1Password agent service account
+  without putting the token or secret values in an agent's transcript. It allows
+  `run`, `whoami`, `vault list`, `item list`, `item create` and `item edit`.
+
+  `item create` and `item edit` write only to the Agent Tools and Moberg Dev
+  vaults. That list only guards against mistakes: the service account's grants in
+  1Password decide which writes succeed. Field values come from stdin as a JSON
+  object of field label to string, never from arguments:
+
+  ```sh
+  printf '%s' "$payload" | agent-op item create --vault "Agent Tools" \
+    --title "CI deploy key" --category "API Credential" [--tags a,b] [--url URL]
+  printf '%s' "$payload" | agent-op item edit --vault "Agent Tools" "CI deploy key"
+  ```
+
+  Categories are API Credential, Password, Login and Secure Note. On create, the
+  built-in fields `username`, `password`, `credential`, `hostname` and
+  `notesPlain` keep their types and every other field is concealed. Create refuses
+  a title already in the vault, compared without case. Edit changes the values of
+  existing fields only: the item (by id, or by title without case) and each field
+  (by id or label) must match exactly one entry, and items with passkeys or files
+  are refused. Both print the item id, title, vault and field labels, and redact
+  field values from anything op writes to stderr. They cannot delete items, add or
+  rename fields, or manage 1Password Environments. The duplicate check and the
+  edit's read and write are separate op calls, so a concurrent writer can slip
+  between them.
+
 - [battery-watcher](./battery-watcher):
   monitors battery level and sends desktop notifications when low, critical, or fully charged.
 
