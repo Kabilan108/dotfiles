@@ -1,6 +1,6 @@
 ---
 name: nix-flakes
-description: Use when setting up a project's dev environment (dev shell, .envrc), creating, packaging, or changing one of Tony's tool flakes, wiring a flake into ~/dotfiles, setting up CI that builds or publishes them, or pushing a security fix for a runtime or dependency out to those tools.
+description: Use when packaging Tony's tools with Nix, maintaining overlays, wiring flakes into ~/dotfiles, configuring build or release CI, or rolling out dependency security fixes.
 ---
 
 # Tony's tool flakes
@@ -44,7 +44,3 @@ Overlays reach what the build takes from nixpkgs, and nothing else. Match the fi
 - `nix build` of the producer flake passes, and the binary runs.
 - The consumer's overlaid dependency is in the build. Check with `nix derivation show` on `pkgs.<name>` from a dotfiles host, or ask the binary directly (`BUN_BE_BUN=1 <bin> --version` for Bun compiles).
 - `nix build .#nixosConfigurations.<host>.config.system.build.toplevel` passes in dotfiles for each host that installs the tool.
-
-## New project dev shell
-
-Follow `~/dotfiles/agents/references/project-conventions.md` for the template and credential rules. Add tools to `packages`. In Git, track `flake.nix` before running `nix flake lock` so Nix sees it. Include the generated lockfile, `.envrc` and ignore rules in the project changes. For the trusted shell you just created, run `direnv allow`. Verify `nix flake check` and `direnv exec "$PWD" true` both pass.
