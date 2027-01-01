@@ -20,11 +20,11 @@ useful bash tools. some of these are used as part of my desktop env others are j
   Categories are API Credential, Password, Login and Secure Note. On create, the
   built-in fields `username`, `password`, `credential`, `hostname` and
   `notesPlain` keep their types and every other field is concealed. Create refuses
-  a title already in the vault, compared without case. Edit changes the values of
-  existing fields only: the item (by id, or by title without case) and each field
+  a title already in the vault, ignoring ASCII case. Edit changes the values of
+  existing fields only: the item (by id, or by title ignoring ASCII case) and each field
   (by id or label) must match exactly one entry, and items with passkeys or files
-  are refused. Both print the item id, title, vault and field labels, and redact
-  field values from anything op writes to stderr. They cannot delete items, add or
+  are refused. Both print the item id, title, vault and field labels, and suppress
+  provider diagnostics to keep secret values out of logs. They cannot delete items, add or
   rename fields, or manage 1Password Environments. The duplicate check and the
   edit's read and write are separate op calls, so a concurrent writer can slip
   between them.

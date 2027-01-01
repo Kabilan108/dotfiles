@@ -88,7 +88,7 @@ check_run() {
 }
 
 check_write() {
-  local action=$1 arg name value allowed vault_ok=0
+  local action=$1 arg name value allowed seen_flags="" vault_ok=0
   shift
   write_vault=""
   write_title=""
@@ -118,6 +118,8 @@ check_write() {
           value=$1
           shift
         fi
+        [[ " $seen_flags " != *" $name "* ]] || refuse_write "repeated $name"
+        seen_flags="$seen_flags $name"
         case "$name" in
           --vault) write_vault=$value ;;
           --title) write_title=$value ;;
@@ -158,7 +160,7 @@ check_write() {
   [[ ! -t 0 ]] || refuse_write "send the fields JSON on stdin, not from a terminal"
   write_payload=$(cat)
   printf '%s' "$write_payload" |
-    jq -e 'type == "object" and length > 0 and all(keys[]; length > 0) and all(.[]; type == "string")' >/dev/null 2>&1 ||
+    jq -se 'length == 1 and (.[0] | type == "object" and length > 0 and all(keys[]; length > 0) and all(.[]; type == "string"))' >/dev/null 2>&1 ||
     refuse_write "stdin must be a non-empty JSON object of field label to string value"
   secret_values=$(printf '%s' "$write_payload" | jq -c '[.[]]')
 }
@@ -201,17 +203,13 @@ redact() {
 }
 
 op_quiet() {
-  local input=$1 status=0 err err_file
+  local input=$1 status=0
   shift
-  err_file=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/agent-op.XXXXXX")
   if [[ -n "$input" ]]; then
-    op_out=$(printf '%s' "$input" | op "$@" 2>"$err_file") || status=$?
+    op_out=$(printf '%s' "$input" | op "$@" 2>/dev/null) || status=$?
   else
-    op_out=$(op "$@" </dev/null 2>"$err_file") || status=$?
+    op_out=$(op "$@" </dev/null 2>/dev/null) || status=$?
   fi
-  err=$(<"$err_file")
-  rm -f "$err_file"
-  [[ -z "$err" ]] || printf '%s\n' "$(redact "$err")" >&2
   if ((status)); then
     echo "agent-op: op ${1:-} ${2:-} failed (exit $status)" >&2
     exit "$status"
@@ -281,6 +279,13 @@ item_edit() {
 
   op_quiet "" item get "$item_id" --vault "$write_vault" --format json
   item=$op_out
+  printf '%s' "$item" | jq -se --arg id "$item_id" --arg vault "$write_vault" '
+    def present: type == "string" and length > 0;
+    length == 1 and (.[0] |
+      .id == $id and .vault.name == $vault and (.vault.id | present) and
+      (.title | present) and (.category | present) and (.fields | type == "array") and
+      all(.fields[]; (.id | present) and (.type | present)))
+  ' >/dev/null 2>&1 || refuse_write "unexpected item from op item get"
   secret_values=$(printf '%s\n%s' "$secret_values" "$item" | jq -c -s '.[0] + [.[1] | .. | objects | .value? | strings]' 2>/dev/null) || {
     echo "agent-op: could not read item $item_id" >&2
     exit 1
@@ -290,6 +295,8 @@ item_edit() {
     .[0] as $item | .[1] as $updates |
     if ([$item | .. | objects | .type? | strings | ascii_upcase] | index("PASSKEY")) != null then
       "the item has a passkey, which op drops when it rewrites an item"
+    elif any($item.fields[]; . as $f | .label != null and .id != .label and ($updates | has($f.id) and has($f.label))) then
+      "multiple updates for the same field"
     elif (($item.files // []) | length) > 0 then
       "the item has files, which agent-op does not rewrite"
     else

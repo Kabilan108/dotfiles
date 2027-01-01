@@ -288,8 +288,7 @@ class ItemCreate(AgentOpCase):
             result.stdout,
             'created item newid "New key" in Agent Tools; fields: credential, hostname, api_key\n',
         )
-        self.assertIn("warning: saved", result.stderr)
-        self.assertIn("[redacted]", result.stderr)
+        self.assertEqual(result.stderr, "")
         self.assert_no_leak(result)
 
         (write,) = self.writes()
@@ -326,8 +325,7 @@ class ItemCreate(AgentOpCase):
         )
         result = self.create()
         self.assertEqual(result.returncode, 7)
-        self.assertIn("[ERROR] bad field value [redacted] / [redacted]", result.stderr)
-        self.assertIn("op item create failed (exit 7)", result.stderr)
+        self.assertEqual(result.stderr, "agent-op: op item create failed (exit 7)\n")
         self.assert_no_leak(result)
         self.assertEqual([p.name for p in self.root.glob("agent-op.*")], [])
 
@@ -348,6 +346,7 @@ class RejectedWrites(AgentOpCase):
     def test_argument_checks(self) -> None:
         create = ("item", "create", "--title", "T", "--category", "Password")
         cases = [
+            ((*create, "--vault=Agent Tools", "--vault", "Moberg Dev"), "repeated --vault"),
             ((*create, "--vault", "Private"), "vault 'Private' is not writable"),
             ((*create, "--vault=Agent Tools", f"password={SECRET}"), "field assignments are not allowed"),
             ((*create, "--vault=Agent Tools", f"s.f[concealed]={SECRET}"), "field assignments are not allowed"),
@@ -374,6 +373,7 @@ class RejectedWrites(AgentOpCase):
             "",
             "{}",
             f"not json {SECRET}",
+            json.dumps({"password": SECRET}) + '\n{"password":"next"}',
             json.dumps([SECRET]),
             json.dumps({"password": [SECRET]}),
             json.dumps({"": SECRET}),
@@ -409,6 +409,14 @@ class ItemEdit(AgentOpCase):
         self.assertEqual(sent, expected)
         self.assertIn(["item", "get", "abc123", "--vault", "Agent Tools", "--format", "json"], [c["argv"] for c in self.calls()])
 
+    def test_get_failure_withholds_provider_output(self) -> None:
+        (self.state / "fail").write_text("item get")
+        (self.state / "fail-stderr").write_text(json.dumps(EXISTING_ITEM))
+        result = self.edit("abc123", {"credential": SECRET})
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(result.stderr, "agent-op: op item get failed (exit 7)\n")
+        self.assertEqual(self.writes(), [])
+
     def test_exact_id_wins_over_title(self) -> None:
         other = EXISTING_ITEM | {"id": "zzz", "title": "abc123"}
         self.items([EXISTING_ITEM, other])
@@ -420,12 +428,16 @@ class ItemEdit(AgentOpCase):
         passkey_item = EXISTING_ITEM | {
             "fields": [*EXISTING_ITEM["fields"], {"id": "pk", "type": "PASSKEY", "label": "passkey"}]
         }
+        alias = EXISTING_ITEM | {"fields": [EXISTING_ITEM["fields"][0] | {"label": "key"}]}
         file_item = EXISTING_ITEM | {"files": [{"id": "f1", "name": "cert.pem"}]}
         cases: list[tuple[list[dict[str, Any]], dict[str, Any], str, dict[str, str], str]] = [
             ([EXISTING_ITEM, EXISTING_ITEM | {"id": "dup"}], EXISTING_ITEM, "Deploy key", {"credential": SECRET}, "matches 2 items"),
             ([], EXISTING_ITEM, "Deploy key", {"credential": SECRET}, "matches 0 items"),
             ([EXISTING_ITEM], EXISTING_ITEM, "abc123", {"token": SECRET}, '2 fields match "token"'),
             ([EXISTING_ITEM], EXISTING_ITEM, "abc123", {"password": SECRET}, 'no field "password"'),
+            ([EXISTING_ITEM], alias, "abc123", {"key": "one", "credential": "two"}, "same field"),
+            ([EXISTING_ITEM], EXISTING_ITEM | {"id": "other"}, "abc123", {"credential": SECRET}, "unexpected item"),
+            ([EXISTING_ITEM], {"id": "abc123", "fields": alias["fields"]}, "abc123", {"credential": SECRET}, "unexpected item"),
             ([EXISTING_ITEM], passkey_item, "abc123", {"credential": SECRET}, "has a passkey"),
             ([EXISTING_ITEM], file_item, "abc123", {"credential": SECRET}, "has files"),
         ]
