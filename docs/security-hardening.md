@@ -220,12 +220,12 @@ when generating the first sk key.
 ## Binary cache (decided 2026-11-01)
 
 CI builds the expensive packages (`ci/cache-packages`) and publishes them to
-`kabilan108.cachix.org`. Most build on free GitHub runners; dictator-gui
-and disktree build on Namespace runners, which then hold the push token
+`kabilan108.cachix.org`. Most build on free GitHub runners; the slowest
+(scout-rune, dictator, darkline, ghostty and disktree) build on Namespace
+runners, which then hold the push token
 ([ADR 0010](adr/0010-heavy-cache-builds-on-namespace-runners.md)). There is no cache on sietch:
 sietch runs agents, so a cache it signed would let them choose what jacurutu
-installs. ghostty comes from `ghostty.cachix.org`, and niri comes from
-`cache.nixos.org` with the rest of nixpkgs.
+installs. niri comes from `cache.nixos.org` with the rest of nixpkgs.
 
 GitHub runs the workflow file from the commit that triggered the run, so
 whoever creates the trigger chooses the code that gets the push token. A
@@ -249,9 +249,9 @@ delete the check. The gate is in GitHub's settings, which agents can't change:
   evaluating both hosts again. Only that run's jobs can write it, from the same
   deploy-tagged commit. The build job downloads it by name without a `run-id`,
   so it can't reach another run's. It imports only the derivations the plan
-  job's outputs name for its package, the store checks each path against its
-  content address, and the job refuses a derivation of a different pname. The
-  artifact expires after a day.
+  job's outputs name for it, the store checks each path against its content
+  address, and the job refuses a derivation of a package that `SHARED_JOBS` in
+  `ci/cache-targets.py` doesn't give it. The artifact expires after a day.
 
 What this doesn't stop: a bad workflow change inside a commit I deploy.
 `deploy` and `rebuild` list `.github/` changes on their own line for that

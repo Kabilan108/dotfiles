@@ -2663,7 +2663,7 @@ class CacheTargets(unittest.TestCase):
         self.assertEqual(ct.packages(), before)
         self.assertEqual(
             ct.heavy_packages(),
-            ["ghostty", "dictator-gui", "dictator", "disktree", "darkline", "scout-rune"],
+            ["scout-rune", "dictator-gui", "dictator", "darkline", "ghostty", "disktree"],
         )
 
     def fixture(self) -> tuple[FakeNix, set[tuple[str, str]]]:
@@ -2697,7 +2697,7 @@ class CacheTargets(unittest.TestCase):
         nix, cached = self.fixture()
         with self.patched(nix, cached):
             plan = self.ct.heavy("git+file:///r?rev=abc")
-        self.assertEqual(plan["packages"], ["dictator-gui", "dictator"])
+        self.assertEqual(plan["packages"], ["dictator-gui"])
         self.assertEqual(plan["outputs"], sorted(o for o in nix.invalid if "pagebin" not in o))
         self.assertEqual(nix.evaluated(), ["git+file:///r?rev=abc#nixosConfigurations.jacurutu"])
         self.assertFalse(any("sietch" in " ".join(c) for c in nix.calls), nix.calls)
@@ -2714,7 +2714,7 @@ class CacheTargets(unittest.TestCase):
         with self.patched(nix, cached), mock.patch.object(sys, "argv", ["cache-targets.py", "heavy"]):
             with redirect_stdout(stdout):
                 self.ct.main()
-        self.assertEqual(json.loads(stdout.getvalue()), ["dictator-gui", "dictator"])
+        self.assertEqual(json.loads(stdout.getvalue()), ["dictator-gui"])
         self.assertEqual(nix.evaluated(), [f"{self.ct.ROOT}#nixosConfigurations.jacurutu"])
 
     def test_the_plan_still_evaluates_every_host(self) -> None:
@@ -2741,6 +2741,47 @@ class CacheTargets(unittest.TestCase):
         ):
             self.ct.main()
         self.assertEqual(json.loads(stdout.getvalue())["packages"], ["niri", "disktree", "pagebin"])
+
+    def test_a_shared_job_builds_only_its_missing_packages(self) -> None:
+        (self.ct.ROOT / "ci/cache-packages").write_text(
+            "dictator-gui # wait\npagebin\ndictator # wait\ndictator-deps\n"
+        )
+        gui, pagebin = drv("a", "dictator-gui", "out"), drv("b", "pagebin", "out")
+        dictator, deps = drv("c", "dictator", "out"), drv("d", "dictator-deps", "out")
+        drvs = dict([gui, pagebin, dictator, deps])
+        outputs = {d[1]["outputs"]["out"]["path"] for d in (gui, pagebin, dictator, deps)}
+        nix = FakeNix({"jacurutu": list(drvs), "sietch": []}, drvs, outputs)
+        cached = {(gui[1]["outputs"]["out"]["path"], self.ct.CACHE)}
+        stdout = io.StringIO()
+        with (
+            self.patched(nix, cached),
+            mock.patch.object(sys, "argv", ["cache-targets.py", "plan"]),
+            redirect_stdout(stdout),
+        ):
+            self.ct.main()
+            heavy = self.ct.heavy("x")
+        self.assertEqual(
+            json.loads(stdout.getvalue()),
+            {
+                "packages": ["pagebin", "dictator-gui"],
+                "drvs": {"pagebin": [pagebin[0]], "dictator-gui": [dictator[0], deps[0]]},
+            },
+        )
+        self.assertEqual(heavy["packages"], ["dictator-gui"])
+
+    def test_import_takes_only_the_packages_of_its_job(self) -> None:
+        (self.ct.ROOT / "ci/cache-packages").write_text("dictator-gui\ndictator\npagebin\n")
+        dictator, pagebin = drv("a", "dictator", "out"), drv("b", "pagebin", "out")
+        nix = FakeNix({}, dict([dictator, pagebin]), set())
+
+        def run(*cmd: str) -> str:
+            return "" if cmd[:2] == ("nix", "copy") else nix(*cmd)
+
+        with mock.patch.object(self.ct, "run", run):
+            self.ct.import_drvs("dictator-gui", Path(self.temp.name), [dictator[0]])
+            with self.assertRaises(SystemExit) as foreign:
+                self.ct.import_drvs("dictator-gui", Path(self.temp.name), [pagebin[0]])
+        self.assertIn("is not built by job dictator-gui", str(foreign.exception))
 
 
 if __name__ == "__main__":

@@ -9,12 +9,12 @@
 # - unfree packages (NVIDIA, CUDA builds, Slack, Chrome,
 #   firmware): a public cache must not redistribute them;
 # - plain downloads (bun) and cheap builds.
-ghostty # wait
+scout-rune # wait
 dictator-gui # wait
 dictator # wait
-disktree # wait
 darkline # wait
-scout-rune # wait
+ghostty # wait
+disktree # wait
 dictator-gui-deps
 dictator-deps
 mbx
