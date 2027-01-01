@@ -264,6 +264,10 @@ in
 
       "x-scheme-handler/tg" = "org.telegram.desktop.desktop";
       "x-scheme-handler/tonsite" = "org.telegram.desktop.desktop";
+
+      "x-scheme-handler/zoommtg" = "Zoom.desktop";
+      "x-scheme-handler/zoomus" = "Zoom.desktop";
+      "application/x-zoom" = "Zoom.desktop";
     };
   };
 
