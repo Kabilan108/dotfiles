@@ -181,7 +181,8 @@
     "allow": [
       "$defaults",
       "Uploading html artifacts to pagebin is allowed",
-      "Running agent-op is allowed: it signs in to 1Password as the host's agent service account, which Tony set up for agents, and refuses subcommands that print secrets"
+      "Running agent-op is allowed: it signs in to 1Password as the host's agent service account, which Tony set up for agents, and refuses subcommands that print secrets",
+      "Merging a pull request in a repository under github.com/Kabilan108 is allowed when Tony has said in the conversation to merge it. Tony reviews in chat, not on GitHub, so a missing GitHub review is not a reason to block. This does not cover --admin, or merging with failing checks"
     ]
   },
   "voiceEnabled": true
