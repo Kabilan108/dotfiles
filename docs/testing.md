@@ -7,9 +7,23 @@ root, install the Git hook shim once per checkout:
 direnv exec "$PWD" prek install
 ```
 
-The hooks run through `direnv exec .`. direnv blocks `.envrc` in a new git
-worktree until it is approved, so run `direnv allow` once in each worktree
-before committing.
+The hooks run through `direnv exec .`. To enable automatic approval, add a
+script to the dotfiles project on each T3 host and select **Run automatically
+on worktree creation**. Use this command during the pilot. It prefers the
+Home Manager package once installed.
+
+```sh
+if [ -x /etc/profiles/per-user/kabilan/bin/direnv-bootstrap ]; then /etc/profiles/per-user/kabilan/bin/direnv-bootstrap; else "$HOME/.local/state/direnv-bootstrap-pilot/bin/direnv-bootstrap"; fi
+```
+
+For a worktree created by hand, run the same command from its root.
+The helper accepts a clean linked checkout of the local `origin/nixos` tip with the
+tracked flake-only `.envrc`. Home Manager installs the trusted repository list
+from `home/direnv-bootstrap.nix`. Other checkouts need manual review of the
+shell and `.envrc` before `direnv allow`.
+
+Approval follows the path and `.envrc` contents. Later flake changes run under
+that approval. Use a separate, unapproved worktree for outside contributions.
 
 Commits run the checks in `prek.toml` against selected staged files. The checks
 leave source files unchanged. To run checks before staging, pass explicit paths:
