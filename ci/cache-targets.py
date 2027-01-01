@@ -1,22 +1,26 @@
 """Find the derivations CI caches, straight from the host systems.
 
     cache-targets.py plan [EXPORT_DIR]
-        Print {"packages": [...], "drvs": {pname: [...]}}: the pnames in
-        ci/cache-packages with an output missing from the cache, in file
-        order, and each one's derivation paths. With EXPORT_DIR, also copy
-        those derivations and their closures into a binary cache there.
-    cache-targets.py import PNAME CACHE_DIR DRV...
+        Print {"packages": [...], "drvs": {job: [...]}}: the build jobs for
+        the pnames in ci/cache-packages with an output missing from the cache,
+        in file order, and each job's derivation paths. A job has its
+        package's name, and SHARED_JOBS puts several packages in one. With
+        EXPORT_DIR, also copy those derivations and their closures into a
+        binary cache there.
+    cache-targets.py import JOB CACHE_DIR DRV...
         Copy the derivations DRV and their closures from the binary cache at
-        CACHE_DIR into the store, then check that each one builds PNAME.
+        CACHE_DIR into the store, then check that each one builds a package
+        of JOB.
     cache-targets.py drvs PNAME
         Print PNAME's derivation paths, one per line.
     cache-targets.py heavy [FLAKE]
-        Print a JSON list of the pnames marked "# wait" in ci/cache-packages
-        with a jacurutu output in neither the local store nor the cache, in
-        file order. FLAKE (default: this checkout) names the commit to
+        Print a JSON list of the build jobs for the pnames marked "# wait" in
+        ci/cache-packages with a jacurutu output in neither the local store
+        nor the cache, in file order. FLAKE (default: this checkout) names the commit to
         evaluate. It evaluates jacurutu only, so deploy-wait can run it there.
     cache-targets.py heavy-plan FLAKE
-        Print {"packages": [...], "outputs": [...]}. Packages need CI.
+        Print {"packages": [...], "outputs": [...]}. Packages are the build
+        jobs to wait for.
         Outputs are all missing local # wait paths, including cache hits.
 
 Reading the derivations out of each host's system closure means CI builds
@@ -37,6 +41,11 @@ HOSTS = ["sietch", "jacurutu"]
 WAIT_HOST = "jacurutu"
 CACHE = "https://kabilan108.cachix.org"
 UPSTREAM = "https://cache.nixos.org"
+SHARED_JOBS = {
+    "dictator": "dictator-gui",
+    "dictator-gui-deps": "dictator-gui",
+    "dictator-deps": "dictator-gui",
+}
 
 UNGRAFTED_TOPLEVEL = """
 host: (host.extendModules {
@@ -61,6 +70,14 @@ def packages() -> list[str]:
 
 def heavy_packages() -> list[str]:
     return [name for name, comment in entries() if comment == "wait"]
+
+
+def job(name: str) -> str:
+    return SHARED_JOBS.get(name, name)
+
+
+def jobs(names: list[str]) -> list[str]:
+    return list(dict.fromkeys(map(job, names)))
 
 
 def run(*cmd: str) -> str:
@@ -106,7 +123,7 @@ DRV_PATH = re.compile(r"/nix/store/[a-z0-9]{32}-[^/]+\.drv")
 
 
 def import_drvs(name: str, cache: Path, drvs: list[str]) -> None:
-    """Copy drvs from the binary cache and refuse any that don't build name.
+    """Copy drvs from the binary cache and refuse any that job name doesn't build.
 
     Without --no-check-sigs, the store checks every copied path's content
     against its content address.
@@ -119,8 +136,8 @@ def import_drvs(name: str, cache: Path, drvs: list[str]) -> None:
     for path in drvs:
         drv = shown[path]
         pname = drv.get("env", {}).get("pname")
-        if pname != name or any("hash" in o or "hashAlgo" in o for o in drv["outputs"].values()):
-            sys.exit(f"cache-targets: {path} is not a build of {name}")
+        if pname not in packages() or job(pname) != name or any("hash" in o or "hashAlgo" in o for o in drv["outputs"].values()):
+            sys.exit(f"cache-targets: {path} is not built by job {name}")
 
 
 def closure(flake: str, host: str) -> list[str]:
@@ -180,7 +197,7 @@ def heavy(flake: str) -> dict[str, list[str]]:
         name for name in names
         if any(o in absent and not cached(o, UPSTREAM) and not cached(o) for o in outs[name])
     ]
-    return {"packages": pending, "outputs": sorted(absent)}
+    return {"packages": jobs(pending), "outputs": sorted(absent)}
 
 
 def cached(path: str, cache: str = CACHE) -> bool:
@@ -206,11 +223,14 @@ def main() -> None:
                 for name, drvs in found.items()
                 if drvs and not all(cached(out) for outs in drvs.values() for out in outs)
             ]
-            planned = {name: sorted(found[name]) for name in todo}
+            planned = {
+                name: sorted(drv for member in todo if job(member) == name for drv in found[member])
+                for name in jobs(todo)
+            }
             if export_dir and todo:
                 export(sorted(d for ds in planned.values() for d in ds), Path(export_dir[0]))
-            print(json.dumps({"packages": todo, "drvs": planned}))
-        case ["import", name, cache, *drvs] if name in packages():
+            print(json.dumps({"packages": list(planned), "drvs": planned}))
+        case ["import", name, cache, *drvs] if name in jobs(packages()):
             import_drvs(name, Path(cache), drvs)
         case ["drvs", name] if name in packages():
             print("\n".join(targets([name])[name]))
