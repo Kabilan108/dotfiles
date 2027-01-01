@@ -288,7 +288,6 @@ in
 
     inputs.disktree.packages.${systemName}.default
     gparted
-    gpu-screen-recorder-gtk
     nirius
     obs-studio
     rsync

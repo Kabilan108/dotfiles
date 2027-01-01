@@ -19,7 +19,6 @@ ShellRoot {
                                         recentLimit: 5,
                                         dictatorSocketPath: Quickshell.env(
                                                                 "STILLSUIT_FIXTURE_SOCKET"),
-                                        recorderHelperPath: "",
                                         recordingStatePath: "",
                                         meetingStatusPath: "",
                                         meetingJobsPath: "",

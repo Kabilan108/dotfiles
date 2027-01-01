@@ -6599,7 +6599,7 @@ def parser() -> argparse.ArgumentParser:
     enqueue.add_argument("--duration-seconds", type=int, default=0)
     enqueue.add_argument(
         "--audio-tracks",
-        help="JSON track layout from stillsuit-recorder: [{index, role, sources}]",
+        help="JSON track layout from the recorder: [{index, role, sources}]",
     )
     commands.add_parser("work")
     retry = commands.add_parser("retry")
