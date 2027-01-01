@@ -16,8 +16,6 @@ function strongWeight(typography) {
 }
 
 function surfaceAlpha(surface, hovered, pressed) {
-    if (surface === "filled")
-        return pressed ? 0.16 : hovered ? 0.11 : 0.055
     if (surface === "round")
         return pressed ? 0.16 : hovered ? 0.12 : 0.075
     return pressed ? pressedAlpha : hovered ? hoverAlpha : 0
@@ -45,10 +43,16 @@ function meetingStage(phase) {
     }
 }
 
-function rectText(rect) {
-    var width = rect ? Number(rect.w) : 0
-    var height = rect ? Number(rect.h) : 0
-    return width > 0 && height > 0 ? width + " × " + height : ""
+function progressText(progress) {
+    if (!progress || !progress.step)
+        return "Saving"
+    var fraction = Number(progress.fraction)
+    return isFinite(fraction) && progress.fraction !== undefined ? progress.step + " " + Math.round(fraction * 100)
+                                                                   + "%" : String(progress.step)
+}
+
+function rememberedKeys(value) {
+    return value === "off" ? "off" : "shortcuts"
 }
 
 function fileName(path) {

@@ -177,6 +177,7 @@
 
     dotfiles.services = {
       agent-phone.enable = true;
+      dictator.capture.enable = true;
       flake-update.enable = true;
       jetkvm-update-check.enable = true;
       moberg.devMaintenance.enable = true;

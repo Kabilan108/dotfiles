@@ -10,14 +10,15 @@ Ui.ShellAction {
     required property string outputId
     property var service: null
     readonly property alias indicatorDot: recordingDot
-    readonly property bool recordingKeyVisible: activeRecording
+    readonly property bool recordingKeyVisible: activeRecording || processing
     readonly property bool meetingKeyVisible: showsMeeting
     readonly property bool collapsed: !recordingKeyVisible && !meetingKeyVisible
     readonly property bool showsRecordingDot: activeRecording && !paused
     readonly property var workflows: context.services.get("stillsuit.workflows")
     readonly property var recording: workflows ? workflows.recording : null
     readonly property var meeting: workflows ? workflows.meeting : null
-    readonly property bool activeRecording: recording && recording.active === true
+    readonly property bool processing: recording && recording.processing === true
+    readonly property bool activeRecording: recording && recording.active === true && !processing
     readonly property bool activeMeeting: meeting && meeting.active === true
     readonly property bool completedMeeting: meeting && meeting.completionVisible === true
     readonly property bool failedMeeting: meeting && meeting.failureVisible === true
@@ -31,18 +32,11 @@ Ui.ShellAction {
                                                                           microphoneLive
                                                                           ? "microphone live" :
                                                                             "microphone muted"
-    readonly property string indicatorIconName: activeRecording ? paused ? "pause" : "record" :
-                                                                           "agent"
-    readonly property string outputLabel: {
-        if (!recording)
-            return ""
-        var rect = recording.rect
-        if (String(recording.target || "monitor") !== "monitor" && rect && Number(rect.w) > 0
-                && Number(rect.h) > 0)
-            return "REC " + String(rect.output || recording.monitor || "") + " " + Number(rect.w)
-                    + "×" + Number(rect.h)
-        return String(recording.monitor || "")
-    }
+    readonly property string indicatorIconName: processing ? "refresh" : activeRecording ? paused
+                                                                                           ? "pause" :
+                                                                                             "record" :
+                                                                                             "agent"
+    readonly property string outputLabel: recording ? recording.label : ""
     readonly property string meetingLabel: {
         if (!activeMeeting)
             return ""
@@ -72,7 +66,9 @@ Ui.ShellAction {
     readonly property real panelAnchorX: horizontalPadding + recordingDot.box / 2
     property string panelSource: "recording"
     property string pendingClick: ""
-    property string tooltipText: showsMeeting ? meetingDescription : microphoneDescription
+    property string tooltipText: showsMeeting ? meetingDescription : processing
+                                                ? processingDescription : microphoneDescription
+    readonly property string processingDescription: "Processing recording. Click for details."
     readonly property color recordingColor: paused ? theme.semantic.status.warning :
                                                      theme.semantic.signal.recording
     readonly property color meetingColor: failedMeeting ? theme.semantic.status.danger :
@@ -80,12 +76,19 @@ Ui.ShellAction {
                                                           ? theme.semantic.status.success :
                                                             theme.semantic.accent.primary
 
-    accessibleName: activeRecording ? (paused ? "Recording paused, " : "Recording active, ")
-                                      + recording.elapsedText + ", " + microphoneDescription + (
-                                          outputLabel ? ", " + outputLabel : "") + (showsMeeting
-                                                                                    ? "; " + meetingDescription :
-                                                                                      "") : showsMeeting
-                                      ? meetingDescription : "Start a recording"
+    readonly property string recordingDescription: processing ? processingDescription :
+                                                                !activeRecording ? "" : (paused
+                                                                                         ? "Recording paused, " :
+                                                                                           "Recording active, ")
+                                                                                   + recording.elapsedText
+                                                                                   + ", " + microphoneDescription
+                                                                                   + (outputLabel
+                                                                                      ? ", " + outputLabel :
+                                                                                        "")
+    accessibleName: recordingKeyVisible ? recordingDescription + (showsMeeting ? "; "
+                                                                                 + meetingDescription :
+                                                                                 "") : showsMeeting
+                                          ? meetingDescription : "Start a recording"
     readonly property string meetingDescription: failedMeeting
                                                  ? "Meeting processing failed. Click for details." :
                                                    completedMeeting
@@ -98,7 +101,9 @@ Ui.ShellAction {
     onActivated: root.toggleRecording()
 
     function toggleRecording() {
-        if (activeRecording && recording)
+        if (processing)
+            openPanel("recording")
+        else if (activeRecording && recording)
             recording.togglePause()
         else if (completedMeeting && meeting)
             meeting.copyNotePath()
@@ -244,8 +249,15 @@ Ui.ShellAction {
                     }
                 }
 
+                Ui.ShellBusyIndicator {
+                    visible: root.processing
+                    theme: root.theme
+                    pixelSize: Math.round(root.theme.metrics.iconSmall * 0.76)
+                    reducedMotion: root.reducedMotion
+                }
+
                 Ui.ShellIcon {
-                    visible: !root.showsRecordingDot
+                    visible: root.activeRecording && root.paused
                     theme: root.theme
                     name: "pause"
                     pixelSize: Math.round(root.theme.metrics.iconSmall * 0.76)
@@ -253,11 +265,13 @@ Ui.ShellAction {
                 }
 
                 Ui.ShellText {
-                    visible: root.activeRecording
+                    visible: root.recordingKeyVisible
                     theme: root.theme
-                    text: root.activeRecording ? root.recording.elapsedText : ""
+                    text: root.processing ? "Processing" : root.activeRecording
+                                            ? root.recording.elapsedText : ""
                     sizeRole: "caption"
-                    color: root.recordingColor
+                    color: root.processing ? root.theme.component.bar.clusterText :
+                                             root.recordingColor
                     font.weight: root.theme.typography.weightMedium
                     font.features: ({
                                         "tnum": 1

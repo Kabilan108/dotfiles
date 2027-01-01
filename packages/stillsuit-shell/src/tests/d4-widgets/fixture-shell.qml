@@ -56,7 +56,8 @@ ShellRoot {
         property bool paused: false
         property string elapsedText: "00:12"
         property bool completed: false
-        property string outputFilename: "fixture.mp4"
+        property string label: "fixture-output"
+        property bool microphone: false
         property string errorMessage: ""
         property int startCalls: 0
         property int pauseCalls: 0

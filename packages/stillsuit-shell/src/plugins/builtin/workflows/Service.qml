@@ -8,12 +8,12 @@ Scope {
     required property var context
 
     readonly property string apiVersion: "1"
-    readonly property QtObject recording: recordingService
+    readonly property QtObject recording: captureService
     readonly property QtObject meeting: meetingService
     readonly property QtObject dictator: dictatorService
 
-    Services.RecordingService {
-        id: recordingService
+    Services.CaptureService {
+        id: captureService
         context: root.context
     }
     Services.MeetingService {

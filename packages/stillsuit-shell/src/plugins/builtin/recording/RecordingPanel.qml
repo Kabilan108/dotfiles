@@ -23,15 +23,10 @@ Item {
     readonly property real padX: theme.metrics.spaceUnit * 5
     readonly property real padY: theme.metrics.spaceUnit * 4
     readonly property real listInset: theme.metrics.spaceUnit * 2 + 1
-    readonly property string mode: !recording ? "unavailable" : recording.active ? "active" :
-                                                                                   recording.completed
-                                                                                   ? "completed" :
-                                                                                     recording.phase
-                                                                                     === "error"
-                                                                                     ? "error" :
-                                                                                       "setup"
+    readonly property string mode: !recording || !recording.connected ? "unavailable" :
+                                                                        recording.active ? "active" :
+                                                                                           "setup"
     readonly property int meetingQueueRowCount: meetingQueue.rowCount
-    readonly property bool completionCountdownRunning: completionCountdown.running
     readonly property var monitorRows: {
         var rows = context.compositor && Array.isArray(context.compositor.outputs)
                 ? context.compositor.outputs : []
@@ -49,24 +44,54 @@ Item {
     property string drawer: ""
     property string selectedMonitor: ""
     property string draftTitle: ""
-    property string renameTitle: ""
-    property bool desktopAudio: true
-    property bool microphone: false
-    property string captureTarget: "monitor"
-    property bool annotate: false
-    property bool dismissWhenActionCompletes: false
+    property string kind: "record"
+    property bool annotate: true
+    readonly property string preset: kind === "meeting" ? "meeting" : annotate ? "annotate" :
+                                                                                 "record"
+    property string captureTarget: "region"
+    property string recordTarget: "region"
+    property string keyDisplay: "shortcuts"
+    property bool desktopAudio: false
+    property bool microphone: true
+    readonly property var kinds: [
+        {
+            id: "record",
+            label: "Record"
+        },
+        {
+            id: "meeting",
+            label: "Meeting"
+        }
+    ]
     readonly property var captureTargets: [
         {
             id: "monitor",
-            label: "Monitor"
+            label: "Monitor",
+            icon: "monitor"
         },
         {
             id: "region",
-            label: "Region"
+            label: "Region",
+            icon: "region"
         },
         {
             id: "window",
-            label: "Window"
+            label: "Window",
+            icon: "window"
+        }
+    ]
+    readonly property var keyDisplays: [
+        {
+            id: "off",
+            label: "Off"
+        },
+        {
+            id: "shortcuts",
+            label: "Shortcuts"
+        },
+        {
+            id: "all",
+            label: "All typing"
         }
     ]
     readonly property bool monitorTarget: captureTarget === "monitor"
@@ -75,29 +100,21 @@ Item {
                                                                       captureTarget === "window"
                                                                       ? "Choose window" :
                                                                         "Start recording"
-    readonly property bool actionRunning: Boolean(recording && recording.actionRunning)
-    readonly property bool canStart: Boolean(recording && selectedMonitor !== "" && draftTitle.trim(
-                                                 ) !== "" && !actionRunning)
-    readonly property bool exporting: Boolean(recording && recording.exportPhase === "running")
-    readonly property bool renameAvailable: Boolean(recording && recording.phase === "completed")
-    readonly property bool annotateToggleVisible: monitorTarget
-    readonly property bool exportButtonsEnabled: gifButton.enabled && webmButton.enabled
-    readonly property bool gifExportBusy: gifButton.busy
-    readonly property bool webmExportBusy: webmButton.busy
-    readonly property bool exportResultVisible: Boolean(recording && recording.phase
-                                                        === "completed" && recording.exportPhase
-                                                        === "completed")
-    readonly property bool exportErrorVisible: Boolean(recording && recording.phase === "completed"
-                                                       && recording.exportPhase === "error")
-    readonly property string exportErrorText: exportErrorVisible ? recording.exportError : ""
-    readonly property var recordingSnapshot: recording && recording.snapshot ? recording.snapshot : (
-                                                                                   {})
-    readonly property bool stopping: Boolean(recording && recording.phase === "stopping")
+    readonly property bool selecting: Boolean(recording && recording.phase === "selecting")
+    readonly property bool canStart: can("start") && selectedMonitor !== ""
+    readonly property bool copyOffered: Boolean(recording && recording.lastRecording
+                                                && recording.offers("copy"))
+    readonly property bool copyAnswered: Boolean(recording && recording.answeredKind === "copy")
+    readonly property bool lastCopied: copyAnswered && recording.replyError === ""
+    readonly property string copyError: copyAnswered ? recording.replyError : ""
+    readonly property string notice: !recording ? "" : copyAnswered ? recording.stateError :
+                                                                      recording.errorMessage
+    readonly property bool processing: Boolean(recording && recording.processing)
+    readonly property bool meetingPreset: Boolean(recording && recording.snapshot.preset
+                                                  === "meeting")
     readonly property bool paused: Boolean(recording && recording.paused)
-    readonly property bool desktopAudioKnown: typeof recordingSnapshot.desktop_audio === "boolean"
-    readonly property bool desktopAudioCaptured: recordingSnapshot.desktop_audio === true
-    readonly property bool microphoneKnown: typeof recordingSnapshot.microphone === "boolean"
-    readonly property bool microphoneCaptured: recordingSnapshot.microphone === true
+    readonly property bool microphoneCaptured: Boolean(recording && recording.microphone)
+    readonly property bool desktopAudioCaptured: Boolean(recording && recording.desktopAudio)
     readonly property bool microphoneMuted: Boolean(service && service.microphoneMuted)
     readonly property string microphoneState: !microphoneCaptured ? "off" : paused ? "paused" :
                                                                                      microphoneMuted
@@ -106,21 +123,10 @@ Item {
     readonly property bool microphoneLevelLive: microphoneState === "live" && Boolean(service
                                                                                       && service.microphoneLive)
     readonly property real microphoneLevel: service ? Number(service.level) || 0 : 0
-    readonly property bool canFinishAsMeeting: !(desktopAudioKnown && microphoneKnown &&
-                                                 !desktopAudioCaptured && !microphoneCaptured)
-    readonly property string activeStatus: stopping ? "Saving" : paused ? "Paused" : "Recording"
-    readonly property string activeTarget: !recording ? "" : String(recording.target || "monitor")
-                                                        === "monitor" ? String(recording.monitor
-                                                                               || "") : Recording.rectText(
-                                                                            recording.rect)
-                                                                        || String(recording.monitor
-                                                                                  || "")
-    readonly property bool published: Boolean(recording && recording.publishedUrl !== ""
-                                              && recording.publishedPath === recording.outputPath)
-    readonly property bool outputCopied: Boolean(recording && recording.outputPath !== ""
-                                                 && recording.copiedPath === recording.outputPath)
-    readonly property bool exportCopied: Boolean(recording && recording.exportOutput !== ""
-                                                 && recording.copiedPath === recording.exportOutput)
+    readonly property bool canFinishAsMeeting: can("stop") && !meetingPreset && (microphoneCaptured
+                                                                                 || desktopAudioCaptured)
+    readonly property string activeStatus: processing ? Recording.progressText(recording.progress) :
+                                                        paused ? "Paused" : "Recording"
     readonly property string meetingCurrentJobId: meeting && meeting.snapshot ? String(
                                                                                     meeting.snapshot.job_id
                                                                                     || "") : ""
@@ -153,30 +159,30 @@ Item {
         if (opened && mode === "setup")
             resetSetup()
     }
+    onProcessingChanged: drawer = ""
 
     function open(payloadJson) {
         opened = true
         drawer = ""
+        if (recording)
+            recording.forgetCopy()
         if (meeting)
             meeting.refresh()
-        if (!recording || recording.phase === "idle" || recording.phase === "error")
+        if (mode === "setup")
             resetSetup()
-        if (recording && recording.completed) {
-            renameTitle = recording.title || recording.outputFilename.replace(/\.mp4$/, "")
-            completionCountdown.start()
-        }
     }
 
     function close() {
         opened = false
         drawer = ""
-        completionCountdown.stop()
-        if (recording && recording.completed) {
-            if (recording.actionRunning)
-                dismissWhenActionCompletes = true
-            else
-                recording.dismiss()
-        }
+    }
+
+    function can(action) {
+        return Boolean(recording && recording.can(action))
+    }
+
+    function running(command) {
+        return Boolean(recording && recording.pendingKind === command)
     }
 
     function resetSetup() {
@@ -184,34 +190,42 @@ Item {
         selectedMonitor = monitorRows.some(function (row) {
             return monitorName(row) === focused
         }) ? focused : monitorRows.length > 0 ? monitorName(monitorRows[0]) : ""
-        draftTitle = recording && typeof recording.defaultTitle === "function"
-                ? recording.defaultTitle() : "Recording"
-        captureTarget = "monitor"
-        annotate = false
-        applyAudioDefaults()
+        draftTitle = ""
+        keyDisplay = recording ? Recording.rememberedKeys(recording.defaults.keys) : "shortcuts"
+        selectKind("record")
     }
 
-    function applyAudioDefaults() {
-        if (monitorTarget) {
-            desktopAudio = recording ? recording.defaultDesktopAudio : true
-            microphone = recording ? recording.defaultMicrophone : false
-        } else {
-            desktopAudio = false
-            microphone = false
-        }
-    }
-
-    function selectTarget(target) {
-        var value = String(target || "")
-        if (!captureTargets.some(function (row) {
+    function _choose(rows, value) {
+        return rows.some(function (row) {
             return row.id === value
-        }))
+        })
+    }
+
+    function selectKind(value) {
+        if (!_choose(kinds, value))
             return "invalid"
-        if (value === captureTarget)
-            return "unchanged"
+        kind = value
+        annotate = true
+        microphone = true
+        desktopAudio = value === "meeting"
+        captureTarget = value === "meeting" ? "monitor" : recordTarget
+        return "selected"
+    }
+
+    function selectTarget(value) {
+        if (!_choose(captureTargets, value))
+            return "invalid"
         captureTarget = value
+        if (kind === "record")
+            recordTarget = value
         drawer = ""
-        applyAudioDefaults()
+        return "selected"
+    }
+
+    function selectKeys(value) {
+        if (!_choose(keyDisplays, value))
+            return "invalid"
+        keyDisplay = value
         return "selected"
     }
 
@@ -270,33 +284,41 @@ Item {
         return null
     }
 
-    function runningAction(kind) {
-        return Boolean(recording && recording.actionRunning && String(recording.actionKind || "")
-                       === kind)
-    }
-
     function startCapture() {
-        if (!recording)
+        if (!canStart)
             return "unavailable"
-        var result = recording.start(recording.recordingDirectory, selectedMonitor, draftTitle.trim(
-                                         ), desktopAudio, microphone, captureTarget, monitorTarget
-                                     ? annotate : true)
-        if (result === "started")
+        var request = {
+            preset: preset,
+            target: captureTarget,
+            output: selectedMonitor,
+            microphone: microphone,
+            desktop_audio: desktopAudio,
+            keys: preset === "meeting" ? "off" : keyDisplay
+        }
+        if (draftTitle.trim() !== "")
+            request.title = draftTitle.trim()
+        var outcome = recording.start(request)
+        if (outcome === "started")
             closeSurface()
-        return result
+        return outcome
     }
 
     function togglePause() {
+        return recording ? recording.togglePause() : "unavailable"
+    }
+
+    function toggleDrawing() {
         if (!recording)
             return "unavailable"
-        return recording.togglePause()
+        var outcome = recording.toggleDrawing()
+        if (outcome === "started")
+            closeSurface()
+        return outcome
     }
 
     function finishRecording() {
-        if (!recording)
-            return "unavailable"
         drawer = ""
-        return recording.finish()
+        return recording ? recording.stop(false) : "unavailable"
     }
 
     function requestDiscard() {
@@ -309,188 +331,26 @@ Item {
         return "kept"
     }
 
-    function cancelAndClose() {
-        if (!recording)
-            return "unavailable"
-        var result = recording.cancel()
-        if (result === "started")
+    function _runAndClose(outcome) {
+        if (outcome === "started")
             closeSurface()
-        return result
+        return outcome
+    }
+
+    function cancelAndClose() {
+        return recording ? _runAndClose(recording.cancel()) : "unavailable"
     }
 
     function finishAsMeetingAndClose() {
-        if (!recording)
-            return "unavailable"
-        var result = recording.stopAsMeeting()
-        if (result === "started")
-            closeSurface()
-        return result
+        return recording ? _runAndClose(recording.stop(true)) : "unavailable"
     }
 
-    function exportRecording(format) {
-        if (!recording)
-            return "unavailable"
-        var result = recording.exportAs(format)
-        if (result === "started")
-            completionCountdown.stop()
-        return result
-    }
-
-    function copyExportPathAndClose() {
-        return runCompletedAction(function () {
-            return recording.copyExportPath()
-        })
-    }
-
-    function runCompletedAction(action) {
-        if (!recording)
-            return "unavailable"
-        var result = action()
-        closeSurface()
-        return result
-    }
-
-    function openRecordingAndClose() {
-        return runCompletedAction(function () {
-            return recording.openRecording()
-        })
-    }
-
-    function openFolderAndClose() {
-        return runCompletedAction(function () {
-            return recording.openFolder()
-        })
-    }
-
-    function copyOutputPathAndClose() {
-        return runCompletedAction(function () {
-            return recording.copyOutputPath()
-        })
-    }
-
-    function publishRecording() {
-        if (!recording)
-            return "unavailable"
-        var result = recording.publish()
-        if (result === "started")
-            completionCountdown.stop()
-        return result
-    }
-
-    function startRename() {
-        if (!renameAvailable)
-            return "unavailable"
-        renameTitle = recording.title || recording.outputFilename.replace(/\.mp4$/, "")
-        drawer = "rename"
-        Qt.callLater(renameInput.focusAndSelect)
-        return "editing"
-    }
-
-    function cancelRename() {
-        drawer = ""
-        if (recording)
-            renameTitle = recording.title || recording.outputFilename.replace(/\.mp4$/, "")
-        return "cancelled"
-    }
-
-    function submitRename() {
-        if (!recording || renameTitle.trim() === "")
-            return "invalid"
-        var result = recording.rename(renameTitle)
-        if (result === "started")
-            drawer = ""
-        return result
-    }
-
-    function newRecording() {
-        if (!recording)
-            return "unavailable"
-        var result = recording.dismiss()
-        if (result === "started") {
-            completionCountdown.stop()
-            drawer = ""
-            resetSetup()
-        }
-        return result
-    }
-
-    function dismissError() {
-        return recording ? recording.dismiss() : "unavailable"
+    function copyLast() {
+        return recording ? recording.copy() : "unavailable"
     }
 
     function closeSurface() {
         context.actions.surfaceClose("stillsuit.recording")
-    }
-
-    CompletionCountdown {
-        id: completionCountdown
-        timeoutMs: 30000
-        interactionActive: completionHover.hovered || panelFocus.activeFocus || Boolean(
-                               root.recording && root.recording.publishing) || root.exporting
-        onExpired: root.closeSurface()
-    }
-
-    Timer {
-        interval: 100
-        repeat: true
-        running: completionCountdown.running
-        onTriggered: completionCountdown.tick(interval)
-    }
-
-    property bool wasActive: recording ? recording.active : false
-    readonly property bool ownsRecording: Boolean(recording && String(recording.monitor || "")
-                                                  === root.outputId)
-
-    function presentCompletion() {
-        if (opened || !ownsRecording)
-            return
-        context.actions.surfaceOpen("stillsuit.recording", JSON.stringify({
-                                                                              outputId: root.outputId
-                                                                          }))
-    }
-
-    Connections {
-        target: root.recording
-        function onPhaseChanged() {
-            if (!root.recording)
-                return
-            var finishedNow = root.wasActive && root.recording.completed
-            root.wasActive = root.recording.active
-            if (root.opened && root.recording.completed) {
-                root.renameTitle = root.recording.title
-                completionCountdown.start()
-            } else if (finishedNow) {
-                root.presentCompletion()
-            } else if (!root.recording.completed) {
-                completionCountdown.stop()
-                root.dismissWhenActionCompletes = false
-            }
-        }
-        function onPublishingChanged() {
-            if (root.recording && !root.recording.publishing && root.opened
-                    && root.recording.completed)
-                completionCountdown.start()
-        }
-        function onExportPhaseChanged() {
-            if (root.recording && root.recording.exportPhase !== "running" && root.opened
-                    && root.recording.completed)
-                completionCountdown.start()
-        }
-        function onActionRunningChanged() {
-            if (!root.recording || root.recording.actionRunning || !root.dismissWhenActionCompletes)
-                return
-            root.dismissWhenActionCompletes = false
-            if (root.recording.completed)
-                root.recording.dismiss()
-        }
-        function onOutputPathChanged() {
-            if (root.recording && root.recording.completed && root.drawer !== "rename")
-                root.renameTitle = root.recording.outputFilename.replace(/\.mp4$/, "")
-        }
-        function onTitleChanged() {
-            if (root.recording && root.recording.completed && root.drawer !== "rename")
-                root.renameTitle = root.recording.title
-        }
     }
 
     component Rule: Rectangle {
@@ -555,6 +415,99 @@ Item {
         }
     }
 
+    component Choices: Rectangle {
+        id: choices
+
+        required property var theme
+        property var model: []
+        property string current: ""
+        property string prefix: ""
+
+        signal chosen(string value)
+
+        Layout.fillWidth: true
+        implicitHeight: theme.metrics.spaceUnit * 9
+        radius: theme.metrics.radiusMedium + 1
+        color: Recording.tint(theme.component.panel.shadow, 0.44)
+        border.width: 1
+        border.color: Recording.tint(theme.semantic.content.primary, 0.04)
+
+        RowLayout {
+            anchors {
+                fill: parent
+                margins: 3
+            }
+            spacing: 2
+
+            Repeater {
+                model: choices.model
+
+                Segment {
+                    required property var modelData
+
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 1
+                    theme: choices.theme
+                    label: modelData.label
+                    picked: choices.current === modelData.id
+                    accessibleName: choices.prefix + modelData.label.toLowerCase()
+                    onActivated: choices.chosen(modelData.id)
+                }
+            }
+        }
+    }
+
+    component TargetButton: Ui.ShellAction {
+        id: targetButton
+
+        required property var theme
+        property string iconName: "circle"
+        property string label: ""
+        property bool picked: false
+        readonly property color ink: picked || hovered ? theme.semantic.content.primary :
+                                                         theme.semantic.content.secondary
+
+        implicitHeight: theme.metrics.spaceUnit * 9
+        accessibleFallback: label
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: effectiveAccessibleName
+        Accessible.checked: picked
+
+        Rectangle {
+            anchors.fill: parent
+            radius: targetButton.theme.metrics.radiusMedium
+            color: Recording.tint(targetButton.theme.semantic.content.primary, targetButton.picked
+                                  ? 0.1 : Recording.surfaceAlpha("ghost", targetButton.hovered,
+                                                                 targetButton.pressed))
+            border.width: 1
+            border.color: targetButton.focusVisible ? targetButton.theme.semantic.outline.focus :
+                                                      Recording.tint(
+                                                          targetButton.theme.semantic.content.primary,
+                                                          targetButton.picked ? 0.28 : 0.08)
+        }
+
+        RowLayout {
+            anchors.centerIn: parent
+            spacing: targetButton.theme.metrics.spaceUnit * 2 - 1
+
+            Ui.ShellIcon {
+                theme: targetButton.theme
+                name: targetButton.iconName
+                pixelSize: targetButton.theme.metrics.iconSmall
+                color: targetButton.ink
+            }
+
+            Ui.ShellText {
+                theme: targetButton.theme
+                text: targetButton.label
+                sizeRole: "caption"
+                font.weight: targetButton.theme.typography.weightMedium
+                color: targetButton.ink
+            }
+        }
+    }
+
     component AudioState: RowLayout {
         id: audioState
 
@@ -587,10 +540,6 @@ Item {
         onClicked: function (mouse) {
             mouse.accepted = true
         }
-    }
-
-    HoverHandler {
-        id: completionHover
     }
 
     FocusScope {
@@ -635,36 +584,36 @@ Item {
                         Layout.bottomMargin: root.padY
                         spacing: 0
 
-                        Rectangle {
+                        Choices {
+                            theme: root.theme
+                            model: root.kinds
+                            current: root.kind
+                            prefix: "Mode "
+                            onChosen: function (value) {
+                                root.selectKind(value)
+                            }
+                        }
+
+                        RowLayout {
                             Layout.fillWidth: true
-                            implicitHeight: root.theme.metrics.spaceUnit * 9
-                            radius: root.theme.metrics.radiusMedium + 1
-                            color: Recording.tint(root.theme.component.panel.shadow, 0.44)
-                            border.width: 1
-                            border.color: Recording.tint(root.theme.semantic.content.primary, 0.04)
+                            Layout.topMargin: root.theme.metrics.spaceUnit * 3
+                            spacing: root.theme.metrics.spaceUnit * 2
 
-                            RowLayout {
-                                anchors {
-                                    fill: parent
-                                    margins: 3
-                                }
-                                spacing: 2
+                            Repeater {
+                                model: root.captureTargets
 
-                                Repeater {
-                                    model: root.captureTargets
+                                TargetButton {
+                                    required property var modelData
 
-                                    Segment {
-                                        required property var modelData
-
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        Layout.preferredWidth: 1
-                                        theme: root.theme
-                                        label: modelData.label
-                                        picked: root.captureTarget === modelData.id
-                                        accessibleName: "Capture " + modelData.label.toLowerCase()
-                                        onActivated: root.selectTarget(modelData.id)
-                                    }
+                                    objectName: "recording-target-" + modelData.id
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    theme: root.theme
+                                    iconName: modelData.icon
+                                    label: modelData.label
+                                    picked: root.captureTarget === modelData.id
+                                    accessibleName: "Capture " + modelData.label.toLowerCase()
+                                    onActivated: root.selectTarget(modelData.id)
                                 }
                             }
                         }
@@ -756,6 +705,20 @@ Item {
                             }
                         }
 
+                        Ui.ShellText {
+                            objectName: "recording-notice"
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            Layout.topMargin: root.theme.metrics.spaceUnit * 2
+                            theme: root.theme
+                            text: root.notice
+                            sizeRole: "caption"
+                            color: root.theme.semantic.status.warning
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
+                        }
+
                         TitleField {
                             id: titleInput
 
@@ -764,7 +727,7 @@ Item {
                             Layout.topMargin: root.theme.metrics.spaceUnit * 2 + 2
                             theme: root.theme
                             text: root.draftTitle
-                            placeholderText: "Recording title"
+                            placeholderText: "Title (optional)"
                             onTextChanged: root.draftTitle = text
                         }
                     }
@@ -789,7 +752,7 @@ Item {
                                 implicitHeight: implicitWidth
 
                                 Rectangle {
-                                    visible: !root.paused && !root.stopping
+                                    visible: !root.paused && !root.processing
                                     anchors.centerIn: parent
                                     width: 7 * 2.4
                                     height: width
@@ -799,7 +762,7 @@ Item {
                                 }
 
                                 Rectangle {
-                                    visible: !root.paused && !root.stopping
+                                    visible: !root.paused && !root.processing
                                     anchors.centerIn: parent
                                     width: 7
                                     height: width
@@ -808,7 +771,7 @@ Item {
                                 }
 
                                 Ui.ShellIcon {
-                                    visible: root.paused && !root.stopping
+                                    visible: root.paused && !root.processing
                                     anchors.centerIn: parent
                                     theme: root.theme
                                     name: "pause"
@@ -817,7 +780,7 @@ Item {
                                 }
 
                                 Ui.ShellBusyIndicator {
-                                    visible: root.stopping
+                                    visible: root.processing
                                     anchors.centerIn: parent
                                     theme: root.theme
                                     pixelSize: root.theme.metrics.iconSmall - 4
@@ -834,7 +797,7 @@ Item {
                             }
 
                             Rectangle {
-                                visible: root.activeTarget !== ""
+                                visible: root.recording && root.recording.label !== ""
                                 implicitWidth: 2.5
                                 implicitHeight: 2.5
                                 radius: 1.25
@@ -844,7 +807,7 @@ Item {
                             Ui.ShellText {
                                 Layout.fillWidth: true
                                 theme: root.theme
-                                text: root.activeTarget
+                                text: root.recording ? root.recording.label : ""
                                 sizeRole: "caption"
                                 role: "secondary"
                                 elide: Text.ElideRight
@@ -859,8 +822,9 @@ Item {
                                 iconName: root.paused ? "play" : "pause"
                                 iconSize: root.theme.metrics.iconSmall + 2
                                 accessibleName: root.paused ? "Resume recording" : "Pause recording"
-                                busy: root.runningAction("pause")
-                                enabled: !root.stopping && (!root.actionRunning || busy)
+                                visible: !root.processing
+                                busy: root.running("pause") || root.running("resume")
+                                enabled: busy || root.can(root.paused ? "resume" : "pause")
                                 onClicked: root.togglePause()
                             }
                         }
@@ -909,7 +873,7 @@ Item {
                         }
 
                         Rectangle {
-                            visible: root.desktopAudioKnown || root.microphoneKnown
+                            visible: !root.processing
                             Layout.fillWidth: true
                             Layout.rightMargin: root.theme.metrics.spaceUnit
                             Layout.topMargin: root.theme.metrics.spaceUnit * 3
@@ -919,13 +883,12 @@ Item {
                         }
 
                         RowLayout {
-                            visible: root.desktopAudioKnown || root.microphoneKnown
+                            visible: !root.processing
                             Layout.fillWidth: true
                             Layout.rightMargin: root.theme.metrics.spaceUnit
 
                             AudioState {
                                 objectName: "recording-desktop-state"
-                                visible: root.desktopAudioKnown
                                 theme: root.theme
                                 iconName: root.desktopAudioCaptured ? "volume-up" : "volume-mute"
                                 text: root.desktopAudioCaptured ? "Desktop on" : "Desktop off"
@@ -937,7 +900,6 @@ Item {
 
                             AudioState {
                                 objectName: "recording-microphone-state"
-                                visible: root.microphoneKnown
                                 theme: root.theme
                                 iconName: root.microphoneState === "live" ? "microphone" :
                                                                             "microphone-off"
@@ -954,200 +916,9 @@ Item {
                     }
 
                     ColumnLayout {
-                        id: completedMain
+                        id: unavailableMain
 
-                        visible: root.mode === "completed"
-                        Layout.fillWidth: true
-                        Layout.leftMargin: root.padX
-                        Layout.rightMargin: root.padX
-                        Layout.topMargin: root.padY
-                        Layout.bottomMargin: root.padY
-                        spacing: 0
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: root.theme.metrics.spaceUnit * 2 + 2
-
-                            Ui.ShellIcon {
-                                theme: root.theme
-                                name: "check"
-                                pixelSize: root.theme.metrics.iconSmall + 2
-                                color: root.theme.semantic.status.success
-                            }
-
-                            Strong {
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                text: "Recording saved"
-                            }
-
-                            Ui.ShellText {
-                                theme: root.theme
-                                text: root.recording ? root.recording.elapsedText + " · "
-                                                       + root.recording.outputSizeText : ""
-                                sizeRole: "caption"
-                                role: "secondary"
-                                font.features: {
-                                    "tnum": 1
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            visible: root.drawer !== "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3
-                            spacing: root.theme.metrics.spaceUnit * 3
-
-                            MonitorArt {
-                                Layout.leftMargin: 3
-                                theme: root.theme
-                                target: root.recording ? String(root.recording.target || "monitor") :
-                                                         "monitor"
-                            }
-
-                            Ui.ShellText {
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                text: root.recording ? root.recording.outputFilename : ""
-                                font.weight: root.theme.typography.weightMedium
-                                elide: Text.ElideMiddle
-                            }
-
-                            IconAction {
-                                id: renameButton
-
-                                objectName: "recording-rename"
-                                visible: root.renameAvailable
-                                Layout.rightMargin: -root.theme.metrics.spaceUnit * 2
-                                theme: root.theme
-                                iconName: "edit"
-                                iconColor: root.theme.semantic.content.secondary
-                                accessibleName: "Rename recording"
-                                enabled: !root.actionRunning
-                                onClicked: root.startRename()
-                            }
-                        }
-
-                        TitleField {
-                            id: renameInput
-
-                            objectName: "recording-rename-field"
-                            visible: root.drawer === "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3
-                            theme: root.theme
-                            iconName: "edit"
-                            text: root.renameTitle
-                            placeholderText: "Recording name"
-                            onTextChanged: root.renameTitle = text
-                            onAccepted: root.submitRename()
-                        }
-
-                        RowLayout {
-                            visible: root.drawer === "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3 + 1
-                            spacing: root.theme.metrics.spaceUnit * 2
-
-                            Ui.ShellChoiceButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                theme: root.theme
-                                label: "Cancel"
-                                onActivated: root.cancelRename()
-                            }
-
-                            Ui.ShellChoiceButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                theme: root.theme
-                                primary: true
-                                label: "Rename"
-                                iconName: "check"
-                                busy: root.runningAction("rename")
-                                interactive: root.renameTitle.trim() !== "" && !root.actionRunning
-                                onActivated: root.submitRename()
-                            }
-                        }
-
-                        RowLayout {
-                            id: footerActions
-
-                            visible: root.drawer !== "rename"
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 3 + 1
-                            spacing: root.theme.metrics.spaceUnit + 2
-
-                            IconAction {
-                                objectName: "recording-open-file"
-                                theme: root.theme
-                                surface: "filled"
-                                iconName: "play"
-                                accessibleName: "Open recording"
-                                busy: root.runningAction("open")
-                                enabled: !root.actionRunning || busy
-                                onClicked: root.openRecordingAndClose()
-                            }
-
-                            Ui.ShellChoiceButton {
-                                id: publishButton
-
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                label: root.recording && root.recording.publishing ? "Publishing…" :
-                                                                                     root.published
-                                                                                     ? "Link copied" :
-                                                                                       "Publish link"
-                                iconName: root.published ? "check" : "upload"
-                                busy: Boolean(root.recording && root.recording.publishing)
-                                interactive: Boolean(root.recording
-                                                     && root.recording.publishConfigured)
-                                accessibleName: root.published ? "Copy published link again" :
-                                                                 "Publish recording and copy link"
-                                onActivated: root.publishRecording()
-                            }
-
-                            IconAction {
-                                id: copyPath
-
-                                objectName: "recording-copy-path"
-                                theme: root.theme
-                                surface: "filled"
-                                iconName: root.outputCopied ? "check" : "copy"
-                                accessibleName: root.outputCopied ? "Path copied" : "Copy path"
-                                onClicked: root.copyOutputPathAndClose()
-                            }
-
-                            IconAction {
-                                objectName: "recording-open-folder"
-                                theme: root.theme
-                                surface: "filled"
-                                iconName: "folder"
-                                accessibleName: "Open folder"
-                                enabled: !root.actionRunning
-                                onClicked: root.openFolderAndClose()
-                            }
-                        }
-
-                        Ui.ShellText {
-                            visible: Boolean(root.recording && root.recording.publishError !== "")
-                            Layout.fillWidth: true
-                            Layout.topMargin: root.theme.metrics.spaceUnit * 2
-                            theme: root.theme
-                            text: root.recording ? root.recording.publishError : ""
-                            role: "danger"
-                            sizeRole: "caption"
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 3
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    ColumnLayout {
-                        id: failureMain
-
-                        visible: root.mode === "error" || root.mode === "unavailable"
+                        visible: root.mode === "unavailable"
                         Layout.fillWidth: true
                         Layout.leftMargin: root.padX
                         Layout.rightMargin: root.padX
@@ -1169,25 +940,17 @@ Item {
                             Strong {
                                 Layout.fillWidth: true
                                 theme: root.theme
-                                text: root.recording ? "Recording failed" : "Recording unavailable"
-                            }
-
-                            Ui.ShellText {
-                                visible: text !== ""
-                                theme: root.theme
-                                text: root.recording ? String(root.recording.monitor || "") : ""
-                                sizeRole: "caption"
-                                role: "secondary"
+                                text: "Recording unavailable"
                             }
                         }
 
                         Ui.ShellText {
-                            visible: text !== ""
                             Layout.fillWidth: true
                             Layout.topMargin: root.theme.metrics.spaceUnit * 2
                             theme: root.theme
-                            text: root.recording ? root.recording.errorMessage :
-                                                   "Recording workflow is unavailable."
+                            text: root.recording && root.recording.configured
+                                  ? "Dictator's capture service isn't running." :
+                                    "Screen capture isn't set up on this machine."
                             sizeRole: "caption"
                             role: "secondary"
                             wrapMode: Text.Wrap
@@ -1196,16 +959,14 @@ Item {
                         }
 
                         Ui.ShellChoiceButton {
-                            objectName: "recording-dismiss-error"
-                            visible: root.mode === "error"
+                            objectName: "recording-start-service"
+                            visible: Boolean(root.recording && root.recording.canStartService)
                             Layout.fillWidth: true
                             Layout.topMargin: root.theme.metrics.spaceUnit * 3 + 1
                             theme: root.theme
                             primary: true
-                            label: "Dismiss"
-                            busy: root.runningAction("dismiss")
-                            interactive: !root.actionRunning
-                            onActivated: root.dismissError()
+                            label: "Start capture service"
+                            onActivated: root.recording.startService()
                         }
                     }
                 }
@@ -1215,8 +976,7 @@ Item {
                 id: companionPlate
 
                 objectName: "recording-companion-plate"
-                visible: root.mode === "setup" || root.mode === "active" || root.mode
-                         === "completed"
+                visible: root.mode !== "unavailable"
                 companion: true
                 theme: root.theme
                 width: plates.width
@@ -1248,7 +1008,7 @@ Item {
                             label: "Desktop audio"
                             checked: root.desktopAudio
                             reducedMotion: root.reducedMotion
-                            Accessible.description: "Capture the selected output stream"
+                            Accessible.description: "Record what the computer plays"
                             onToggled: function (requestedChecked) {
                                 root.desktopAudio = requestedChecked
                             }
@@ -1262,27 +1022,61 @@ Item {
                             label: "Microphone"
                             checked: root.microphone
                             reducedMotion: root.reducedMotion
-                            Accessible.description: "Mix the default microphone into the recording"
+                            Accessible.description: "Record your microphone"
                             onToggled: function (requestedChecked) {
                                 root.microphone = requestedChecked
                             }
                         }
 
                         ToggleItem {
-                            id: annotateToggle
-
                             objectName: "recording-annotate-toggle"
-                            visible: root.annotateToggleVisible
+                            visible: root.kind === "record"
                             Layout.fillWidth: true
                             theme: root.theme
                             iconName: "edit"
                             label: "Annotate"
                             checked: root.annotate
                             reducedMotion: root.reducedMotion
-                            Accessible.description: "Select an area and draw on it while recording"
+                            Accessible.description:
+                                "Turn what you say, click and draw into notes for an agent"
                             onToggled: function (requestedChecked) {
                                 root.annotate = requestedChecked
                             }
+                        }
+
+                        ListHead {
+                            visible: root.preset !== "meeting"
+                            Layout.fillWidth: true
+                            theme: root.theme
+                            text: "Show keys"
+                        }
+
+                        Choices {
+                            objectName: "recording-key-display"
+                            visible: root.preset !== "meeting"
+                            Layout.leftMargin: root.theme.metrics.spaceUnit * 2 + 2
+                            Layout.rightMargin: root.theme.metrics.spaceUnit * 2 + 2
+                            theme: root.theme
+                            model: root.keyDisplays
+                            current: root.keyDisplay
+                            prefix: "Show keys "
+                            onChosen: function (value) {
+                                root.selectKeys(value)
+                            }
+                        }
+
+                        Ui.ShellText {
+                            objectName: "recording-key-warning"
+                            visible: root.preset !== "meeting" && root.keyDisplay === "all"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            Layout.rightMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            Layout.topMargin: root.theme.metrics.spaceUnit * 2
+                            theme: root.theme
+                            text: "Passwords you type will be visible in the video."
+                            sizeRole: "caption"
+                            color: root.theme.semantic.status.warning
+                            wrapMode: Text.Wrap
                         }
 
                         Ui.ShellChoiceButton {
@@ -1299,9 +1093,39 @@ Item {
                             primary: true
                             label: root.startLabel
                             iconName: "record"
-                            busy: root.runningAction("start")
+                            busy: root.selecting || root.running("start")
                             interactive: root.canStart
                             onActivated: root.startCapture()
+                        }
+
+                        Ui.ShellPlainAction {
+                            objectName: "recording-copy-last"
+                            visible: root.copyOffered
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.bottomMargin: root.theme.metrics.spaceUnit
+                            theme: root.theme
+                            role: "secondary"
+                            iconName: root.lastCopied ? "check" : "copy"
+                            label: root.lastCopied ? "Copied" : "Last recording: copy again"
+                            interactive: root.can("copy")
+                            onActivated: root.copyLast()
+                        }
+
+                        Ui.ShellText {
+                            objectName: "recording-copy-error"
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            Layout.rightMargin: root.theme.metrics.spaceUnit * 3 - 1
+                            Layout.bottomMargin: root.theme.metrics.spaceUnit * 2
+                            theme: root.theme
+                            text: root.copyError
+                            sizeRole: "caption"
+                            color: root.theme.semantic.status.warning
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
                         }
                     }
 
@@ -1359,6 +1183,22 @@ Item {
                         }
                     }
 
+                    Ui.ShellChoiceButton {
+                        objectName: "recording-cancel-selection"
+                        visible: root.selecting && (root.can("cancel") || root.running("cancel"))
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.listInset + root.theme.metrics.spaceUnit * 2 + 2
+                        Layout.rightMargin: root.listInset + root.theme.metrics.spaceUnit * 2 + 2
+                        Layout.bottomMargin: root.listInset + root.theme.metrics.spaceUnit * 2
+                        implicitHeight: root.theme.metrics.spaceUnit * 9
+                        theme: root.theme
+                        label: "Cancel"
+                        busy: root.running("cancel")
+                        interactive: root.can("cancel")
+                        accessibleName: "Cancel this recording"
+                        onActivated: root.recording.cancel()
+                    }
+
                     ColumnLayout {
                         id: activeActions
 
@@ -1374,12 +1214,29 @@ Item {
                             Layout.fillWidth: true
                             theme: root.theme
                             iconName: "check"
-                            label: "Save video"
-                            tip: "MP4"
-                            busy: root.runningAction("finish") || root.stopping
-                            enabled: !root.stopping && !root.actionRunning
-                            accessibleName: "Finish recording and save the video"
+                            label: root.processing ? Recording.progressText(
+                                                         root.recording.progress) : root.recording
+                                                     && root.recording.snapshot.preset
+                                                     === "annotate" ? "Finish annotation" :
+                                                                      root.meetingPreset
+                                                                      ? "Finish meeting" :
+                                                                        "Save video"
+                            busy: root.running("stop") || root.processing
+                            enabled: root.can("stop")
+                            accessibleName: root.meetingPreset ? "Finish meeting and make notes" :
+                                                                 "Finish recording and save the video"
                             onClicked: root.finishRecording()
+                        }
+
+                        ListItem {
+                            objectName: "recording-draw"
+                            visible: root.can("draw")
+                            Layout.fillWidth: true
+                            theme: root.theme
+                            iconName: "edit"
+                            label: root.recording && root.recording.drawing ? "Stop drawing" :
+                                                                              "Draw on screen"
+                            onClicked: root.toggleDrawing()
                         }
 
                         ListItem {
@@ -1392,12 +1249,11 @@ Item {
                             iconName: "agent"
                             label: "Finish as meeting"
                             tip: "Make notes"
-                            busy: root.runningAction("meeting")
-                            enabled: !root.stopping && !root.actionRunning
                             onClicked: root.finishAsMeetingAndClose()
                         }
 
                         Rule {
+                            visible: cancelControl.visible
                             theme: root.theme
                         }
 
@@ -1405,13 +1261,16 @@ Item {
                             id: cancelControl
 
                             objectName: "recording-discard"
+                            visible: !root.processing || root.can("cancel")
                             Layout.leftMargin: 2
                             Layout.bottomMargin: 1
                             theme: root.theme
-                            label: "Discard recording…"
+                            label: root.processing ? "Cancel annotation…" : "Discard recording…"
                             role: "warning"
-                            interactive: !root.stopping && !root.actionRunning
-                            accessibleName: "Cancel and discard recording"
+                            interactive: root.can("cancel")
+                            accessibleName: root.processing
+                                            ? "Cancel annotation and keep the video" :
+                                              "Cancel and discard recording"
                             onActivated: root.requestDiscard()
                         }
                     }
@@ -1431,14 +1290,17 @@ Item {
                         Strong {
                             Layout.fillWidth: true
                             theme: root.theme
-                            text: "Discard this recording?"
+                            text: root.processing ? "Cancel this annotation?" :
+                                                    "Discard this recording?"
                         }
 
                         Ui.ShellText {
+                            objectName: "recording-discard-detail"
                             Layout.fillWidth: true
                             Layout.topMargin: root.theme.metrics.spaceUnit
                             theme: root.theme
-                            text: "You won’t have a video or meeting notes."
+                            text: root.processing ? "The video stays." :
+                                                    "You won’t have a video or meeting notes."
                             sizeRole: "caption"
                             role: "secondary"
                             wrapMode: Text.Wrap
@@ -1453,7 +1315,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 theme: root.theme
-                                label: "Keep recording"
+                                label: root.processing ? "Keep going" : "Keep recording"
                                 onActivated: root.keepRecording()
                             }
 
@@ -1463,179 +1325,13 @@ Item {
                                 Layout.preferredWidth: 1
                                 theme: root.theme
                                 destructive: true
-                                label: "Discard"
-                                busy: root.runningAction("cancel")
-                                interactive: !root.stopping && !root.actionRunning
-                                accessibleName: "Discard recording"
+                                label: root.processing ? "Cancel annotation" : "Discard"
+                                busy: root.running("cancel")
+                                interactive: root.can("cancel")
+                                accessibleName: root.processing ? "Cancel annotation" :
+                                                                  "Discard recording"
                                 onActivated: root.cancelAndClose()
                             }
-                        }
-                    }
-
-                    ColumnLayout {
-                        id: completedActions
-
-                        visible: root.mode === "completed"
-                        Layout.fillWidth: true
-                        Layout.margins: root.listInset
-                        spacing: 0
-
-                        ColumnLayout {
-                            id: exportActions
-
-                            visible: root.renameAvailable
-                            Layout.fillWidth: true
-                            spacing: 0
-
-                            ListHead {
-                                Layout.fillWidth: true
-                                theme: root.theme
-                                text: "Export"
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: root.theme.metrics.spaceUnit * 2 + 2
-                                Layout.rightMargin: root.theme.metrics.spaceUnit * 2 + 2
-                                Layout.topMargin: 1
-                                Layout.bottomMargin: root.theme.metrics.spaceUnit * 2
-                                spacing: root.theme.metrics.spaceUnit * 2
-
-                                Ui.ShellChoiceButton {
-                                    id: gifButton
-
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    theme: root.theme
-                                    label: "GIF"
-                                    busy: root.exporting && root.recording.exportFormat === "gif"
-                                    enabled: Boolean(root.recording && !root.exporting)
-                                    accessibleName: "Export as GIF"
-                                    onActivated: root.exportRecording("gif")
-                                }
-
-                                Ui.ShellChoiceButton {
-                                    id: webmButton
-
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    theme: root.theme
-                                    label: "WebM"
-                                    busy: root.exporting && root.recording.exportFormat === "webm"
-                                    enabled: Boolean(root.recording && !root.exporting)
-                                    accessibleName: "Export as WebM"
-                                    onActivated: root.exportRecording("webm")
-                                }
-                            }
-
-                            RowLayout {
-                                id: exportResult
-
-                                visible: root.exportResultVisible
-                                Layout.fillWidth: true
-                                Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
-                                Layout.rightMargin: root.theme.metrics.spaceUnit
-                                Layout.bottomMargin: root.theme.metrics.spaceUnit
-                                spacing: root.theme.metrics.spaceUnit * 2 + 2
-
-                                Ui.ShellIcon {
-                                    theme: root.theme
-                                    name: "check"
-                                    pixelSize: root.theme.metrics.iconSmall - 1
-                                    color: root.theme.semantic.status.success
-                                }
-
-                                Ui.ShellText {
-                                    Layout.fillWidth: true
-                                    theme: root.theme
-                                    text: root.recording ? Recording.fileName(
-                                                               root.recording.exportOutput) : ""
-                                    sizeRole: "caption"
-                                    elide: Text.ElideMiddle
-                                }
-
-                                IconAction {
-                                    id: copyExportPath
-
-                                    theme: root.theme
-                                    iconName: root.exportCopied ? "check" : "copy"
-                                    iconColor: root.theme.semantic.content.secondary
-                                    accessibleName: root.exportCopied ? "Export path copied" :
-                                                                        "Copy export path"
-                                    onClicked: root.copyExportPathAndClose()
-                                }
-                            }
-
-                            RowLayout {
-                                id: exportFailure
-
-                                visible: root.exportErrorVisible
-                                Layout.fillWidth: true
-                                Layout.leftMargin: root.theme.metrics.spaceUnit * 3 - 1
-                                Layout.rightMargin: root.theme.metrics.spaceUnit * 3 - 1
-                                Layout.topMargin: root.theme.metrics.spaceUnit
-                                Layout.bottomMargin: root.theme.metrics.spaceUnit * 2
-                                spacing: root.theme.metrics.spaceUnit * 3
-
-                                Ui.ShellIcon {
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.topMargin: 1
-                                    theme: root.theme
-                                    name: "warning"
-                                    pixelSize: root.theme.metrics.iconMedium
-                                    color: root.theme.semantic.status.danger
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 3
-
-                                    Strong {
-                                        Layout.fillWidth: true
-                                        theme: root.theme
-                                        text: (root.recording && root.recording.exportFormat
-                                               === "webm" ? "WebM" : "GIF") + " export failed"
-                                    }
-
-                                    Ui.ShellText {
-                                        Layout.fillWidth: true
-                                        theme: root.theme
-                                        text: root.exportErrorText
-                                        sizeRole: "caption"
-                                        role: "secondary"
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 3
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Ui.ShellPlainAction {
-                                        Layout.leftMargin: -root.theme.metrics.spaceUnit * 2
-                                        theme: root.theme
-                                        label: "Retry"
-                                        iconName: "refresh"
-                                        interactive: !root.exporting
-                                        accessibleName: "Retry export"
-                                        onActivated: root.exportRecording(
-                                                         root.recording.exportFormat)
-                                    }
-                                }
-                            }
-
-                            Rule {
-                                theme: root.theme
-                            }
-                        }
-
-                        ListItem {
-                            objectName: "recording-new"
-                            Layout.fillWidth: true
-                            theme: root.theme
-                            iconName: "record"
-                            label: "New recording"
-                            trailingIconName: "chevron-right"
-                            busy: root.runningAction("dismiss")
-                            enabled: !root.actionRunning
-                            onClicked: root.newRecording()
                         }
                     }
                 }
