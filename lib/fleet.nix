@@ -4,6 +4,7 @@ rec {
   hosts = {
     jacurutu = {
       role = "control-plane";
+      kind = "laptop";
       icon = "󰌢";
       description = "Framework laptop; daily driver and orchestration brain. Nothing SSHes into it.";
       tailscaleIp = "100.108.28.4";
@@ -48,6 +49,7 @@ rec {
 
     sietch = {
       role = "agent-worker";
+      kind = "desktop";
       icon = "󰒋";
       description = "Server; runs day-job agent sessions (t3 serve + codex remote-control in the 'agents' tmux session, port 3773), selfhost services behind Tailscale Services, and the authoritative tracer archive.";
       tailscaleIp = "100.71.183.33";
@@ -118,13 +120,16 @@ rec {
     tko-pixel-9 = {
       label = "Pixel 9";
       role = "phone";
+      kind = "phone";
       model = "Pixel 9";
       os = "Android";
       tailscaleIp = "100.66.90.94";
       description = "Personal phone; Android app deployment over paired wireless ADB. Read the current connection port from Wireless debugging; pairing uses a separate temporary port.";
     };
     galaxy-s10 = {
+      label = "Galaxy S10";
       role = "agent-phone";
+      kind = "phone";
       model = "Galaxy S10+ (SM-G975F)";
       os = "LineageOS 23.2 (Android 16)";
       tailscaleIp = "100.77.159.51";
@@ -140,6 +145,7 @@ rec {
     tonys-ipad = {
       label = "iPad";
       role = "tablet";
+      kind = "tablet";
       model = "iPad (model not recorded; placeholder)";
       os = "iPadOS";
       tailscaleIp = "100.120.97.93";

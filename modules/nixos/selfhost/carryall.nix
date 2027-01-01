@@ -16,5 +16,8 @@ in
     deviceNames = lib.mapAttrs (_: device: device.label) (
       lib.filterAttrs (_: device: device ? label) fleet.devices
     );
+    deviceKinds = lib.mapAttrs (_: device: device.kind) (
+      lib.filterAttrs (_: device: device ? kind) (fleet.hosts // fleet.devices)
+    );
   };
 }
