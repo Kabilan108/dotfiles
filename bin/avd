@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Manage a private Android virtual device for each Git worktree on sietch."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+IMAGE = "system-images;android-37.0;google_apis;x86_64"
+SETTINGS = {
+    "hw.ramSize": "3072",
+    "hw.gpu.enabled": "yes",
+    "hw.gpu.mode": "swiftshader",
+}
+DATA = Path(os.getenv("AVD_WORKTREE_HOME") or "/vault/userdata/android/worktrees").absolute()
+ANDROID = Path(os.getenv("ANDROID_USER_HOME") or Path.home() / ".android")
+AVDS = Path(os.getenv("ANDROID_AVD_HOME") or ANDROID / "avd").absolute()
+
+
+def present(path: Path) -> bool:
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
+def birth_time(path: Path) -> str:
+    return subprocess.check_output(
+        ["stat", "-c", "%w", path], text=True, env={**os.environ, "TZ": "UTC"}
+    ).strip()
+
+
+@dataclass(frozen=True)
+class Worktree:
+    root: str
+    git_dir: str
+    created: str
+    project: str
+
+    @classmethod
+    def current(cls) -> "Worktree":
+        root, git_dir, common = subprocess.check_output(
+            [
+                "git",
+                "rev-parse",
+                "--show-toplevel",
+                "--absolute-git-dir",
+                "--path-format=absolute",
+                "--git-common-dir",
+            ],
+            text=True,
+        ).splitlines()
+        return cls(root, git_dir, birth_time(Path(git_dir)), Path(common).parent.name)
+
+    @property
+    def name(self) -> str:
+        slug = re.sub(r"[^a-zA-Z0-9_-]", "-", self.project)[:32]
+        key = hashlib.sha256(json.dumps(asdict(self)).encode()).hexdigest()[:12]
+        return f"wt-{slug}-{key}-api37"
+
+    def removed(self) -> bool:
+        root = Path(self.root)
+        git_dir = Path(self.git_dir)
+        if not present(root):
+            return root.parent.is_dir() and not present(git_dir)
+        if root.is_symlink() or git_dir.is_symlink() or (root / ".git").is_symlink():
+            return False
+        replacement = subprocess.run(
+            ["git", "rev-parse", "--resolve-git-dir", root / ".git"],
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        if replacement.returncode != 0:
+            return False
+        if Path(replacement.stdout.rstrip("\n")).resolve() != git_dir.resolve():
+            return True
+        current = birth_time(git_dir)
+        return "-" not in (self.created, current) and current != self.created
+
+
+def owner(device: Path) -> Worktree | None:
+    marker = device / "worktree.json"
+    ini = AVDS / f"{device.stem}.ini"
+    if any(path.is_symlink() for path in (device, marker, ini)):
+        return None
+    if not (marker.is_file() and ini.is_file() and (device / "config.ini").is_file()):
+        return None
+    try:
+        tree = Worktree(**json.loads(marker.read_text()))
+    except (ValueError, TypeError):
+        return None
+    if not all(isinstance(value, str) for value in asdict(tree).values()):
+        return None
+    paths = [line for line in ini.read_text().splitlines() if line.startswith("path=")]
+    if tree.name == device.stem and paths == [f"path={device}"]:
+        return tree
+    return None
+
+
+def ensure(tree: Worktree) -> None:
+    device = DATA / f"{tree.name}.avd"
+    ini = AVDS / f"{tree.name}.ini"
+    if present(device) or present(ini) or present(AVDS / device.name):
+        if owner(device) != tree:
+            raise ValueError(f"device conflict, check {device} and {ini} before retrying")
+        return
+    AVDS.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=DATA) as staging:
+        subprocess.run(
+            ["avdmanager", "create", "avd", "-n", tree.name, "-d", "pixel_9", "-k", IMAGE],
+            env={**os.environ, "ANDROID_AVD_HOME": staging},
+            stdin=subprocess.DEVNULL,
+            stdout=sys.stderr,
+            check=True,
+        )
+        draft = Path(staging) / device.name
+        config = draft / "config.ini"
+        lines = [
+            line for line in config.read_text().splitlines()
+            if line.partition("=")[0] not in SETTINGS
+        ]
+        lines.extend(f"{key}={value}" for key, value in SETTINGS.items())
+        config.write_text("\n".join(lines) + "\n")
+        (draft / "multiinstance.lock").touch()
+        (draft / "worktree.json").write_text(json.dumps(asdict(tree)))
+        registration = (Path(staging) / ini.name).read_text()
+        if f"path={draft}" not in registration.splitlines():
+            raise ValueError("unexpected device path from avdmanager")
+        with tempfile.TemporaryDirectory(dir=AVDS) as pending:
+            link = Path(pending) / ini.name
+            link.write_text(registration.replace(f"path={draft}", f"path={device}"))
+            draft.rename(device)
+            try:
+                ini.hardlink_to(link)
+            finally:
+                if not (ini.exists() and ini.samefile(link)):
+                    device.rename(draft)
+
+
+def inspect_devices(prune: bool) -> None:
+    if not prune:
+        print("DEVICE\tSTATE\tWORKTREE")
+    for device in sorted(DATA.glob("wt-*-api37.avd")):
+        tree = owner(device)
+        lock_path = device / "multiinstance.lock"
+        if tree is None or lock_path.is_symlink() or not lock_path.is_file():
+            if not prune:
+                print(f"{device.stem}\tunknown\t{device}")
+            continue
+        removed = tree.removed()
+        if prune and not removed:
+            continue
+        with lock_path.open("rb") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                state = "running"
+            else:
+                state = "orphaned" if removed else "stopped"
+                if prune:
+                    (AVDS / f"{tree.name}.ini").unlink()
+                    shutil.rmtree(device)
+        if not prune:
+            print(f"{tree.name}\t{state}\t{tree.root}")
+        elif state == "orphaned":
+            print(tree.name)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        "ensure", help="print this worktree's AVD name, creating it if needed"
+    )
+    commands.add_parser("list", help="show managed devices and their worktrees")
+    commands.add_parser("prune", help="delete stopped devices whose worktrees are gone")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    if args.command == "ensure":
+        DATA.mkdir(parents=True, mode=0o700, exist_ok=True)
+    elif not present(DATA / ".lock"):
+        return
+    with (DATA / ".lock").open("a" if args.command == "ensure" else "rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.command == "ensure":
+            tree = Worktree.current()
+            ensure(tree)
+            print(tree.name)
+        else:
+            inspect_devices(args.command == "prune")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"avd: {error}")
