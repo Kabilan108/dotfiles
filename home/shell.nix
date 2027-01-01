@@ -204,7 +204,10 @@ in
     "media".source = config.lib.file.mkOutOfStoreSymlink "/vault/userdata/media";
   };
 
-  home.packages = [ (pkgs.callPackage ../packages/sessionizer { }) ];
+  home.packages = [
+    (pkgs.callPackage ../packages/sessionizer { })
+    (pkgs.callPackage ./direnv-bootstrap.nix { })
+  ];
 
   home.file.".sessionizer".text = ''
     #!/usr/bin/env bash
