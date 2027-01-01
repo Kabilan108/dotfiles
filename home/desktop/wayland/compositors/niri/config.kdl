@@ -106,7 +106,7 @@ window-rule {
 
 window-rule {
     match app-id=r#"^(obsidian|md\.obsidian\.Obsidian)$"# app-id=r#"^com\.onepassword\.OnePassword$"#
-    block-out-from "screen-capture"
+    block-out-from "screen-capture" kind="hide"
 }
 
 layer-rule {
@@ -132,6 +132,7 @@ window-rule {
   default-column-width { fixed 1150; }
   default-window-height { fixed 700; }
   default-floating-position x=64 y=64 relative-to="bottom-right"
+  block-out-from "screen-capture" kind="hide"
 }
 
 window-rule {
@@ -260,6 +261,8 @@ binds {
     Mod+Alt+B hotkey-overlay-title="Bluetooth" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.bluetooth" "{}"; }
     Mod+N hotkey-overlay-title="Toggle Quiet Mode" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-notifications" "toggleQuiet"; }
     Mod+Alt+R hotkey-overlay-title="Screen Recording" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.recording" "{}"; }
+    Mod+Shift+A repeat=false hotkey-overlay-title="Record a Region" { spawn "dictator-capture" "start"; }
+    Mod+Shift+S repeat=false hotkey-overlay-title="Finish Recording" { spawn "dictator-capture" "stop"; }
     Mod+Grave hotkey-overlay-title="Toggle Agent Panel" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-agent-panel" "toggle"; }
 
     Mod+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "lock-screen"; }
@@ -270,7 +273,8 @@ binds {
 
     Mod+T { spawn "dictator" "toggle"; }
     F3 { spawn "dictator" "cancel"; }
-    Control_R {
+
+    Alt_R {
         press { spawn "dictator" "start"; }
         release { spawn "dictator" "stop"; }
     }
@@ -288,7 +292,9 @@ binds {
     XF86MonBrightnessUp allow-when-locked=true { spawn "brightctl" "+10"; }
     XF86MonBrightnessDown allow-when-locked=true { spawn "brightctl" "-10"; }
 
-    Mod+O repeat=false { toggle-overview; }
+    Mod repeat=false {
+        release { toggle-overview; }
+    }
 
     Mod+S hotkey-overlay-title="Toggle Sticky Window: nirius" { spawn "nirius" "toggle-follow-mode"; }
 
