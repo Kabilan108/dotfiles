@@ -12,10 +12,6 @@ Items are deleted after 14 days. Use `--keep` when the user asks, or when you ju
 
 Delete only what you added or the user asked you to remove. Deletion is permanent.
 
-## Aliases
+## Names
 
-Most transfers don't need an alias. Set one with `--as <alias>` for a file you will update, so that `/<alias>/latest` always opens the newest version.
-
-Every device and agent shares one set of aliases. If `koma` is taken, `carry put app.apk --as koma` adds your file as the newest version of that item without warning, even if the files are unrelated. Check `carry ls --json` first, and reuse an alias only to update that item.
-
-If you add a version to the wrong item, remove it with `carry rm koma --version N`, using the `version` from `put --json`. First check that its `createdAt` is from your upload: when the contents match the newest version, `put` adds nothing and returns the existing one. `carry rm koma` without `--version` deletes every version.
+Most transfers don't need a name. Use `--as <name>` to name something new. Use `--update <name>` when you'll keep replacing the same file, like a build. `/<name>/latest` always opens the newest version.
