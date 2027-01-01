@@ -6,6 +6,7 @@
 {
   imports = [
     ../tailnet-services.nix
+    ./bleed.nix
     ./blocky.nix
     ./sera.nix
     ./cliproxyapi.nix

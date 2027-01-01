@@ -13,6 +13,7 @@
         (final: _prev: {
           ghostty = inputs.ghostty.packages.${final.stdenv.hostPlatform.system}.default;
           ardia = import ./packages/ardia.nix { pkgs = final; };
+          bleed = import ./packages/bleed.nix { pkgs = final; };
           chatgpt-desktop = import ./packages/chatgpt-desktop.nix { pkgs = final; };
           darkline = final.callPackage "${inputs.darkline}/packaging/nix/package.nix" { };
           grok-bot = import ./packages/grok-bot.nix { pkgs = final; };

@@ -20,6 +20,7 @@
 	"autoApprovers": {
 		"services": {
 			"svc:arr":         ["tag:server"],
+			"svc:bleed":       ["tag:server"],
 			"svc:blocky":      ["tag:server"],
 			"svc:cliproxyapi": ["tag:server"],
 			"svc:cpa-admin":   ["tag:server"],
@@ -67,6 +68,7 @@
 		{
 			"src": ["autogroup:member"],
 			"dst": [
+				"svc:bleed",
 				"svc:executor-v2",
 				"svc:hark",
 				"svc:jellyfin",
@@ -79,6 +81,7 @@
 			"src": ["tag:server"],
 			"dst": [
 				"svc:arr",
+				"svc:bleed",
 				"svc:cliproxyapi",
 				"svc:siren",
 				"svc:executor-v2",
@@ -143,6 +146,7 @@
 				"jacurutu:443",
 				"tleilax:22",
 				"tleilax:443",
+				"svc:bleed:443",
 				"svc:jellyfin:443",
 				"tag:kvm:80",
 			],
@@ -170,6 +174,7 @@
 				"pixel-9:40000",
 				"tag:agent-phone:5555",
 				"svc:arr:443",
+				"svc:bleed:443",
 				"svc:cliproxyapi:443",
 				"svc:executor-v2:443",
 				"svc:fleet-files:443",
@@ -241,6 +246,7 @@
 				"tag:nas:443",
 				"tag:kvm:80",
 				"svc:arr:443",
+				"svc:bleed:443",
 				"svc:hark:443",
 				"svc:jellyfin:443",
 				"svc:siren:443",
@@ -261,6 +267,7 @@
 				"tag:nas:443",
 				"tag:kvm:80",
 				"svc:arr:443",
+				"svc:bleed:443",
 				"svc:cliproxyapi:443",
 				"svc:cpa-admin:443",
 				"svc:executor-v2:443",
