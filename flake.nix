@@ -217,7 +217,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     scout-rune = {
-      url = "github:Kabilan108/scout/3b1bd59a631cc0fde4afef2d5882cd67e54ef57c";
+      url = "github:Kabilan108/scout/1bac2a162de61f560d80f5e7936fca38b7fdbc82";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
