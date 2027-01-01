@@ -260,6 +260,8 @@ binds {
     Mod+Alt+B hotkey-overlay-title="Bluetooth" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.bluetooth" "{}"; }
     Mod+N hotkey-overlay-title="Toggle Quiet Mode" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-notifications" "toggleQuiet"; }
     Mod+Alt+R hotkey-overlay-title="Screen Recording" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-surface" "toggle" "stillsuit.recording" "{}"; }
+    Mod+Shift+A repeat=false hotkey-overlay-title="Record a Region" { spawn "dictator-capture" "start"; }
+    Mod+Shift+S repeat=false hotkey-overlay-title="Finish Recording" { spawn "dictator-capture" "stop"; }
     Mod+Grave hotkey-overlay-title="Toggle Agent Panel" { spawn "qs" "ipc" "-c" "stillsuit-next" "call" "stillsuit-agent-panel" "toggle"; }
 
     Mod+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "lock-screen"; }
