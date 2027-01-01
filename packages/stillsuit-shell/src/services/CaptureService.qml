@@ -1,0 +1,231 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+Scope {
+    id: root
+
+    required property var context
+
+    readonly property string apiVersion: "2"
+    readonly property var phases: ["idle", "selecting", "recording", "paused", "processing", "done",
+        "error"]
+    readonly property var settings: context.settings ? context.settings.values : ({})
+    readonly property string socketPath: String(settings.dictatorCaptureSocketPath || "")
+    readonly property var startCommand: Array.isArray(settings.dictatorCaptureStartCommand)
+                                        ? settings.dictatorCaptureStartCommand : []
+    readonly property bool configured: socketPath.charAt(0) === "/"
+    readonly property bool connected: connectionState === "connected" && received
+    readonly property bool canStartService: configured && !connected && startCommand.length > 0
+
+    readonly property string phase: connected ? String(snapshot.phase || "idle") : "unavailable"
+    readonly property bool paused: phase === "paused"
+    readonly property bool processing: phase === "processing"
+    readonly property bool active: phase === "recording" || paused || processing
+    readonly property string title: String(snapshot.title || "")
+    readonly property string label: String(snapshot.label || "")
+    readonly property string output: String(snapshot.output || "")
+    readonly property bool microphone: snapshot.microphone === true
+    readonly property bool desktopAudio: snapshot.desktop_audio === true
+    readonly property string keys: String(snapshot.keys || "shortcuts")
+    readonly property bool drawing: snapshot.drawing === true
+    readonly property string elapsedText: _duration(snapshot.elapsed_ms)
+    readonly property var actions: Array.isArray(snapshot.actions) ? snapshot.actions : []
+    readonly property var defaults: _object(snapshot.defaults)
+    readonly property var progress: snapshot.progress || null
+    readonly property var lastRecording: (phase === "done" ? snapshot.result : phase === "idle"
+                                                             ? snapshot.last : null) || null
+    readonly property string stateError: String(snapshot.error || "")
+    readonly property string errorMessage: replyError !== "" ? replyError : stateError
+    readonly property bool commandPending: pendingKind !== ""
+
+    property var snapshot: ({})
+    property bool received: false
+    property string connectionState: configured ? "connecting" : "unconfigured"
+    property int reconnectAttempts: 0
+    property string pendingId: ""
+    property string pendingKind: ""
+    property string answeredKind: ""
+    property string _copyTarget: ""
+    property string replyError: ""
+    property int _nextId: 0
+
+    function _object(value) {
+        return value && typeof value === "object" && !Array.isArray(value) ? value : ({})
+    }
+
+    function _duration(milliseconds) {
+        var total = Math.max(0, Math.floor((Number(milliseconds) || 0) / 1000))
+        function pad(value) {
+            return String(value).padStart(2, "0")
+        }
+        var hours = Math.floor(total / 3600)
+        var rest = pad(Math.floor(total % 3600 / 60)) + ":" + pad(total % 60)
+        return hours > 0 ? pad(hours) + ":" + rest : rest
+    }
+
+    function offers(action) {
+        return connected && actions.indexOf(action) !== -1
+    }
+
+    function can(action) {
+        return offers(action) && !commandPending
+    }
+
+    function send(command, fields) {
+        var socket = socketLoader.item
+        if (!connected || !socket)
+            return "unavailable"
+        if (commandPending)
+            return "busy"
+        var request = Object.assign({}, fields || {}, {
+                                        id: String(++_nextId),
+                                        cmd: command
+                                    })
+        pendingId = request.id
+        pendingKind = command
+        _clearAnswer()
+        replyTimer.restart()
+        socket.write(JSON.stringify(request) + "\n")
+        socket.flush()
+        return "started"
+    }
+
+    function _perform(action, command, fields) {
+        return can(action) ? send(command, fields) : commandPending ? "busy" : "unavailable"
+    }
+
+    function start(request) {
+        return _perform("start", "start", request)
+    }
+    function togglePause() {
+        return paused ? _perform("resume", "resume") : _perform("pause", "pause")
+    }
+    function stop(meeting) {
+        return _perform("stop", "stop", meeting === true ? {
+                                                               meeting: true
+                                                           } : {})
+    }
+    function cancel() {
+        return _perform("cancel", "cancel")
+    }
+    function toggleDrawing() {
+        return _perform("draw", "draw")
+    }
+    function copy() {
+        var outcome = _perform("copy", "copy")
+        if (outcome === "started")
+            _copyTarget = _lastPath()
+        return outcome
+    }
+    function _lastPath() {
+        return String(lastRecording && lastRecording.recording || "")
+    }
+    function forgetCopy() {
+        if (answeredKind === "copy")
+            _clearAnswer()
+    }
+
+    function startService() {
+        if (!canStartService)
+            return "unavailable"
+        Quickshell.execDetached(startCommand)
+        reconnectAttempts = 0
+        reconnectTimer.interval = 500
+        reconnectTimer.restart()
+        return "started"
+    }
+
+    function _clearAnswer() {
+        answeredKind = ""
+        replyError = ""
+    }
+
+    function _finishCommand(error) {
+        replyTimer.stop()
+        var outdated = pendingKind === "copy" && _copyTarget !== _lastPath()
+        replyError = outdated ? "" : String(error || "")
+        answeredKind = outdated ? "" : pendingKind
+        pendingId = ""
+        pendingKind = ""
+    }
+
+    function applyLine(line) {
+        var message
+        try {
+            message = JSON.parse(String(line || "").trim())
+        } catch (error) {
+            return
+        }
+        if (!message || typeof message !== "object")
+            return
+        if (message.type === "state") {
+            if (phases.indexOf(message.phase) === -1)
+                return
+            snapshot = message
+            received = true
+        } else if (message.type === "reply" && String(message.id || "") === pendingId && pendingId
+                   !== "") {
+            _finishCommand(message.ok === true ? "" : String(message.error
+                                                             || "The capture service refused this"))
+        }
+    }
+
+    function _reconnect() {
+        received = false
+        snapshot = {}
+        _finishCommand("")
+        if (!configured || reconnectTimer.running)
+            return
+        reconnectTimer.interval = Math.min(8000, Math.round(1000 * Math.pow(1.35,
+                                                                            reconnectAttempts)))
+        reconnectAttempts++
+        reconnectTimer.restart()
+    }
+
+    onPhaseChanged: _clearAnswer()
+
+    Timer {
+        id: replyTimer
+        interval: 10000
+        onTriggered: root._finishCommand("The capture service did not answer")
+    }
+    Timer {
+        id: reconnectTimer
+        onTriggered: {
+            socketLoader.active = false
+            root.connectionState = root.configured ? "connecting" : "unconfigured"
+            socketLoader.active = root.configured
+        }
+    }
+    Loader {
+        id: socketLoader
+        active: root.configured
+        sourceComponent: Component {
+            Socket {
+                path: root.socketPath
+                connected: true
+                onConnectedChanged: {
+                    if (connected) {
+                        reconnectTimer.stop()
+                        root.connectionState = "connected"
+                        root.reconnectAttempts = 0
+                    } else if (root.configured) {
+                        root.connectionState = "disconnected"
+                        root._reconnect()
+                    }
+                }
+                onError: function (error) {
+                    root.connectionState = "error"
+                    root._reconnect()
+                }
+                parser: SplitParser {
+                    splitMarker: "\n"
+                    onRead: function (data) {
+                        root.applyLine(data)
+                    }
+                }
+            }
+        }
+    }
+}

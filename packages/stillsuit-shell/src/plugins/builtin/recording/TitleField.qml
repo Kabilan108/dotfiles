@@ -8,20 +8,12 @@ FocusScope {
     required property var theme
     property alias text: input.text
     property string placeholderText: ""
-    property string iconName: ""
     property string accessibleName: placeholderText
     readonly property alias inputItem: input
     readonly property real inset: theme.metrics.spaceUnit * 2 + 2
 
-    signal accepted
-
     implicitWidth: 240
     implicitHeight: theme.metrics.spaceUnit * 9
-
-    function focusAndSelect() {
-        input.forceActiveFocus()
-        input.selectAll()
-    }
 
     Rectangle {
         anchors.fill: parent
@@ -32,30 +24,15 @@ FocusScope {
                                               root.theme.semantic.content.primary, 0.13)
     }
 
-    Ui.ShellIcon {
-        id: leadingIcon
-
-        visible: root.iconName !== ""
-        anchors {
-            left: parent.left
-            leftMargin: root.inset
-            verticalCenter: parent.verticalCenter
-        }
-        theme: root.theme
-        name: root.iconName !== "" ? root.iconName : "circle"
-        pixelSize: root.theme.metrics.iconSmall - 2
-        role: "muted"
-    }
-
     TextInput {
         id: input
 
         focus: true
         anchors {
-            left: leadingIcon.visible ? leadingIcon.right : parent.left
+            left: parent.left
             right: parent.right
             verticalCenter: parent.verticalCenter
-            leftMargin: leadingIcon.visible ? root.theme.metrics.spaceUnit * 2 : root.inset
+            leftMargin: root.inset
             rightMargin: root.inset
         }
         clip: true
@@ -73,7 +50,6 @@ FocusScope {
         renderType: Text.NativeRendering
         Accessible.role: Accessible.EditableText
         Accessible.name: root.accessibleName
-        onAccepted: root.accepted()
     }
 
     Ui.ShellText {

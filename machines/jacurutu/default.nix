@@ -161,6 +161,7 @@ in
       dictator = {
         enable = true;
         activeProvider = "siren";
+        capture.enable = true;
       };
       grok-bot.enable = true;
       mic-volume-enforce.enable = true;

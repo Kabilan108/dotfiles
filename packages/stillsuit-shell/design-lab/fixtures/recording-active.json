@@ -331,16 +331,36 @@
     }
   ],
   "recording": {
-    "schemaVersion": 1,
     "phase": "recording",
-    "output": "/home/kabilan/media/recordings/2026-09-06-standup.mp4",
-    "monitor": "WB-1",
+    "preset": "record",
     "title": "standup",
-    "started_at": 1788700000,
-    "paused_at": 0,
-    "paused_total": 0,
-    "elapsed_seconds": 754,
-    "size_bytes": 184000000
+    "label": "WB-1",
+    "output": "WB-1",
+    "elapsed_ms": 754000,
+    "microphone": true,
+    "desktop_audio": true,
+    "keys": "shortcuts",
+    "actions": [
+      "pause",
+      "stop",
+      "cancel",
+      "draw"
+    ],
+    "defaults": {
+      "annotate": {
+        "microphone": true,
+        "desktop_audio": false
+      },
+      "record": {
+        "microphone": false,
+        "desktop_audio": false
+      },
+      "meeting": {
+        "microphone": true,
+        "desktop_audio": true
+      },
+      "keys": "shortcuts"
+    }
   },
   "meetingJobs": {
     "schemaVersion": 1,

@@ -23,19 +23,16 @@ in
       default = "siren";
       description = "Transcription provider selected in Dictator's generated configuration.";
     };
+
+    capture.enable = lib.mkEnableOption "Dictator screen recording and annotation, with or without dictation";
   };
 
-  config = lib.mkIf cfg.enable {
-    services.dictator = {
-      enable = true;
-      package = inputs.dictator.packages.${systemName}.default;
-      gui.enable = true;
-      osd.enable = true;
-      displayServer = "wayland";
-      logLevel = "INFO";
-      environmentFile = "/run/agenix/secrets/dictator-env";
-      settings = {
-        api = {
+  config = lib.mkMerge [
+    (lib.mkIf (cfg.enable || cfg.capture.enable) {
+      services.dictator = {
+        environmentFile = "/run/agenix/secrets/dictator-env";
+        gui.package = inputs.dictator.packages.${systemName}.gui;
+        settings.api = {
           active_provider = cfg.activeProvider;
           timeout = 60;
           providers = {
@@ -53,18 +50,36 @@ in
             };
           };
         };
-        enable_osd = true;
-        notifications = "errors_only";
-        audio.max_duration_min = 15;
-        typing = {
-          shortcut = "ctrl_shift_v";
-          niri_app_shortcuts."com.t3tools.T3Code" = "ctrl_v";
+      };
+    })
+    (lib.mkIf cfg.capture.enable {
+      services.dictator.capture.enable = true;
+      systemd.user.services.dictator-capture.Unit.X-Restart-Triggers = [
+        config.home.file."${config.xdg.configHome}/dictator/config.json".source
+      ];
+    })
+    (lib.mkIf cfg.enable {
+      services.dictator = {
+        enable = true;
+        package = inputs.dictator.packages.${systemName}.default;
+        gui.enable = true;
+        osd.enable = true;
+        displayServer = "wayland";
+        logLevel = "INFO";
+        settings = {
+          enable_osd = true;
+          notifications = "errors_only";
+          audio.max_duration_min = 15;
+          typing = {
+            shortcut = "ctrl_shift_v";
+            niri_app_shortcuts."com.t3tools.T3Code" = "ctrl_v";
+          };
         };
       };
-    };
 
-    systemd.user.services.dictator.Unit.X-Restart-Triggers = [
-      config.home.file."${config.xdg.configHome}/dictator/config.json".source
-    ];
-  };
+      systemd.user.services.dictator.Unit.X-Restart-Triggers = [
+        config.home.file."${config.xdg.configHome}/dictator/config.json".source
+      ];
+    })
+  ];
 }

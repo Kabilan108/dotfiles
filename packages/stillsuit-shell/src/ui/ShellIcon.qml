@@ -57,10 +57,10 @@ Item {
                 "laptop", "layers", "leaf", "lock", "logout", "memory", "microphone",
                 "microphone-off", "monitor", "moon", "more", "mouse", "network", "notifications",
                 "notifications-off", "pause", "phone", "play", "plug", "power", "record", "refresh",
-                "repeat", "repeat-one", "replay-10", "search", "settings", "shuffle", "skip-next",
-                "skip-previous", "sleep", "speaker", "success", "tailscale", "timer", "unlock",
-                "upload", "volume-down", "volume-mute", "volume-up", "vpn", "warning", "wifi",
-                "wifi-low", "wifi-medium", "wifi-off", "window"]
+                "region", "repeat", "repeat-one", "replay-10", "search", "settings", "shuffle",
+                "skip-next", "skip-previous", "sleep", "speaker", "success", "tailscale", "timer",
+                "unlock", "upload", "volume-down", "volume-mute", "volume-up", "vpn", "warning",
+                "wifi", "wifi-low", "wifi-medium", "wifi-off", "window"]
     }
 
     function _roleColor(name) {

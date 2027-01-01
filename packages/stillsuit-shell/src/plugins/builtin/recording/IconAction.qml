@@ -13,8 +13,7 @@ Ui.ShellAction {
 
     signal clicked
 
-    implicitWidth: surface === "filled" ? theme.metrics.spaceUnit * 8 + 2 : theme.metrics.spaceUnit
-                                          * 8
+    implicitWidth: theme.metrics.spaceUnit * 8
     implicitHeight: implicitWidth
     accessibleFallback: iconName.replace(/-/g, " ")
     Accessible.role: Accessible.Button

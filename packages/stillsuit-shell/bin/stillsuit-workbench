@@ -148,7 +148,6 @@ fi
 
 mkdir -p "$runtime_root" "$config_home/stillsuit" "$data_home" "$state_home" "$workflow_root" "$plugin_root"
 chmod 700 "$runtime_root"
-: > "$workflow_root/recording.json"
 
 qml_root="$sandbox_root/qml/Stillsuit"
 mkdir -p "$qml_root"
@@ -197,16 +196,6 @@ cleanup() {
 trap cleanup EXIT
 [[ $shadow -eq 1 ]] && steer_live_banners "$output_name"
 
-cat > "$workflow_root/publish" <<'SH'
-#!/usr/bin/env bash
-sleep 2
-case "$1" in
-  *fail*) printf 'upload rejected: 413 payload too large\n' >&2; exit 1 ;;
-esac
-printf '{"id":"wb-fixture","url":"https://pagebin.example/v/wb-fixture#k"}\n'
-SH
-chmod +x "$workflow_root/publish"
-
 python3 - "$source_root" "$config_home/stillsuit/seed.json" "$workflow_root" "$shadow" <<'PY'
 import json, sys
 from pathlib import Path
@@ -217,11 +206,8 @@ settings = {
     "stillsuit.bar": {"shadowMode": shadow},
     "stillsuit.notifications": {"shadowMode": True, "claimNotificationBus": False},
     "stillsuit.workflows": {
-        "recordingStatePath": f"{workflow}/recording.json",
         "meetingJobsPath": f"{workflow}/meeting-jobs.json",
         "meetingStatusPath": f"{workflow}/meeting-status.json",
-        "recordingDirectory": f"{workflow}/recordings",
-        "publishHelperPath": f"{workflow}/publish",
     },
     "stillsuit.osd": {"brightnessPath": "", "brightnessMaxPath": ""},
     "stillsuit.agent-usage": {"includeDefaults": True, "accounts": []},

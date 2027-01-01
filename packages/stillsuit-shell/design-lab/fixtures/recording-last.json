@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "recording-publish-fail",
-  "name": "Recording saved (publish fails)",
-  "description": "Completion panel where the publish helper rejects the upload.",
+  "id": "recording-last",
+  "name": "Last recording",
+  "description": "Nothing is recording; the start screen can copy the last recording again.",
   "compositor": {
     "focusedOutputId": "WB-1",
     "workspaces": [
@@ -331,16 +331,34 @@
     }
   ],
   "recording": {
-    "schemaVersion": 1,
-    "phase": "completed",
-    "output": "/home/kabilan/media/recordings/2026-09-06-standup-fail.mp4",
-    "monitor": "WB-1",
-    "title": "standup",
-    "started_at": 1788700000,
-    "paused_at": 0,
-    "paused_total": 0,
-    "elapsed_seconds": 754,
-    "size_bytes": 184000000
+    "phase": "idle",
+    "last": {
+      "recording": "/home/kabilan/media/recordings/standup.mp4",
+      "size_bytes": 184000000,
+      "duration_ms": 754000,
+      "copied": false
+    },
+    "actions": [
+      "start",
+      "copy",
+      "open",
+      "open_folder"
+    ],
+    "defaults": {
+      "annotate": {
+        "microphone": true,
+        "desktop_audio": false
+      },
+      "record": {
+        "microphone": false,
+        "desktop_audio": false
+      },
+      "meeting": {
+        "microphone": true,
+        "desktop_audio": true
+      },
+      "keys": "shortcuts"
+    }
   },
   "meetingJobs": {
     "schemaVersion": 1,
