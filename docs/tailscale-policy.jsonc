@@ -45,7 +45,11 @@
 
 		{"src": ["pixel-9"], "dst": ["svc:blocky"], "ip": ["tcp:443"]},
 
-		{"src": ["pixel-9", "ipad"], "dst": ["svc:carryall"], "ip": ["tcp:443"]},
+		{
+			"src": ["pixel-9", "ipad", "tag:agent-phone"],
+			"dst": ["svc:carryall"],
+			"ip":  ["tcp:443"],
+		},
 
 		{"src": ["pixel-9"], "dst": ["svc:cpa-admin"], "ip": ["tcp:443"]},
 
@@ -262,7 +266,6 @@
 		{
 			"src": "tag:agent-phone",
 			"deny": [
-				"svc:carryall:443",
 				"sietch:22",
 				"sietch:443",
 				"jacurutu:22",
