@@ -70,8 +70,9 @@ Tony's data.
   he is away). Install only after he has seen it.
 - Emulator driving, demo recording and device checks are long and produce
   screenshots and logs. Hand them to a delegate with a bounded brief: the APK
-  path, its own AVD copy, the flows to exercise, and what to return (pass or
-  fail per flow, the video path). Point it at `references/emulator.md`. The
+  path, its own worktree, the flows to exercise, and what to return (pass or
+  fail per flow, the video path). Have it run `avd ensure` in that worktree
+  and follow [Driving the emulator](references/emulator.md). The
   lead keeps integration, the phone install and the final report.
 
 ## Reaching the phone

@@ -4,9 +4,21 @@ For delegates verifying an app or recording a demo on sietch's emulator.
 
 ## Device tools
 
-In T3 Code, open the emulator with the device tools (`device_list`, then
-`device_open`) and run every launch, tap, text entry and screenshot through
-the `agent-device` command it returns. Outside T3, use `adb -s emulator-<port>`.
+1. Run `avd ensure` in the app's Git worktree on sietch. It prints the name of
+   a Pixel 9 with private storage. The same worktree keeps its apps and data.
+   Give parallel agents separate worktrees so their devices and builds stay independent.
+2. In T3 Code, find that exact name in `device_list` on the local host. Pass its
+   current host and device IDs to `device_open`. Use the returned `agent-device`
+   command for every launch, tap, text entry and screenshot.
+3. For installs and port forwarding, use the serial returned after boot. It can
+   change on restart. Outside T3, select the device with `adb -s <serial>`.
+4. When done, stop servers you started and shut down your emulator with
+   `device_close` and `shutdown=true`. Closing the panel alone leaves it running.
+
+`avd list` shows managed devices. After removing worktrees, `avd prune` deletes
+the devices marked orphaned, including their app data.
+
+## Interaction tips
 
 - Tap by coordinates from the rects in `snapshot -i --json`.
 - `back` can exit the app. Close the keyboard with `keyboard dismiss`.
@@ -17,16 +29,6 @@ the `agent-device` command it returns. Outside T3, use `adb -s emulator-<port>`.
   little over M; read it from `adb shell dumpsys input`.
 - A cold boot can show "System UI isn't responding". `alert dismiss` clears it.
 - `settings airplane on|off` toggles airplane mode for offline checks.
-
-## Parallel agents
-
-Each agent needs its own emulator instance. Either start the shared AVD with
-`emulator -avd <name> -read-only -port <even port>`, or give the agent its own
-copy: `cp -r ~/.android/avd/<name>.avd` and `<name>.ini` to a new name,
-replace the old name in the new `.ini` and in the copy's `hardware-qemu.ini`,
-`emu-launch-params.txt` and `snapshots/default_boot/hardware.ini`, and delete
-its `multiinstance.lock`. Two Gradle builds in one checkout block each other, so
-parallel builds also need separate git worktrees.
 
 ## Recording a demo
 
