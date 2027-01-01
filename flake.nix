@@ -216,6 +216,11 @@
       url = "github:Kabilan108/scout";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    scout-rune = {
+      url = "github:Kabilan108/scout/3b1bd59a631cc0fde4afef2d5882cd67e54ef57c";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
     siren = {
       url = "github:kabilan108/siren";
       inputs.nixpkgs.follows = "nixpkgs";

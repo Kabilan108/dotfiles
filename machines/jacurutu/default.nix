@@ -87,7 +87,12 @@ in
      KEYBOARD_KEY_100c6=reserved
   '';
 
-  nixpkgs.overlays = [ inputs.baliset.overlays.default ];
+  nixpkgs.overlays = lib.mkAfter [
+    inputs.baliset.overlays.default
+    (final: prev: {
+      scout = (inputs.scout-rune.overlays.default final prev).scout-rune;
+    })
+  ];
 
   services.pipewire.wireplumber.extraConfig."50-mic-volume" = {
     "wireplumber.settings" = {
@@ -153,6 +158,11 @@ in
 
   home-manager.users.kabilan = {
     home.packages = [ pkgs.baliset ];
+
+    programs.scout.settings = {
+      theme = lib.mkForce "auto";
+      diagnostics = true;
+    };
 
     dotfiles.services = {
       mise-update.enable = true;

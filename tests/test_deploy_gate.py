@@ -2661,7 +2661,10 @@ class CacheTargets(unittest.TestCase):
             if line.strip() and not line.startswith("#")
         ]
         self.assertEqual(ct.packages(), before)
-        self.assertEqual(ct.heavy_packages(), ["ghostty", "dictator-gui", "dictator", "disktree", "darkline"])
+        self.assertEqual(
+            ct.heavy_packages(),
+            ["ghostty", "dictator-gui", "dictator", "disktree", "darkline", "scout-rune"],
+        )
 
     def fixture(self) -> tuple[FakeNix, set[tuple[str, str]]]:
         niri = drv("a", "niri", "out")
