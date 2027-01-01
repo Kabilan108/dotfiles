@@ -1,54 +1,21 @@
 ---
 name: carryall
-description: Move files between Tony's machines and hand files over with the `carry` CLI. Use when delivering a build, APK, report, screenshot, recording or log as a file or link, fetching a file Tony put in Carryall, or finding one by its name or contents.
+description: Use the `carry` CLI to transfer a file between machines on the fleet or retrieve a file the user shared through Carryall.
 ---
 
-# Using `carry` from an agent
+# Carryall
 
-`carry` puts files on Carryall, the private file drop for the user's own machines. Use it to hand over a build, report, screenshot or log, to fetch a file the user mentions, or to move a file between machines. Links open only inside the user's tailnet. For anyone outside it, use PageBin.
+- **Transfer a file.** Run `carry put <file>` on one machine, then pass the `/f/...` link it prints to `carry get` on the other.
+- **Retrieve a shared file.** Pass the user's link to `carry get`. If they only described the file, run `carry find <words>` and use the link from the result.
 
-`carry` already knows the server. Uploads from agent sessions are labelled "Agent" automatically; set `CARRYALL_AGENT=1` if yours isn't.
+Items are deleted after 14 days. Use `--keep` when the user asks, or when you judge the file will be needed for longer. It keeps every version of the item.
 
-```sh
-carry put report.pdf                     # prints name, size and link
-carry put app-release.apk --as koma      # new version of the item "koma"
-carry put dist/                          # packs dist.tar.zst
-carry put https://example.com/spec       # saves a web link
-git diff | carry put - --name fix.patch  # stdin
-carry find invoice march                 # names and text inside files
-carry get koma --to /tmp/                # ID, alias or any Carryall link
-carry get koma --version 2 --to old.apk
-carry ls --from jacurutu
-```
+Delete only what you added or the user asked you to remove. Deletion is permanent.
 
-- Items are deleted after 14 days. Add `--keep` only when the user asks to keep something.
-- Use `--as` for something you will send again. In the JSON, `latest` always opens the item's newest version and `link` always opens this exact one.
-- If `put` of a file is interrupted, run the same command again and it continues, as long as the file is unchanged. Folders and stdin start over.
-- `get` checks the contents and never replaces a file unless you pass `--force`.
-- `rm` can't be undone. Delete only what you added or were asked to delete.
+## Aliases
 
-Add `--json` to any command. `put` prints one object, `find` and `ls` print an array of them:
+Most transfers don't need an alias. Set one with `--as <alias>` for a file you will update, so that `/<alias>/latest` always opens the newest version.
 
-```json
-{
-  "addedBy": "agent",
-  "alias": "koma",
-  "createdAt": 1798700000000,
-  "expiresAt": 1799909600000,
-  "from": "sietch",
-  "id": "…",
-  "kept": false,
-  "kind": "file",
-  "latest": "https://…/koma/latest",
-  "link": "https://…/f/0123456789abcdef/app-release.apk",
-  "name": "app-release.apk",
-  "sha256": "…",
-  "size": 48211034,
-  "url": null,
-  "version": 3
-}
-```
+Every device and agent shares one set of aliases. If `koma` is taken, `carry put app.apk --as koma` adds your file as the newest version of that item without warning, even if the files are unrelated. Check `carry ls --json` first, and reuse an alias only to update that item.
 
-Each `find` result also has `"matches":[{"page":3,"source":"pdf","text":"…"}]`, where `source` is `name`, `text`, `pdf` or `image`. `get` adds `path`.
-
-Failures exit non-zero and, with `--json`, print one object on stderr: `{"error":{"code":"NotFound","message":"Couldn't find koma."}}`.
+If you add a version to the wrong item, remove it with `carry rm koma --version N`, using the `version` from `put --json`. First check that its `createdAt` is from your upload: when the contents match the newest version, `put` adds nothing and returns the existing one. `carry rm koma` without `--version` deletes every version.
