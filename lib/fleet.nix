@@ -116,6 +116,7 @@ rec {
 
   devices = {
     tko-pixel-9 = {
+      label = "Pixel 9";
       role = "phone";
       model = "Pixel 9";
       os = "Android";
@@ -137,6 +138,7 @@ rec {
       description = "Synology NAS, tagged tag:nas. Agents work on it only interactively with Tony, through a browser. Network and access rules: ~/dotfiles/docs/nas-network-policy.md.";
     };
     tonys-ipad = {
+      label = "iPad";
       role = "tablet";
       model = "iPad (model not recorded; placeholder)";
       os = "iPadOS";

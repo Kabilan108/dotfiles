@@ -4,6 +4,7 @@
 
 - The Tailscale admin console holds the live policy and this file is the repository copy. Change the console first, then copy the change here, and update the `tests` block with it: a grant that breaks a test fails the save.
 - sietch is tagged `tag:server`, so the `autogroup:member` grants and the `autogroup:self` SSH rule do not cover it. It has its own short service grant because its consumers use the svc names too (dictator calls siren); add a service there only when something on sietch needs it.
+- Keep `svc:carryall` out of the `autogroup:member` grant and name its devices. Carryall has no sign-in, so whatever this grant admits can read, add and delete every file.
 - Keep `svc:cliproxyapi` out of the `autogroup:member` grant. Only jacurutu, sietch and agent boxes send inference.
 - `tag:credentials` has a `svc:jellyfin` grant, HTTPS only, because Executor on tleilax calls Jellyfin directly. The grant covers the whole host; the `executor-v2` nftables table in `machines/tleilax/executor.nix` is what limits Executor to that one service.
 - sietch may open any TCP port on the Pixel and nothing else there, because wireless ADB uses randomized pairing and connection ports.
