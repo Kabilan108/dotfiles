@@ -47,10 +47,4 @@ Overlays reach what the build takes from nixpkgs, and nothing else. Match the fi
 
 ## New project dev shell
 
-When a project needs development tools, start from the template in the project root:
-
-```sh
-nix flake init -t ~/dotfiles#devshell
-```
-
-It writes a `flake.nix` with `devShells.default` for x86_64 and aarch64 Linux, and an `.envrc` holding only `use flake`. Claude's file tools can't read or write `.envrc`, so let the template create it. Secrets stay out of `.envrc`. Add tools to `packages`, `git add flake.nix flake.lock` in a git repo (flakes see only tracked files), then `direnv allow`. Done when `nix flake check` and `direnv exec "$PWD" true` pass.
+Follow `~/dotfiles/agents/references/project-conventions.md` for the template and credential rules. Add tools to `packages`. In Git, track `flake.nix` before running `nix flake lock` so Nix sees it. Include the generated lockfile, `.envrc` and ignore rules in the project changes. For the trusted shell you just created, run `direnv allow`. Verify `nix flake check` and `direnv exec "$PWD" true` both pass.
