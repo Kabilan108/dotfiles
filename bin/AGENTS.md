@@ -2,7 +2,9 @@
 
 ## agent-op
 
-- Do not treat `agent-op` as a security boundary. Agents run as the token file's owner; the service account's read-only vault scope is what limits them. The script exists to keep the token and secret values out of agent transcripts.
+- Do not treat `agent-op` as a security boundary. Agents run as the token file's owner; the service account's vault grants are what limit them. The script exists to keep the token and secret values out of agent transcripts, and its vault list for `item create` and `item edit` only catches mistakes. A write succeeds only where Tony has given the service account write access.
+- Send item field values to op and jq only on stdin, never as arguments (including jq's `--arg`), and pipe them with printf rather than a here-string. Other processes can read a process's arguments, and bash writes a large here-string to a temporary file.
+- Build `item edit`'s input from the item's own `op item get` output with only the named values changed. op replaces the whole item with a piped template, so a partial template would delete the other fields. op also drops passkeys on that rewrite, which is why items with passkeys are refused.
 - Give the service-account token only to the op process `agent-op` starts for one command; never export it in a shell profile or pass it to the command op runs. While the variable is set, op signs in as the service account, so a profile export would silently switch Tony's own op sessions.
 - Clear inherited OP_ variables with the `${!OP_@}` expansion, not compgen. The bash that env finds may lack the completion builtins.
 - Review the argument checks after any op upgrade that changes its flag parser or env-file expansion. They mirror op's parsing: op expands dollar variables in env files from its own environment (which holds the token), takes a bare word before the separator as the command, and lets a value-taking flag consume the next argument even when it is the separator.
