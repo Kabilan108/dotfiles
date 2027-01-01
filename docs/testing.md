@@ -7,9 +7,17 @@ root, install the Git hook shim once per checkout:
 direnv exec "$PWD" prek install
 ```
 
-The hooks run through `direnv exec .`. T3 runs `direnv-bootstrap` when it creates
-a dotfiles worktree. Run it from the root for a new worktree created by hand.
-It accepts a clean linked checkout of the local `origin/nixos` tip with the
+The hooks run through `direnv exec .`. To enable automatic approval, add a
+script to the dotfiles project on each T3 host and select **Run automatically
+on worktree creation**. Use this command during the pilot. It prefers the
+Home Manager package once installed.
+
+```sh
+if [ -x /etc/profiles/per-user/kabilan/bin/direnv-bootstrap ]; then /etc/profiles/per-user/kabilan/bin/direnv-bootstrap; else "$HOME/.local/state/direnv-bootstrap-pilot/bin/direnv-bootstrap"; fi
+```
+
+For a worktree created by hand, run the same command from its root.
+The helper accepts a clean linked checkout of the local `origin/nixos` tip with the
 tracked flake-only `.envrc`. Home Manager installs the trusted repository list
 from `home/direnv-bootstrap.nix`. Other checkouts need manual review of the
 shell and `.envrc` before `direnv allow`.
