@@ -59,6 +59,8 @@
 
 		{"src": ["sietch"], "dst": ["tag:agent-phone"], "ip": ["tcp:5555"]},
 
+		{"src": ["tag:agent-phone"], "dst": ["sietch"], "ip": ["tcp:8601"]},
+
 		{
 			"src": ["pixel-9"],
 			"dst": ["sietch", "jacurutu"],
@@ -264,8 +266,12 @@
 			],
 		},
 		{
-			"src": "tag:agent-phone",
+			"src":    "tag:agent-phone",
+			"accept": ["svc:carryall:443", "sietch:8601"],
 			"deny": [
+				"sietch:8600",
+				"sietch:8602",
+				"sietch:9001",
 				"sietch:22",
 				"sietch:443",
 				"jacurutu:22",

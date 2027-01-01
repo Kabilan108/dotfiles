@@ -11,4 +11,4 @@
 - Away from home, jacurutu reaches tleilax's boot-time unlock through sietch over the LAN. This policy does not govern that path, so the sietch-to-tleilax denial here does not block it.
 - `tag:grokbot` exists so Grokbot, which joins through a Tailscale OAuth app, leaves `autogroup:member` and gets only its own grant. Its sietch:443 access is Tailscale Serve on the machine's own HTTPS address, which carries the T3 MCP.
 - `tag:kvm` isolates hardware IP-KVMs (`sietch-kvm`) from `tag:server`, `tag:credentials`, and `tag:grokbot` and prevents the KVM from initiating tailnet connections, while granting `autogroup:member` HTTP/HTTPS and WebRTC UDP access.
-- Keep `galaxy-s10` tagged `tag:agent-phone` and give it no outgoing grants. Without the tag it inherits `autogroup:member` access to the NAS and KVM, which agents on sietch could use through the phone.
+- Keep `galaxy-s10` tagged `tag:agent-phone` and limit its outgoing grants to Carryall over HTTPS and the Carryall Android test server on sietch (TCP 8601). Without the tag it inherits `autogroup:member` access to the NAS and KVM, which agents on sietch could use through the phone.
