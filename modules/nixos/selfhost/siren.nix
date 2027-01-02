@@ -1,4 +1,10 @@
-{ config, inputs, ... }:
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 {
   imports = [ inputs.siren.nixosModules.default ];
 
@@ -24,6 +30,8 @@
     REQUESTS_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
     HF_TOKEN_PATH = "/var/lib/siren/hf-token";
   };
+
+  systemd.services.siren.serviceConfig.ExecStartPost = "-${lib.getExe pkgs.uv} cache prune";
 
   systemd.tmpfiles.rules = [
     "A+ /vault/userdata/huggingface - - - - u:siren:rwX,d:u:siren:rwX,m::rwX"
