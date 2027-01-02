@@ -6,11 +6,7 @@
   direnv,
 }:
 let
-  projects = writeText "trusted-projects.json" (
-    builtins.toJSON {
-      dotfiles = "refs/remotes/origin/nixos";
-    }
-  );
+  projects = writeText "trusted-projects.json" (builtins.toJSON [ "dotfiles" ]);
 in
 writeShellApplication {
   name = "direnv-bootstrap";
