@@ -9,6 +9,16 @@
 - Clear inherited OP_ variables with the `${!OP_@}` expansion, not compgen. The bash that env finds may lack the completion builtins.
 - Review the argument checks after any op upgrade that changes its flag parser or env-file expansion. They mirror op's parsing: op expands dollar variables in env files from its own environment (which holds the token), takes a bare word before the separator as the command, and lets a value-taking flag consume the next argument even when it is the separator.
 
+## tf and agent-ibmcloud
+
+- Keep tf's checks on the checkout's path and both origins. They are what keeps the backend credentials from going to a terraform run in some other project, and `git rev-parse` alone would accept a copy or fork.
+- Copy only the four backend keys from `infrastructure.env.op` into tf's temporary env file. The dev-server file can hold references for other tools, and `op run` would resolve and export every line it is given.
+- Keep the `env -u AWS_SESSION_TOKEN -u AWS_SECURITY_TOKEN` in front of terraform. The S3 backend sends an inherited session token with the static COS HMAC keys, and the request then fails to authenticate.
+- Give agent-ibmcloud's login the key only through `agent-op run` and `IBMCLOUD_API_KEY`. `ibmcloud login --apikey` would put it in the process arguments, which other processes can read.
+- Keep the agent key's reference in `config/agent-ibmcloud/api-key.env.op`, not in the dev-server's env file. That item is for agents only and can be rotated or revoked without touching interactive or job credentials.
+- Hold `login.lock` across agent-ibmcloud's session check and login. Parallel agents with no session would otherwise each log in and overwrite the shared config file.
+- Keep `IBMCLOUD_TRACE=false` exported. Tracing prints API request diagnostics into the agent's transcript, and `agent-ibmcloud config --trace true` can save it in the agent home. The variable is meant to override that saved setting; the precedence has not been tested against a live request.
+
 ## burst
 
 - Base local capacity on available memory and pressure stalls. Parallel builds can stall sietch on memory and disk with cores idle, and swap stays full after the pressure passes.

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+backend_keys=(TF_VAR_VAULT_ADDRESS TF_VAR_VAULT_TOKEN AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY)
+terraform_repo=moberg-analytics/moberg-mcp-terraform
+dev_server_repo=moberg-analytics/dev-server
+env_file_path=config/infrastructure.env.op
+
+usage="usage: tf <terraform arguments>
+
+Runs the terraform on PATH in the current moberg-mcp-terraform checkout, which must
+sit at moberg-mcp-terraform/ in a dev-server checkout. agent-op resolves only
+${backend_keys[*]}
+from that dev-server's $env_file_path for this one terraform process."
+
+die() {
+  echo "tf: $1" >&2
+  exit 2
+}
+
+origin_is() {
+  local url
+  url=$(git -C "$1" remote get-url origin 2>/dev/null) || return 1
+  [[ "$url" =~ ^(git@(ssh\.)?bitbucket\.org:|ssh://git@(ssh\.)?bitbucket\.org(:443)?/|https://bitbucket\.org/)"$2"(\.git)?$ ]]
+}
+
+case "${1:-}" in
+  --tf-help)
+    printf '%s\n' "$usage"
+    exit 0
+    ;;
+  "")
+    printf '%s\n' "$usage" >&2
+    exit 2
+    ;;
+esac
+
+checkout=$(git rev-parse --show-toplevel 2>/dev/null) ||
+  die "run tf inside a moberg-mcp-terraform checkout (no Git checkout at $PWD)"
+origin_is "$checkout" "$terraform_repo" ||
+  die "$checkout is not a $terraform_repo checkout; tf hands backend credentials to that project only"
+[[ "${checkout##*/}" == moberg-mcp-terraform ]] ||
+  die "$checkout must be the moberg-mcp-terraform directory of a dev-server checkout"
+
+dev_root=${checkout%/*}
+if [[ "$(git -C "$dev_root" rev-parse --show-toplevel 2>/dev/null)" != "$dev_root" ]] || ! origin_is "$dev_root" "$dev_server_repo"; then
+  die "$dev_root is not a $dev_server_repo checkout; tf reads credentials only from the enclosing dev-server"
+fi
+
+env_file="$dev_root/$env_file_path"
+[[ -f "$env_file" && -r "$env_file" ]] || die "cannot read $env_file"
+
+terraform_bin=$(type -P terraform) || die "terraform is not on PATH; enter the dev-server shell first"
+type -P agent-op >/dev/null || die "agent-op is not on PATH"
+
+declare -A found=()
+selected=""
+while IFS= read -r line || [[ -n "$line" ]]; do
+  line=${line#"${line%%[![:space:]]*}"}
+  line=${line#export }
+  [[ "$line" == *=* ]] || continue
+  name=${line%%=*}
+  for key in "${backend_keys[@]}"; do
+    [[ "$name" == "$key" ]] || continue
+    [[ -z "${found[$key]:-}" ]] || die "$env_file sets $key more than once"
+    [[ "$line" != *'$'* ]] || die "$env_file uses '\$' in $key; agent-op refuses variable expansion"
+    found[$key]=1
+    selected+="$line"$'\n'
+  done
+done <"$env_file"
+
+for key in "${backend_keys[@]}"; do
+  [[ -n "${found[$key]:-}" ]] || die "$env_file does not set $key"
+done
+
+umask 077
+scratch=$(mktemp -d "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/tf.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+printf '%s' "$selected" >"$scratch/backend.env"
+
+status=0
+agent-op run --env-file="$scratch/backend.env" -- \
+  env -u AWS_SESSION_TOKEN -u AWS_SECURITY_TOKEN "$terraform_bin" "$@" || status=$?
+exit "$status"
