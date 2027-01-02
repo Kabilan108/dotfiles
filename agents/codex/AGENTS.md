@@ -6,6 +6,8 @@ This machine runs nixos with home-manager. The flake is managed at ~/dotfiles. V
 
 Keep project shells credential-free.
 
+When a Nix command takes a local flake by path, write it as `git+file:///absolute/path`, including in `builtins.getFlake`; a plain `.` as a command-line flake argument is also safe. `path:` and `getFlake` on a bare path, such as `getFlake (toString ./.)`, copy ignored files too, which has put my login files in the world-readable Nix store.
+
 For PDFs, use the `darkline` CLI, which is on PATH: `darkline text|export|search|grep|render|info … --json` covers reading, searching and rendering pages, and `darkline --help` lists the editing commands. `pdftoppm` and `pdftotext` (poppler) are installed too; don't fetch PDF tools through `nix-shell`.
 
 ## Working together
