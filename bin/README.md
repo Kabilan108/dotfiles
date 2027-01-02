@@ -29,6 +29,63 @@ useful bash tools. some of these are used as part of my desktop env others are j
   edit's read and write are separate op calls, so a concurrent writer can slip
   between them.
 
+- [tf](./tf) runs terraform for Moberg's `moberg-mcp-terraform` with the state
+  backend's credentials. Run it from anywhere inside that checkout, in the
+  dev-server shell, where `terraform` comes from:
+
+  ```sh
+  cd dev-server/moberg-mcp-terraform/environments/penn/ks
+  tf init
+  tf plan
+  ```
+
+  The checkout must be the `moberg-mcp-terraform` directory at the top of a
+  dev-server checkout (the main one or an attached one), and both origins must
+  be the Moberg Bitbucket repositories. tf takes `TF_VAR_VAULT_ADDRESS`,
+  `TF_VAR_VAULT_TOKEN`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from that
+  dev-server's `config/infrastructure.env.op` and ignores its other lines. It
+  passes them to `agent-op run`, so the values exist only in that terraform
+  process and its children (providers, `local-exec`). Anywhere else tf refuses
+  and reads nothing. `terraform` itself and an interactive
+  `direnv`/`.envrc` setup are unaffected. `tf --tf-help` prints the usage.
+
+- [agent-ibmcloud](./agent-ibmcloud) runs `ibmcloud` for agents in their own
+  session:
+
+  ```sh
+  agent-ibmcloud resource groups
+  agent-ibmcloud plugin install container-registry
+  ```
+
+  It sets `IBMCLOUD_HOME` to `$XDG_STATE_HOME/agent-ibmcloud` (default
+  `~/.local/state/agent-ibmcloud`, mode 700), clears every inherited
+  `IBMCLOUD_*` and `BLUEMIX_*` variable, and turns off tracing and the version
+  check. Before a command that needs a session, it checks the stored session
+  with `ibmcloud iam oauth-tokens` (which refreshes it when it can) and, only if
+  that fails, logs in to `https://cloud.ibm.com` with `--no-region`. The login
+  gets the API key from `agent-op run` with
+  [config/agent-ibmcloud/api-key.env.op](../config/agent-ibmcloud/api-key.env.op)
+  (`op://Moberg Infra/IBM Cloud Agents/credential`) in `IBMCLOUD_API_KEY`, in the
+  login process's environment only. The command you asked for then runs on the
+  stored session. Help, version, `plugin`, `config` and `logout` skip the
+  check. It refuses `login` and `iam oauth-tokens`, which would print tokens.
+  `agent-ibmcloud --agent-help` prints the usage.
+
+  The separation covers state, not security. Interactive `ibmcloud` keeps
+  `~/.bluemix`, and dev-server jobs keep whatever home they set; neither sees the
+  agent session, and the agent session never sees theirs. Any process running
+  as kabilan can still read the agent home's tokens, so the IAM access of the
+  IBM Cloud Agents key is the real limit. All agents share one session, so
+  `agent-ibmcloud target -r ...` or `-g ...` changes the default for every
+  agent: pass region, resource group and IDs on each command instead. The
+  login targets no region and whatever account the key belongs to.
+
+  Plugins live in the agent home too, so the ones installed for interactive use
+  or by the dev-server's `install-ibm-plugins` are not there. Install each one
+  the agents need with `agent-ibmcloud plugin install <name>` (the dev-server
+  uses container-registry, kubernetes-service, code-engine and
+  cloud-object-storage).
+
 - [battery-watcher](./battery-watcher):
   monitors battery level and sends desktop notifications when low, critical, or fully charged.
 

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+reference_file="$script_dir/../config/agent-ibmcloud/api-key.env.op"
+api_endpoint=https://cloud.ibm.com
+agent_home="${XDG_STATE_HOME:-$HOME/.local/state}/agent-ibmcloud"
+
+usage="usage: agent-ibmcloud <ibmcloud arguments>
+
+Runs the ibmcloud on PATH with IBMCLOUD_HOME=$agent_home,
+apart from interactive and job sessions. When that home has no usable session, it
+logs in to $api_endpoint without a region, with the IBM Cloud Agents API key
+that agent-op resolves from $reference_file.
+Inherited IBMCLOUD_* and BLUEMIX_* variables are cleared and tracing is off.
+It refuses 'login' and 'iam oauth-tokens'. Plugins install into the agent home:
+  agent-ibmcloud plugin install <name>"
+
+die() {
+  echo "agent-ibmcloud: $1" >&2
+  exit 2
+}
+
+case "${1:-}" in
+  --agent-help)
+    printf '%s\n' "$usage"
+    exit 0
+    ;;
+  login) die "it logs in by itself with the agent API key; run the command you need" ;;
+  iam)
+    [[ "${2:-}" != oauth-tokens ]] || die "'iam oauth-tokens' would print the session's tokens"
+    ;;
+esac
+
+ibmcloud_bin=$(type -P ibmcloud) || die "ibmcloud is not on PATH; enter the dev-server shell first"
+
+for name in "${!IBMCLOUD_@}" "${!BLUEMIX_@}"; do
+  unset "$name"
+done
+
+umask 077
+mkdir -p "$agent_home"
+chmod 700 "$agent_home"
+export IBMCLOUD_HOME="$agent_home" IBMCLOUD_TRACE=false IBMCLOUD_VERSION_CHECK=false
+
+needs_session() {
+  case "${1:-}" in
+    "" | -h | --help | -v | --version | help | version | plugin | config | logout) return 1 ;;
+  esac
+}
+
+ensure_session() {
+  local lock status=0
+  exec {lock}>"$agent_home/login.lock"
+  flock "$lock"
+  if ! "$ibmcloud_bin" iam oauth-tokens -q </dev/null >/dev/null 2>&1; then
+    [[ -r "$reference_file" ]] || die "cannot read $reference_file"
+    type -P agent-op >/dev/null || die "agent-op is not on PATH"
+    echo "agent-ibmcloud: no usable session in $agent_home; logging in with the IBM Cloud Agents API key" >&2
+    agent-op run --env-file="$reference_file" -- \
+      "$ibmcloud_bin" login -a "$api_endpoint" --no-region -q </dev/null >&2 || status=$?
+    if ((status)); then
+      echo "agent-ibmcloud: login failed (exit $status)" >&2
+      exit "$status"
+    fi
+  fi
+  exec {lock}>&-
+}
+
+if needs_session "${1:-}"; then
+  ensure_session
+fi
+
+exec "$ibmcloud_bin" "$@"
