@@ -13,17 +13,21 @@ on worktree creation**. Use this command during the pilot. It prefers the
 Home Manager package once installed.
 
 ```sh
-if [ -x /etc/profiles/per-user/kabilan/bin/direnv-bootstrap ]; then /etc/profiles/per-user/kabilan/bin/direnv-bootstrap; else "$HOME/.local/state/direnv-bootstrap-pilot/bin/direnv-bootstrap"; fi
+if [ -x /etc/profiles/per-user/kabilan/bin/direnv-bootstrap ]; then /etc/profiles/per-user/kabilan/bin/direnv-bootstrap; else "$HOME/.local/state/direnv-bootstrap-pilot/bin/direnv-bootstrap"; fi || { echo 'direnv-bootstrap: continuing without automatic approval' >&2; true; }
 ```
 
-For a worktree created by hand, run the same command from its root.
-The helper accepts a clean linked checkout of the local `origin/nixos` tip with the
-tracked flake-only `.envrc`. Home Manager installs the trusted repository list
-from `home/direnv-bootstrap.nix`. Other checkouts need manual review of the
-shell and `.envrc` before `direnv allow`.
+T3 can rerun setup when restoring a thread. The command above lets the
+thread start even if the helper fails. Check `direnv status` before relying on
+the shell. The helper leaves existing approvals and explicit denials alone.
 
-Approval follows the path and `.envrc` contents. Later flake changes run under
-that approval. Use a separate, unapproved worktree for outside contributions.
+Home Manager lists trusted repositories in `home/direnv-bootstrap.nix`. In a
+registered linked worktree of one of those repositories, the helper approves a
+regular, tracked, unchanged `.envrc` containing only `use flake` and the optional
+ShellCheck header. Other cases require manual review before `direnv allow`.
+
+This trusts the flake on every branch, including older commits and local edits.
+Use a separate clone outside the trusted list for outside contributions.
+For a worktree created by hand, run `direnv-bootstrap` from its root.
 
 Commits run the checks in `prek.toml` against selected staged files. The checks
 leave source files unchanged. To run checks before staging, pass explicit paths:
